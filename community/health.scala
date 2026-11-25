@@ -26,10 +26,10 @@ case class Output(
     runs: Vector[(String, Int)],
     failing: Set[String],
     findings: Vector[String],
-    manifests: Vector[Manifest] = Vector.empty
+    manifests: Vector[Manifest] = Vector.empty,
+    csErr: Vector[String] = Vector.empty
 ) {
   def modules: Vector[Scala3Module] = manifests.flatMap(_.modules)
-  def scala3: Vector[String]        = modules.map(_.version).distinct.sorted
 }
 
 object Output {
@@ -84,7 +84,8 @@ object Output {
         case (file, out) if out.exists(_.startsWith("error\t")) => file.getFileName.toString.stripSuffix(".out")
       }.toSet,
       findings = outputs.flatMap(_._2).sorted,
-      manifests = manifests
+      manifests = manifests,
+      csErr = lines(info.resolve("cs.err"))
     )
   }
 }
@@ -109,11 +110,6 @@ object Scala3 {
       case (Some((major, minor)), Some((oldestMajor, oldestMinor))) =>
         major < oldestMajor || major == oldestMajor && minor < oldestMinor
     }
-
-  def unsupported(scala3: Vector[String], supported: Vector[String]): Vector[String] = {
-    val floor = oldest(supported)
-    scala3.filter(outside(_, floor)).distinct.sorted
-  }
 
   def unsupportedModules(modules: Vector[Scala3Module], supported: Vector[String]): Vector[Scala3Module] = {
     val floor = oldest(supported)
@@ -170,7 +166,7 @@ object Health {
 
     def sourceOf(line: String): Option[String] = {
       val ids = output.manifests.filter(m => m.err.contains(line) || m.out.contains(line)).map(_.id).distinct
-      if (ids.size == 1 && !output.log.contains(line)) Some(ids.head) else None
+      if (ids.size == 1 && !output.log.contains(line) && !output.csErr.contains(line)) Some(ids.head) else None
     }
 
     def grouped(kind: String, lines: Vector[String]): Vector[Failure] =

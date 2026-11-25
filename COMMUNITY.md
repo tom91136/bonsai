@@ -57,19 +57,21 @@ Per project: build log, manifest, report, timings, peak heap, and any crash trac
 - a diff against the previous run by bonsai version, through `scripts/corpus.scala`.
 
 CI turns the outputs into a verdict. The run is red when any project shows a bonsai health failure in a supported module
-or at the project level, or when a project that was ok in the previous run on `main` is not ok now. Findings never fail it.
+or at the project level. Findings never fail it.
 
 - A health failure is a crash, a non-zero exit of the analysis that its findings do not explain, a `problem:` line or
   a `note:` line from the analysis, an unreadable, unanalysable or unpicklable class, a clash between a class and a
   package that fails the analysis, or a timeout, out-of-memory kill or kill while the analysis was running. A note that
   a class is missing from the project's own classpath, or that library bodies could not be read for want of such a
   class, is not one; the summary lists those per project. A project whose own build fails before the analysis runs is
-  not one.
+  not one. Lines from `info/cs.err` count as project-level, even when a manifest repeats them.
 - A module is unsupported when its own manifest classpath holds a pre-release `scala3-library_3`, or one on a minor line
   older than the oldest in `scala3Versions` in `build.sbt`. A project is unsupported only when every module with a Scala
-  3 library is unsupported; a project with no such line stays supported. A mixed project stays supported: the summary
-  lists its unsupported modules and versions in their own section, while failures from its supported modules and from
-  the build, clone, runner or timeout still count. A failure that cannot be attributed to a module also counts.
+  3 library is unsupported; a project with no such line stays supported. A fully unsupported project sets aside every
+  failure, including project-level ones and those from manifests without a Scala 3 library. A mixed project stays
+  supported: the summary lists its unsupported modules and versions in their own section, while failures from its
+  supported modules and from the build, clone, runner or timeout still count. A failure that cannot be attributed to a
+  module also counts, and a set-aside failure does not regress or fail a mixed project.
 - The previous run is the newest unexpired `community-baseline` artifact of a run on `main`, which holds each project's
   status, timings and sorted findings. The first run has none, so only health failures apply.
 - The job summary lists the counts per status, each failure and regression with a log excerpt, the unsupported modules

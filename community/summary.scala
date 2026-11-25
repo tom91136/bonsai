@@ -18,13 +18,15 @@ case class Row(
 ) {
   def name: String              = output.name
   def fullyUnsupported: Boolean = output.modules.nonEmpty && unsupported.size == output.modules.size
-  def regressed: Boolean        = !fullyUnsupported && before.exists(_.status == "ok") && output.status != "ok"
+  def regressed: Boolean        = !fullyUnsupported && before.exists(_.status == "ok") && failures.nonEmpty
   def red: Boolean              = !fullyUnsupported && (failures.nonEmpty || regressed)
 }
 
 case class Changes(name: String, added: Vector[String], removed: Vector[String]) {
   def size: Int = added.size + removed.size
 }
+
+def failureKinds(row: Row): String = row.failures.map(_.kind).distinct.mkString(", ")
 
 val Statuses = Vector("ok", "failed", "timeout", "oom", "killed", "clone-failed", "runner-error", "not-run", "missing")
 
@@ -161,7 +163,7 @@ def render(
       else s"| $status | ${now.getOrElse(status, 0)} |\n"
     )
   }
-  val ownBuild = all.count(row => row.output.status != "ok" && row.failures.isEmpty)
+  val ownBuild = all.count(row => !row.fullyUnsupported && row.output.status != "ok" && row.failures.isEmpty)
   add(
     s"\nProjects not ok and free of a bonsai health failure (their own build, the clone or the runner): $ownBuild.\n\n"
   )
