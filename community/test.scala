@@ -231,15 +231,15 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   check("a project without a Scala 3 version is not unsupported")(unsupportedVersions(Vector.empty).isEmpty)
   check("the supported range comes from the versions")(Scala3.range(supported) == Some("3.3 and newer"))
 
-  def row(now: String, before: Option[String], failures: Vector[Failure] = Vector(Failure("problem", Vector("x")))) =
-    Row(output(status = now), failures, before.map(Before(_, Vector.empty)))
+  def row(now: String, before: Option[String]) =
+    Row(output(status = now), Vector.empty, before.map(Before(_, Vector.empty)))
   check("ok to failed regresses")(row("failed", Some("ok")).regressed)
   check("ok to not-run regresses")(row("not-run", Some("ok")).regressed)
   check("ok to missing regresses")(row("missing", Some("ok")).regressed)
   check("failed to failed does not")(!row("failed", Some("failed")).regressed)
   check("failed to ok does not")(!row("ok", Some("failed")).regressed)
   check("a new project does not")(!row("failed", None).regressed)
-  check("ok to ok is not red")(!row("ok", Some("ok"), Vector.empty).red)
+  check("ok to ok is not red")(!row("ok", Some("ok")).red)
   check("a failure makes a row red")(Row(output(), Vector(Failure("problem", Vector("x"))), None).red)
 
   val oldModule   = module("3.0.2", "u", "u")
@@ -312,6 +312,24 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
     supported
   ).head
   check("a supported module's exit still regresses a mixed project")(supportedExit.regressed && supportedExit.red)
+
+  val runnerRegression = rows(
+    Iterator(output(name = "p", status = "runner-error")),
+    Map("p" -> Before("ok", Vector.empty)),
+    supported
+  ).head
+  check("a runner-error with no failure regresses and is red")(
+    runnerRegression.failures.isEmpty && runnerRegression.setAside.isEmpty &&
+      runnerRegression.regressed && runnerRegression.red
+  )
+  val buildRegression = rows(
+    Iterator(output(name = "p", status = "failed", log = Vector("[error] compile"))),
+    Map("p" -> Before("ok", Vector.empty)),
+    supported
+  ).head
+  check("a plain build failure with no health failure regresses")(
+    buildRegression.failures.isEmpty && buildRegression.setAside.isEmpty && buildRegression.regressed
+  )
 
   val stopped = rows(
     Iterator(fromManifests(
@@ -499,7 +517,7 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   val good = Row(output(name = "g"), Vector.empty, Some(Before("ok", Vector("x"))))
   val bad  = Row(
     output(name = "b", status = "failed", log = Vector("compile error")),
-    Vector(Failure("problem", Vector("compile error"))),
+    Vector.empty,
     Some(Before("ok", Vector.empty))
   )
   val sick =
@@ -507,13 +525,13 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   val diffs = findingChanges(Vector(good.copy(output = good.output.copy(findings = Vector("x", "w"))), bad, sick))
   check("changes list only the changed projects")(diffs.map(_.name) == Vector("g"))
   val text = render(Vector(good, bad, sick), diffs, Some("7"), Int.MaxValue)
-  check("a red run says so")(text.contains("Red: 2 projects with a bonsai health failure and 1 regressions"))
+  check("a red run says so")(text.contains("Red: 1 projects with a bonsai health failure and 1 regressions"))
   check("a regression is listed with its log")(text.contains("### b") && text.contains("compile error"))
   check("a failure is listed with its evidence")(text.contains("problem: z"))
   check("the summary is ASCII")(text.forall(_ < 128))
   val mixed = render(Vector(good, bad, sick, unsupported), diffs, Some("7"), Int.MaxValue, supported)
   check("unsupported projects do not change the red counts")(
-    mixed.contains("Red: 2 projects with a bonsai health failure and 1 regressions")
+    mixed.contains("Red: 1 projects with a bonsai health failure and 1 regressions")
   )
   check("an unsupported project has its own section")(
     mixed.contains("## Unsupported Scala 3 versions (1)") && mixed.contains("### u") &&

@@ -18,8 +18,9 @@ case class Row(
 ) {
   def name: String              = output.name
   def fullyUnsupported: Boolean = output.modules.nonEmpty && unsupported.size == output.modules.size
-  def regressed: Boolean        = !fullyUnsupported && before.exists(_.status == "ok") && failures.nonEmpty
-  def red: Boolean              = !fullyUnsupported && (failures.nonEmpty || regressed)
+  def regressed: Boolean        = !fullyUnsupported && before.exists(_.status == "ok") && output.status != "ok" &&
+    !(failures.isEmpty && setAside.nonEmpty)
+  def red: Boolean = !fullyUnsupported && (failures.nonEmpty || regressed)
 }
 
 case class Changes(name: String, added: Vector[String], removed: Vector[String]) {

@@ -57,7 +57,8 @@ Per project: build log, manifest, report, timings, peak heap, and any crash trac
 - a diff against the previous run by bonsai version, through `scripts/corpus.scala`.
 
 CI turns the outputs into a verdict. The run is red when any project shows a bonsai health failure in a supported module
-or at the project level. Findings never fail it.
+or at the project level, or when a project that was ok in the previous run on `main` is not ok now and the change is not
+wholly explained by set-aside failures. Findings never fail it.
 
 - A health failure is a crash, a non-zero exit of the analysis that its findings do not explain, a `problem:` line or
   a `note:` line from the analysis, an unreadable, unanalysable or unpicklable class, a clash between a class and a
@@ -71,7 +72,8 @@ or at the project level. Findings never fail it.
   failure, including project-level ones and those from manifests without a Scala 3 library. A mixed project stays
   supported: the summary lists its unsupported modules and versions in their own section, while failures from its
   supported modules and from the build, clone, runner or timeout still count. A failure that cannot be attributed to a
-  module also counts, and a set-aside failure does not regress or fail a mixed project.
+  module also counts, and a set-aside failure does not regress or fail a mixed project. A non-ok status with no counted
+  and no set-aside failure still regresses.
 - The previous run is the newest unexpired `community-baseline` artifact of a run on `main`, which holds each project's
   status, timings and sorted findings. The first run has none, so only health failures apply.
 - The job summary lists the counts per status, each failure and regression with a log excerpt, the unsupported modules
