@@ -178,7 +178,8 @@ def mentionsUnused(project: Path): Boolean = {
     "--power",
     "--enable-built-in=false",
     s"--scalafix-conf=$config",
-    s"--scalafix-arg=--tool-classpath=$tool"
+    s"--scalafix-arg=--tool-classpath=$tool",
+    s"--scalafix-arg=--sourceroot=$project"
   ) ++
     scalac ++ (if (check) Seq("--check") else Seq.empty) ++ Seq(project.toString)
   val log     = work.resolve("fix.log")
