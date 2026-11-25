@@ -23,8 +23,24 @@ def output(
     findings: Vector[String] = Vector.empty,
     name: String = "p",
     failing: Set[String] = Set.empty,
-    scala3: Vector[String] = Vector.empty
-): Output = Output(name, status, log, err, crash, runs, failing, findings, scala3)
+    manifests: Vector[Manifest] = Vector.empty
+): Output = Output(name, status, log, err, crash, runs, failing, findings, manifests)
+
+def module(version: String, id: String, name: String = "m", scope: String = "main"): Scala3Module =
+  Scala3Module(id, name, scope, version)
+
+def fromManifests(manifests: Vector[Manifest], status: String = "failed", name: String = "p"): Output =
+  Output(
+    name,
+    status,
+    Vector.empty,
+    manifests.flatMap(_.err),
+    Vector.empty,
+    manifests.flatMap(m => m.exit.map(m.id -> _)),
+    manifests.filter(_.out.exists(_.startsWith("error\t"))).map(_.id).toSet,
+    manifests.flatMap(_.out).sorted,
+    manifests
+  )
 
 def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
 
@@ -225,22 +241,117 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   check("ok to ok is not red")(!row("ok", Some("ok")).red)
   check("a failure makes a row red")(Row(output(), Vector(Failure("problem", Vector("x"))), None).red)
 
+  val oldModule   = module("3.0.2", "u", "u")
   val unsupported = Row(
-    output(name = "u", status = "failed"),
-    Vector(Failure("problem", Vector("problem: x"))),
+    output(
+      name = "u",
+      status = "failed",
+      manifests = Vector(Manifest("u", Vector(oldModule), Vector.empty, Vector.empty, None))
+    ),
+    Vector.empty,
     Some(Before("ok", Vector.empty)),
-    unsupported = Vector("3.0.2")
+    unsupported = Vector(oldModule),
+    setAside = Vector(Failure("problem", Vector("problem: x")))
   )
   check("an unsupported project is not red")(!unsupported.red)
   check("an unsupported project does not regress")(!unsupported.regressed)
+
+  val oldId      = "old-module"
+  val newId      = "new-module"
+  val oldM       = module("3.0.2", oldId, "old")
+  val newM       = module("3.10.0", newId, "new")
+  val oldProblem = "problem: old module broken"
+  val newProblem = "problem: new module broken"
+  val mixedRow   = rows(
+    Iterator(fromManifests(Vector(
+      Manifest(oldId, Vector(oldM), Vector(oldProblem), Vector.empty, Some(1)),
+      Manifest(newId, Vector(newM), Vector(newProblem), Vector.empty, Some(1))
+    ))),
+    Map("p" -> Before("ok", Vector.empty)),
+    supported
+  ).head
+  check("a mixed project is not fully unsupported")(!mixedRow.fullyUnsupported)
+  check("a mixed project lists its unsupported module")(
+    mixedRow.unsupported.map(m => m.name -> m.version) == Vector("old" -> "3.0.2")
+  )
+  check("a mixed project sets aside the unsupported module's crash")(
+    mixedRow.setAside.exists(f => f.kind == "crash" && f.source.contains(oldId)) &&
+      mixedRow.setAside.exists(f => f.evidence.contains(oldProblem))
+  )
+  check("a mixed project counts the supported module's crash")(
+    mixedRow.failures.exists(f => f.kind == "crash" && f.source.contains(newId)) &&
+      mixedRow.failures.exists(f => f.evidence.contains(newProblem))
+  )
+  check("a mixed project does not hide its failures")(mixedRow.failures.nonEmpty && mixedRow.red)
+  check("a mixed project still regresses on a project-level status change")(mixedRow.regressed)
+
+  val stopped = rows(
+    Iterator(fromManifests(
+      Vector(
+        Manifest(oldId, Vector(oldM), Vector(oldProblem), Vector.empty, Some(1)),
+        Manifest(newId, Vector(newM), Vector(newProblem), Vector.empty, Some(1))
+      ),
+      status = "timeout"
+    ).copy(log = Vector("[info] compiling", banner))),
+    Map.empty,
+    supported
+  ).head
+  check("a mixed project counts a project-level stop")(stopped.failures.exists(_.kind == "stopped"))
+
+  val allOld = rows(
+    Iterator(fromManifests(Vector(
+      Manifest(oldId, Vector(oldM), Vector(oldProblem), Vector.empty, Some(1)),
+      Manifest(
+        "other",
+        Vector(module("3.2.2", "other", "other")),
+        Vector("problem: other broken"),
+        Vector.empty,
+        Some(1)
+      )
+    ))),
+    Map("p" -> Before("ok", Vector.empty)),
+    supported
+  ).head
+  check("a project of only unsupported modules is fully unsupported")(allOld.fullyUnsupported)
+  check("a project of only unsupported modules counts no failure")(allOld.failures.isEmpty && !allOld.red)
+  check("a project of only unsupported modules sets aside its failures")(allOld.setAside.nonEmpty)
+  check("a project of only unsupported modules does not regress")(!allOld.regressed)
+
+  val noScala = rows(
+    Iterator(fromManifests(Vector(Manifest("m", Vector.empty, Vector(newProblem), Vector.empty, Some(1))))),
+    Map.empty,
+    supported
+  ).head
+  check("a project with no Scala 3 line stays supported")(
+    noScala.unsupported.isEmpty && !noScala.fullyUnsupported && noScala.failures.nonEmpty && noScala.red
+  )
+
+  val shared = rows(
+    Iterator(fromManifests(Vector(
+      Manifest("shared", Vector(oldM, newM), Vector("problem: shared broken"), Vector.empty, Some(1))
+    ))),
+    Map.empty,
+    supported
+  ).head
+  check("a failure in a manifest with mixed modules cannot be attributed, so counts")(
+    !shared.fullyUnsupported && shared.setAside.isEmpty && shared.red &&
+      shared.failures.exists(_.evidence.contains("problem: shared broken")) &&
+      shared.failures.exists(f => f.kind == "crash" && f.source.contains("shared"))
+  )
 
   val long =
     rows(Iterator(output(status = "failed", log = Vector("problem: x") ++ Vector.fill(50)("tail"))), Map.empty).head
   check("rows judge the whole log and keep its tail")(long.failures.map(_.kind) == Vector("problem") &&
     long.output.log.size == 20)
   check("rows mark a project unsupported by its manifest version")(
-    rows(Iterator(output(name = "u", scala3 = Vector("3.0.2"))), Map.empty, supported).head.unsupported ==
-      Vector("3.0.2")
+    rows(
+      Iterator(output(
+        name = "u",
+        manifests = Vector(Manifest("u", Vector(oldModule), Vector.empty, Vector.empty, None))
+      )),
+      Map.empty,
+      supported
+    ).head.unsupported.map(_.version) == Vector("3.0.2")
   )
 
   check("a regression in the analysis shows the analysis' output")(
@@ -309,7 +420,7 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   check("a run that printed a failing finding is read")(a.failing == Set("n.manifest.tsv"))
   check("findings are read sorted")(a.findings == Vector("error\td", "warning\ta", "warning\tb", "warning\tc"))
   check("the Scala 3 versions are read from the manifests")(a.scala3 == Vector("3.10.0", "3.3.9"))
-  check("both logs are searched")(Health.assess(a).head.evidence.size == 2)
+  check("both logs are searched")(Health.assess(a).flatMap(_.evidence).size == 2)
 
   writeBaseline(Vector(a), root.resolve("out"), root.resolve("base"))
   val read = readPrevious(root.resolve("base"))
@@ -341,6 +452,17 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
       mixed.contains("Scala 3 3.0.2 is outside what bonsai supports (3.3 and newer)")
   )
   check("an unsupported project's findings are listed informationally")(mixed.contains("problem: x"))
+  val mixedText = render(Vector(mixedRow), Vector.empty, Some("7"), Int.MaxValue, supported)
+  check("a mixed project lists its unsupported module and version")(
+    mixedText.contains("### p") && mixedText.contains("Modules: old (main): 3.0.2")
+  )
+  check("a mixed project keeps supported failures in the failure section")(
+    mixedText.contains("problem: new module broken") &&
+      mixedText.contains("Red: 1 projects with a bonsai health failure and 1 regressions")
+  )
+  check("a mixed project shows set-aside findings informationally")(
+    mixedText.contains("problem: old module broken")
+  )
   check("an unsupported project alone is green")(
     render(Vector(unsupported), Vector.empty, Some("7"), Int.MaxValue, supported)
       .startsWith("# Community build\n\nGreen")

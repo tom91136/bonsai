@@ -62,12 +62,14 @@ import java.nio.file.StandardOpenOption
   )
   options.get("--baseline").foreach(dir => writeBaseline(all.map(_.output), out, Path.of(dir)))
 
-  val failing     = all.filter(row => row.failures.nonEmpty && row.unsupported.isEmpty)
+  val failing     = all.filter(_.failures.nonEmpty)
   val regressions = all.filter(_.regressed)
   val unsupported = all.filter(_.unsupported.nonEmpty)
   failing.foreach(row => println(s"health: ${row.name}: ${row.failures.map(_.kind).mkString(", ")}"))
   regressions.foreach(row => println(s"regression: ${row.name}: ok before, ${row.output.status} now"))
-  unsupported.foreach(row => println(s"unsupported: ${row.name}: Scala 3 ${row.unsupported.mkString(", ")}"))
+  unsupported.foreach(row =>
+    println(s"unsupported: ${row.name}: Scala 3 ${row.unsupported.map(_.version).distinct.mkString(", ")}")
+  )
   println(
     s"${all.size} projects, ${failing.size} health failures, ${regressions.size} regressions, ${unsupported.size} unsupported"
   )

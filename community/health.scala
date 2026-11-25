@@ -5,7 +5,17 @@ import java.nio.file.Files
 import java.nio.file.Path
 import scala.jdk.CollectionConverters.*
 
-case class Failure(kind: String, evidence: Vector[String])
+case class Failure(kind: String, evidence: Vector[String], source: Option[String] = None)
+
+case class Scala3Module(id: String, name: String, scope: String, version: String)
+
+case class Manifest(
+    id: String,
+    modules: Vector[Scala3Module],
+    err: Vector[String],
+    out: Vector[String],
+    exit: Option[Int]
+)
 
 case class Output(
     name: String,
@@ -16,8 +26,11 @@ case class Output(
     runs: Vector[(String, Int)],
     failing: Set[String],
     findings: Vector[String],
-    scala3: Vector[String] = Vector.empty
-)
+    manifests: Vector[Manifest] = Vector.empty
+) {
+  def modules: Vector[Scala3Module] = manifests.flatMap(_.modules)
+  def scala3: Vector[String]        = modules.map(_.version).distinct.sorted
+}
 
 object Output {
   private val ansi          = "\u001B\\[[0-9;]*[A-Za-z]".r
@@ -34,16 +47,18 @@ object Output {
       finally stream.close()
     } else Vector.empty
 
-  private def scala3(dir: Path): Vector[String] =
-    listed(dir.resolve("manifests"), ".tsv").flatMap { file =>
-      lines(file).collect {
-        case line if line.startsWith("classpath\t") =>
-          line.split('\t').lastOption.flatMap {
-            case scala3Library(version) => Some(version)
+  private def modules(id: String, file: Path): Vector[Scala3Module] =
+    lines(file).flatMap { line =>
+      if (line.startsWith("classpath\t")) line.split('\t') match {
+        case Array(_, name, scope, entry) =>
+          entry match {
+            case scala3Library(version) => Some(Scala3Module(id, name, scope, version))
             case _                      => None
           }
-      }.flatten
-    }.distinct.sorted
+        case _ => None
+      }
+      else None
+    }
 
   def read(dir: Path): Output = {
     val info = dir.resolve("info")
@@ -51,7 +66,12 @@ object Output {
       case Array(id, exit, _*) => exit.toIntOption.map(id -> _)
       case _                   => None
     })
-    val outputs = listed(info, "manifest.tsv.out").map(file => file -> lines(file))
+    val outputs   = listed(info, "manifest.tsv.out").map(file => file -> lines(file))
+    val exits     = runs.toMap
+    val manifests = listed(dir.resolve("manifests"), ".tsv").map { file =>
+      val id = file.getFileName.toString
+      Manifest(id, modules(id, file), lines(info.resolve(s"$id.err")), lines(info.resolve(s"$id.out")), exits.get(id))
+    }
     Output(
       name = dir.getFileName.toString,
       status = lines(dir.resolve("status")).headOption.map(_.takeWhile(_ != ':').trim).filter(_.nonEmpty)
@@ -64,7 +84,7 @@ object Output {
         case (file, out) if out.exists(_.startsWith("error\t")) => file.getFileName.toString.stripSuffix(".out")
       }.toSet,
       findings = outputs.flatMap(_._2).sorted,
-      scala3 = scala3(dir)
+      manifests = manifests
     )
   }
 }
@@ -82,16 +102,22 @@ object Scala3 {
   def range(supported: Vector[String]): Option[String] =
     oldest(supported).map((major, minor) => s"$major.$minor and newer")
 
+  private def outside(text: String, floor: Option[(Int, Int)]): Boolean =
+    (line(text), floor) match {
+      case (None, _)                                                => true
+      case (Some(_), None)                                          => false
+      case (Some((major, minor)), Some((oldestMajor, oldestMinor))) =>
+        major < oldestMajor || major == oldestMajor && minor < oldestMinor
+    }
+
   def unsupported(scala3: Vector[String], supported: Vector[String]): Vector[String] = {
     val floor = oldest(supported)
-    scala3.filter { text =>
-      (line(text), floor) match {
-        case (None, _)                                                => true
-        case (Some(_), None)                                          => false
-        case (Some((major, minor)), Some((oldestMajor, oldestMinor))) =>
-          major < oldestMajor || major == oldestMajor && minor < oldestMinor
-      }
-    }.distinct.sorted
+    scala3.filter(outside(_, floor)).distinct.sorted
+  }
+
+  def unsupportedModules(modules: Vector[Scala3Module], supported: Vector[String]): Vector[Scala3Module] = {
+    val floor = oldest(supported)
+    modules.filter(module => outside(module.version, floor))
   }
 }
 
@@ -139,32 +165,40 @@ object Health {
   }
 
   def assess(output: Output): Vector[Failure] = {
-    val all                                                             = (output.log ++ output.err).distinct
-    val ran                                                             = analysed(output)
-    def hit(kind: String, matching: String => Boolean): Option[Failure] =
-      Option(all.filter(matching)).filter(_.nonEmpty).map(hits => Failure(kind, limited(hits)))
+    val all = (output.log ++ output.err).distinct
+    val ran = analysed(output)
+
+    def sourceOf(line: String): Option[String] = {
+      val ids = output.manifests.filter(m => m.err.contains(line) || m.out.contains(line)).map(_.id).distinct
+      if (ids.size == 1 && !output.log.contains(line)) Some(ids.head) else None
+    }
+
+    def grouped(kind: String, lines: Vector[String]): Vector[Failure] =
+      lines.groupBy(sourceOf).toVector.sortBy(_._1.getOrElse("")).map { case (source, hits) =>
+        Failure(kind, limited(hits), source)
+      }
 
     val uncaught = (output.log ++ output.err).dropWhile(
       banner.findFirstIn(_).isEmpty
     ).filter(_.startsWith("Exception in thread"))
     val exits = output.runs.collect {
-      case (id, code) if code != 0 && !output.failing(id) => s"the analysis of $id exited with $code"
+      case (id, code) if code != 0 && !output.failing(id) =>
+        Failure("crash", Vector(s"the analysis of $id exited with $code"), Some(id))
     }
     val jvm   = if (ran) output.crash.filter(l => l.startsWith("== ") && l.contains("hs_err_pid")) else Vector.empty
-    val crash = thrown(output.log ++ output.err) ++ (if (uncaught.isEmpty) Vector.empty else limited(uncaught)) ++
-      exits ++ jvm
+    val crash = grouped(
+      "crash",
+      thrown(output.log ++ output.err) ++ (if (uncaught.isEmpty) Vector.empty else limited(uncaught))
+    ) ++ exits ++ jvm.map(line => Failure("crash", Vector(line), None))
+    val stopped = Option.when(ran && stops.contains(output.status))(
+      Failure("stopped", s"status ${output.status} while the analysis was running" +: output.err.takeRight(3))
+    )
 
-    Vector(
-      hit(
-        "problem",
-        l =>
-          l.startsWith("problem: ") || !missingClass(l) && (l.startsWith("note: ") || phrases.exists(l.contains))
-      ),
-      hit("clash", clash),
-      Option.when(crash.nonEmpty)(Failure("crash", crash)),
-      Option.when(ran && stops.contains(output.status))(
-        Failure("stopped", s"status ${output.status} while the analysis was running" +: output.err.takeRight(3))
+    grouped(
+      "problem",
+      all.filter(l =>
+        l.startsWith("problem: ") || !missingClass(l) && (l.startsWith("note: ") || phrases.exists(l.contains))
       )
-    ).flatten
+    ) ++ grouped("clash", all.filter(clash)) ++ crash ++ stopped
   }
 }

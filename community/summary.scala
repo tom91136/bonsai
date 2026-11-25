@@ -13,11 +13,13 @@ case class Row(
     failures: Vector[Failure],
     before: Option[Before],
     missing: Vector[String] = Vector.empty,
-    unsupported: Vector[String] = Vector.empty
+    unsupported: Vector[Scala3Module] = Vector.empty,
+    setAside: Vector[Failure] = Vector.empty
 ) {
-  def name: String       = output.name
-  def regressed: Boolean = unsupported.isEmpty && before.exists(_.status == "ok") && output.status != "ok"
-  def red: Boolean       = unsupported.isEmpty && (failures.nonEmpty || regressed)
+  def name: String              = output.name
+  def fullyUnsupported: Boolean = output.modules.nonEmpty && unsupported.size == output.modules.size
+  def regressed: Boolean        = !fullyUnsupported && before.exists(_.status == "ok") && output.status != "ok"
+  def red: Boolean              = !fullyUnsupported && (failures.nonEmpty || regressed)
 }
 
 case class Changes(name: String, added: Vector[String], removed: Vector[String]) {
@@ -43,12 +45,20 @@ def rows(
   outputs.map { output =>
     val kept =
       output.copy(log = output.log.takeRight(20), err = output.err.takeRight(20), crash = output.crash.takeRight(20))
+    val unsupported    = Scala3.unsupportedModules(output.modules, supported)
+    val unsupportedIds = output.manifests.filter(m => m.modules.nonEmpty && m.modules.forall(unsupported.contains))
+      .map(_.id).toSet
+    val fully                = output.modules.nonEmpty && unsupported.size == output.modules.size
+    val (setAside, failures) =
+      if (fully) (Health.assess(output), Vector.empty)
+      else Health.assess(output).partition(failure => failure.source.exists(unsupportedIds.contains))
     Row(
       kept,
-      Health.assess(output),
+      failures,
       previous.get(output.name),
       Health.missing(output),
-      Scala3.unsupported(output.scala3, supported)
+      unsupported,
+      setAside
     )
   }.toVector
 
@@ -122,7 +132,7 @@ def render(
     if (!full && out.length + block.length <= budget) out ++= block else full = true
 
   val unsupported = all.filter(_.unsupported.nonEmpty).sortBy(_.name)
-  val failing     = all.filter(row => row.failures.nonEmpty && row.unsupported.isEmpty).sortBy(_.name)
+  val failing     = all.filter(_.failures.nonEmpty).sortBy(_.name)
   val regressions = all.filter(_.regressed).sortBy(_.name)
   val red         = all.count(_.red)
 
@@ -137,7 +147,7 @@ def render(
   ))
   if (unsupported.nonEmpty)
     add(
-      s"${unsupported.size} projects build on a Scala 3 version outside what bonsai supports; they are not judged.\n\n"
+      s"${unsupported.size} projects have a Scala 3 module outside what bonsai supports; only their supported modules are judged.\n\n"
     )
 
   val now    = all.groupMapReduce(_.output.status)(_ => 1)(_ + _)
@@ -165,8 +175,11 @@ def render(
   val range = Scala3.range(supported).fold("")(range => s" ($range)")
   add(s"## Unsupported Scala 3 versions (${unsupported.size})\n\n")
   unsupported.foreach { row =>
-    add(s"### ${row.name}\n\nScala 3 ${row.unsupported.mkString(", ")} is outside what bonsai supports$range.\n\n")
-    row.failures.foreach(failure => add(s"${failure.kind}\n\n${fenced(failure.evidence)}\n"))
+    val versions = row.unsupported.map(_.version).distinct.mkString(", ")
+    add(s"### ${row.name}\n\nScala 3 $versions is outside what bonsai supports$range.\n\n")
+    val names = row.unsupported.map(m => s"${m.name} (${m.scope}): ${m.version}").mkString(", ")
+    add(s"Modules: $names.\n\n")
+    row.setAside.foreach(failure => add(s"${failure.kind}\n\n${fenced(failure.evidence)}\n"))
   }
 
   val absent = all.filter(_.missing.nonEmpty).sortBy(_.name)
