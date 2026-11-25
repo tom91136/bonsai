@@ -261,6 +261,7 @@ def readOr(file: String, default: String): String = Try(Files.readString(Path.of
        |bonsai\t$version
        |sbt\t${sbt.mkString(" ")}
        |analysis_heap\t$heap
+       |build\t$code
        |exit\t$failed
        |oom_kill\t$oom
        |""".stripMargin

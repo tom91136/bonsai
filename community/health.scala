@@ -27,7 +27,8 @@ case class Output(
     failing: Set[String],
     findings: Vector[String],
     manifests: Vector[Manifest] = Vector.empty,
-    csErr: Vector[String] = Vector.empty
+    csErr: Vector[String] = Vector.empty,
+    build: Option[Int] = None
 ) {
   def modules: Vector[Scala3Module] = manifests.flatMap(_.modules)
 }
@@ -46,6 +47,12 @@ object Output {
       try stream.iterator.asScala.filter(_.getFileName.toString.endsWith(suffix)).toVector.sortBy(_.toString)
       finally stream.close()
     } else Vector.empty
+
+  private def buildCode(dir: Path): Option[Int] =
+    lines(dir.resolve("meta.tsv")).flatMap(_.split('\t') match {
+      case Array("build", code) => code.toIntOption
+      case _                    => None
+    }).headOption
 
   private def modules(id: String, file: Path): Vector[Scala3Module] =
     lines(file).flatMap { line =>
@@ -85,7 +92,8 @@ object Output {
       }.toSet,
       findings = outputs.flatMap(_._2).sorted,
       manifests = manifests,
-      csErr = lines(info.resolve("cs.err"))
+      csErr = lines(info.resolve("cs.err")),
+      build = buildCode(dir)
     )
   }
 }

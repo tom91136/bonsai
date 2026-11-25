@@ -19,7 +19,7 @@ case class Row(
   def name: String              = output.name
   def fullyUnsupported: Boolean = output.modules.nonEmpty && unsupported.size == output.modules.size
   def regressed: Boolean        = !fullyUnsupported && before.exists(_.status == "ok") && output.status != "ok" &&
-    !(failures.isEmpty && setAside.nonEmpty)
+    !(output.build.contains(0) && failures.isEmpty && setAside.nonEmpty)
   def red: Boolean = !fullyUnsupported && (failures.nonEmpty || regressed)
 }
 

@@ -29,7 +29,12 @@ def output(
 def module(version: String, id: String, name: String = "m", scope: String = "main"): Scala3Module =
   Scala3Module(id, name, scope, version)
 
-def fromManifests(manifests: Vector[Manifest], status: String = "failed", name: String = "p"): Output =
+def fromManifests(
+    manifests: Vector[Manifest],
+    status: String = "failed",
+    name: String = "p",
+    build: Option[Int] = None
+): Output =
   Output(
     name,
     status,
@@ -39,7 +44,8 @@ def fromManifests(manifests: Vector[Manifest], status: String = "failed", name: 
     manifests.flatMap(m => m.exit.map(m.id -> _)),
     manifests.filter(_.out.exists(_.startsWith("error\t"))).map(_.id).toSet,
     manifests.flatMap(_.out).sorted,
-    manifests
+    manifests,
+    build = build
   )
 
 def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
@@ -286,19 +292,25 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   check("a mixed project does not hide its failures")(mixedRow.failures.nonEmpty && mixedRow.red)
   check("a mixed project still regresses on a project-level status change")(mixedRow.regressed)
 
-  val onlyUnsupportedExit = rows(
-    Iterator(fromManifests(
-      Vector(
-        Manifest(oldId, Vector(oldM), Vector.empty, Vector.empty, Some(1)),
-        Manifest(newId, Vector(newM), Vector.empty, Vector.empty, Some(0))
-      ),
-      status = "failed"
-    )),
-    Map("p" -> Before("ok", Vector.empty)),
-    supported
-  ).head
-  check("a set-aside exit does not regress or fail a mixed project")(
+  def mixedExits(build: Option[Int]) = fromManifests(
+    Vector(
+      Manifest(oldId, Vector(oldM), Vector.empty, Vector.empty, Some(1)),
+      Manifest(newId, Vector(newM), Vector.empty, Vector.empty, Some(0))
+    ),
+    status = "failed",
+    build = build
+  )
+  val onlyUnsupportedExit = rows(Iterator(mixedExits(Some(0))), Map("p" -> Before("ok", Vector.empty)), supported).head
+  check("a set-aside exit with a zero build does not regress or fail a mixed project")(
     onlyUnsupportedExit.failures.isEmpty && !onlyUnsupportedExit.regressed && !onlyUnsupportedExit.red
+  )
+  val failedBuild = rows(Iterator(mixedExits(Some(1))), Map("p" -> Before("ok", Vector.empty)), supported).head
+  check("a non-zero build with a set-aside exit still regresses and is red")(
+    failedBuild.failures.isEmpty && failedBuild.setAside.nonEmpty && failedBuild.regressed && failedBuild.red
+  )
+  val absentBuild = rows(Iterator(mixedExits(None)), Map("p" -> Before("ok", Vector.empty)), supported).head
+  check("an absent build code with a set-aside exit still regresses")(
+    absentBuild.failures.isEmpty && absentBuild.setAside.nonEmpty && absentBuild.regressed
   )
   val supportedExit = rows(
     Iterator(fromManifests(
@@ -472,6 +484,7 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   put("out/a/status", "ok\n")
   put("out/a/build.log", s"\u001B[0m$banner\nnote: undefined: x\n")
   put("out/a/timings.tsv", "clone\t1.5\nbuild\t10.0\n")
+  put("out/a/meta.tsv", "url\thttps://x/y\nbuild\t0\n")
   put("out/a/info/runs.tsv", "m.tsv\t0\t3.2\tpeak_kb=1\n")
   put("out/a/info/m.tsv.err", "problem: y could not be read\n")
   put("out/a/info/m.manifest.tsv.out", "warning\tb\nwarning\ta\n")
@@ -486,6 +499,8 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   put("out/b/status", "runner-error:125\n")
   val a = Output.read(root.resolve("out/a"))
   check("a status is read")(a.status == "ok" && Output.read(root.resolve("out/b")).status == "runner-error")
+  check("the build exit is read from meta.tsv")(a.build == Some(0))
+  check("an absent build exit reads as none")(Output.read(root.resolve("out/b")).build.isEmpty)
   check("an unreadable directory has no status")(Output.read(root.resolve("out/none")).status == "missing")
   check("ansi codes are dropped")(a.log.head == banner)
   check("the analysis exit is read")(a.runs == Vector("m.tsv" -> 0, "n.manifest.tsv" -> 1))
