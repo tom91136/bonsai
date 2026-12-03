@@ -9,6 +9,7 @@ import dotty.tools.dotc.core.Symbols.requiredClass
 import dotty.tools.dotc.core.Types.AppliedType
 import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeParamRef
+import net.kurobako.bonsai.lifting.*
 
 /** What the cost model knows of library types. */
 private class Library(using Context) {
@@ -26,6 +27,9 @@ private class Library(using Context) {
   private val ImmIndexed     = requiredClass("scala.collection.immutable.IndexedSeq")
   private val ImmSet         = requiredClass("scala.collection.immutable.Set")
   private val ImmMap         = requiredClass("scala.collection.immutable.Map")
+  private val ScalaMap       = requiredClass("scala.collection.Map")
+  private val ImmListMap     = requiredClass("scala.collection.immutable.ListMap")
+  private val MutableListMap = Classes.named("scala.collection.mutable.ListMap")
   private val MutableIter    = requiredClass("scala.collection.mutable.Iterable")
   private val JavaCollection = requiredClass("java.util.Collection")
   private val JavaMap        = requiredClass("java.util.Map")
@@ -83,6 +87,9 @@ private class Library(using Context) {
   def arrayBuffer(tpe: Type): Boolean = derives(tpe, ArrayBuffer)
 
   def searchable(tpe: Type): Boolean = (derives(tpe, Seq) || derives(tpe, ArrayOps)) && !derives(tpe, Range)
+
+  def fastMap(tpe: Type): Boolean =
+    derives(tpe, ScalaMap) && !derives(tpe, ImmListMap) && !(MutableListMap.exists && derives(tpe, MutableListMap))
 
   /** Whether converting with `name` hands the receiver back as it is. */
   def unchanged(name: String, tpe: Type): Boolean = name match {

@@ -370,4 +370,29 @@ class ComplexityPatternsSuite extends AnalysisSuite {
     assertEquals(seekAbout("Seek.unsought").size, 1)
     assertEquals(seekAbout("Seek.matched").size, 1)
   }
+
+  test(
+    "single-key map updates do not multiply by map size, and eta-expanded callbacks on computed receivers are costed"
+  ) {
+    val result = extract(
+      Seq(
+        "Main.scala"  -> "object Main { def main(args: Array[String]): Unit = println((Index, Eta)) }",
+        "Index.scala" ->
+          """import scala.collection.immutable.VectorMap
+            |object Index {
+            |  def group(words: List[String]): VectorMap[String, Int] =
+            |    words.foldLeft(VectorMap.empty[String, Int]) { (seen, word) =>
+            |      seen.updatedWith(word)(count => Some(count.getOrElse(0) + 1))
+            |    }
+            |}
+            |object Eta {
+            |  def licensed(lines: Vector[String], phrases: Vector[String]): IndexedSeq[Int] =
+            |    lines.indices.filter(index => phrases.exists(lines(index).contains))
+            |}""".stripMargin
+      )
+    )
+    val reported = Complexity.findings(result.complexities, result.graph.nodes, result.hot)
+    assertEquals(reported.filter(_.detail.startsWith("Index.group ")).map(_.detail), Vector.empty)
+    assertFinding(reported, "complexity", "Eta.licensed is O(|lines| * |phrases|)")
+  }
 }

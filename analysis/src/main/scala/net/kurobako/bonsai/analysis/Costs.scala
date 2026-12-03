@@ -104,6 +104,7 @@ private class Costs(
   private val Shifts     = Set("remove", "insert", "insertAll", "prepend", "prependAll", "+=:", "++=:")
   private val Prepends   = Set(":::", "++:", "prependedAll")
   private val Folds      = Set("foldLeft", "fold", "scanLeft", "reduceLeft", "reduce", "aggregate")
+  private val SingleKey  = Set("updatedWith", "updateWith", "getOrElseUpdate", "withDefault")
   private val Guards     = Set("scala.Option$.when", "scala.Option$.unless")
   private val Cons       = Set("::", "+:")
   private val Compilers  = Set("scala.util.matching.Regex.<init>", "java.util.regex.Pattern$.compile")
@@ -380,31 +381,42 @@ private class Costs(
       case _ => scope
     }
 
+    private def callback(tree: tpd.Tree): Option[(List[tpd.Tree], tpd.DefDef)] = Calls.peelInlined(tree) match {
+      case tpd.Block(statements, expression)
+          if statements.nonEmpty && statements.forall(_.isInstanceOf[tpd.ValDef]) =>
+        Calls.lambda(expression).map(statements -> _)
+      case other => Calls.lambda(other).map(Nil -> _)
+    }
+
     private def applied(application: tpd.Apply, scope: Scope): Unit = {
       val method    = application.fun.symbol
       val select    = Calls.selected(application.fun)
       val arguments = Calls.arguments(application)
-      val functions = arguments.flatMap(Calls.lambda(_))
+      val callbacks = arguments.flatMap(callback(_))
+      val functions = callbacks.map(_._2)
       select.foreach(selected => visit(selected.qualifier, scope))
       val isFallback = Set("orElse", "getOrElse")(method.name.toString)
       val argScope   = if (isFallback) scope.copy(inFallback = true) else scope
-      val plain      = arguments.filter(Calls.lambda(_).isEmpty)
+      val plain      = arguments.filter(callback(_).isEmpty)
       plain match {
         case List(condition, body) if Guards(method.fullName.toString) =>
           visit(condition, scope)
           visit(body, guarded(condition, scope))
         case _ => plain.foreach(visit(_, argScope))
       }
+      val boundScope = callbacks.foldLeft(argScope) { case (acc, (statements, function)) =>
+        if (statements.isEmpty) acc else block(statements, function, acc)
+      }
       if (method == current) recursions += ((application, scope))
       else if (definitions.contains(method) || known(method).isDefined) {
-        functions.foreach(function => visit(function.rhs, argScope))
+        functions.foreach(function => visit(function.rhs, boundScope))
         call(application, method, select, arguments, scope)
       } else
         select match {
           case Some(selected) if library.traversal(selected.qualifier.tpe) =>
-            traversed(application, selected, arguments, functions, scope)
+            traversed(application, selected, arguments, functions, boundScope)
           case _ =>
-            functions.foreach(function => visit(function.rhs, argScope))
+            functions.foreach(function => visit(function.rhs, boundScope))
             select.filter(selected => library.text(selected.qualifier.tpe)).foreach(selected =>
               operation(application, selected.name.toString, selected.qualifier, arguments, scope)
             )
@@ -454,19 +466,22 @@ private class Costs(
     ): Unit = {
       val name = select.name.toString
       operation(application, name, select.qualifier, arguments, scope)
-      if (functions.nonEmpty) {
-        val count =
-          if (name == "takeWhile" && sizes.seeked(select.qualifier)) Some(Polynomial.One)
-          else sizes.size(select.qualifier, scope)
-        val extent = count.getOrElse(Atoms.Unknown)
-        val what   = label(application, name, count)
-        if (!functions.exists(dropsOne(name, _)))
-          charge(application, Work(what, extent, Polynomial.Zero, linear = false), scope, scope)
-        val inner = scope.pushed(Scope.Loop(extent, what)).copy(callback = true)
-        functions.foreach(function =>
-          visit(function.rhs, accumulating(name, function, arguments, scope, entered(inner, function.rhs)))
-        )
-      }
+      if (functions.nonEmpty)
+        if (SingleKey(name) && library.fastMap(select.qualifier.tpe))
+          functions.foreach(function => visit(function.rhs, scope))
+        else {
+          val count =
+            if (name == "takeWhile" && sizes.seeked(select.qualifier)) Some(Polynomial.One)
+            else sizes.size(select.qualifier, scope)
+          val extent = count.getOrElse(Atoms.Unknown)
+          val what   = label(application, name, count)
+          if (!functions.exists(dropsOne(name, _)))
+            charge(application, Work(what, extent, Polynomial.Zero, linear = false), scope, scope)
+          val inner = scope.pushed(Scope.Loop(extent, what)).copy(callback = true)
+          functions.foreach(function =>
+            visit(function.rhs, accumulating(name, function, arguments, scope, entered(inner, function.rhs)))
+          )
+        }
     }
 
     /** A filter that drops only the elements equal to a value bound outside it keeps all but one per turn of the loop
