@@ -910,6 +910,114 @@ class StructuresSuite extends AnalysisSuite {
     assertEquals(satellites(found), Vector.empty)
   }
 
+  test("a case class holding nested types in its fields belongs with its user, not the nested types' owner") {
+    val shared = Seq(
+      "Account.scala"   -> "case class Account(id: String)",
+      "Status.scala"    -> "object Status { def read(accounts: List[Account]): String = accounts.map(_.id).mkString }",
+      "UsagePace.scala" ->
+        """object UsagePace {
+          |  case class Sample(epochMs: Long, usedPercent: Double)
+          |  case class Entry(account: String, sample: Sample)
+          |  def entry(account: String, used: Double): Entry = Entry(account, Sample(0L, used))
+          |}""".stripMargin,
+      "StoreState.scala" ->
+        """case class StoreState(
+          |    accounts: Map[String, Account] = Map.empty,
+          |    usage: Map[String, Vector[UsagePace.Sample]] = Map.empty,
+          |    unsaved: Vector[UsagePace.Entry] = Vector.empty
+          |)""".stripMargin
+    )
+    val storeBody =
+      """class Store(state: StoreState) {
+        |  def accounts: List[String] = state.accounts.values.map(_.id).toList
+        |  def record(account: String, used: Double): Int = {
+        |    val entry   = UsagePace.entry(account, used)
+        |    val samples = state.usage.getOrElse(entry.account, Vector.empty) :+ entry.sample
+        |    val next    = state.copy(
+        |      usage = state.usage.updated(entry.account, samples),
+        |      unsaved = state.unsaved :+ entry
+        |    )
+        |    next.unsaved.size + next.usage.size
+        |  }
+        |}""".stripMargin
+    val sharedUse = findings(
+      shared ++ Seq(
+        "Store.scala" -> storeBody,
+        "Main.scala"  ->
+          """object Main {
+            |  def run: Int = {
+            |    val store = Store(StoreState())
+            |    store.record("a", 1.0) + store.accounts.size
+            |  }
+            |}""".stripMargin
+      )
+    )
+    assertEquals(
+      satellites(sharedUse).filter(_.startsWith("StoreState")),
+      Vector(
+        "StoreState is 5 lines in a file of its own, named in a signature only by Store; " +
+          "nest it in the companion of Store"
+      )
+    )
+    val soleUse = findings(
+      shared ++ Seq(
+        "Store.scala" -> s"$storeBody\nobject Store { def empty: Store = Store(StoreState()) }",
+        "Main.scala"  -> "object Main { def run: Int = Store.empty.record(\"a\", 1.0) + Store.empty.accounts.size }"
+      )
+    )
+    assertEquals(
+      satellites(soleUse).filter(_.startsWith("StoreState")),
+      Vector("StoreState is 5 lines in a file of its own, used only by Store; nest it in the companion of Store")
+    )
+  }
+
+  test("a trait and its implementations count as one user of its contract types, which belong in its companion") {
+    val agents = Seq("First", "Second", "Third", "Fourth").map(prefix =>
+      s"${prefix}Agent.scala" ->
+        s"""object ${prefix}Agent extends Agent {
+           |  def kick(prompt: String): KickResult              = KickResult(s"$prefix $$prompt")
+           |  def discover(provider: Provider): List[PoolUsage] = List(PoolUsage(s"$prefix $$provider", 1.0))
+           |}""".stripMargin
+    )
+    val found = findings(
+      Seq(
+        "Provider.scala"   -> "enum Provider {\n  case One, Two\n}",
+        "KickResult.scala" -> "case class KickResult(snippet: String, error: Option[String] = None)",
+        "PoolUsage.scala"  -> "case class PoolUsage(poolId: String, remaining: Double)",
+        "Agent.scala"      ->
+          """trait Agent {
+            |  def kick(prompt: String): KickResult
+            |  def discover(provider: Provider): List[PoolUsage]
+            |}""".stripMargin,
+        "Agents.scala" ->
+          """object Agents {
+            |  val all: List[Agent] = List(FirstAgent, SecondAgent, ThirdAgent, FourthAgent)
+            |  def forProvider(provider: Provider): Agent = provider match {
+            |    case Provider.One => FirstAgent
+            |    case Provider.Two => SecondAgent
+            |  }
+            |}""".stripMargin,
+        "Store.scala" -> "class Store { def record(result: KickResult): Int = result.snippet.length }",
+        "Main.scala"  ->
+          """object Main {
+            |  def run: Int = {
+            |    val pools = Agents.all.flatMap(_.discover(Provider.One))
+            |    val kicks = Agents.forProvider(Provider.Two).kick("hi")
+            |    Store().record(kicks) + pools.size
+            |  }
+            |}""".stripMargin
+      ) ++ agents
+    )
+    assertEquals(
+      satellites(found).filter(finding => finding.startsWith("KickResult") || finding.startsWith("PoolUsage")),
+      Vector(
+        "KickResult is 1 line in a file of its own, named in a signature of Agent; nest it in the companion of Agent",
+        "PoolUsage is 1 line in a file of its own, named in a signature only by Agent; " +
+          "nest it in the companion of Agent"
+      )
+    )
+  }
+
   test("a group over repeated String parameters and wrapped numbers beside a group of a domain type is not split") {
     val found = findings(Seq(
       "Kinds.scala"   -> "case class Pixel(x: Int)",

@@ -52,7 +52,9 @@ object Structures {
         Map.empty,
         Counterparts.Model.empty,
         Vector.empty,
-        Vector.empty
+        Vector.empty,
+        Set.empty,
+        Map.empty
       )
   }
 
@@ -67,7 +69,9 @@ object Structures {
       extents: Map[String, Int],
       counterparts: Counterparts.Model,
       bypasses: Vector[Wrappers.Bypass],
-      signatures: Vector[Signature]
+      signatures: Vector[Signature],
+      traits: Set[String] = Set.empty,
+      implementations: Map[String, Set[String]] = Map.empty
   ) {
 
     /** The model without what it records of the types `named`, which another declaration of the name stands for. */
@@ -81,7 +85,10 @@ object Structures {
       extents.filterNot((key, _) => named(key)),
       counterparts.excluding(named),
       bypasses.filterNot(found => named(found.node)),
-      signatures.filterNot(found => named(found.owner))
+      signatures.filterNot(found => named(found.owner)),
+      traits.filterNot(named(_)),
+      implementations.collect { case (impl, parents) if !named(impl) => impl -> parents.filterNot(named(_)) }
+        .filter(_._2.nonEmpty)
     )
 
     def joined(other: Model): Model = Model(
@@ -94,7 +101,9 @@ object Structures {
       extents ++ other.extents,
       counterparts.joined(other.counterparts),
       bypasses ++ other.bypasses,
-      signatures ++ other.signatures
+      signatures ++ other.signatures,
+      traits ++ other.traits,
+      Maps.join(implementations, other.implementations)(_ ++ _)
     )
   }
 
@@ -308,13 +317,20 @@ object Structures {
     val uses   = links.groupMap(_._1)(_._2)
     val named  = model.signatures.flatMap(signature =>
       nodes.get(signature.named).map(node =>
-        (outermost(nodes, signature.owner), outermost(nodes, signature.named), node.outer.nonEmpty && signature.result)
+        (
+          outermost(nodes, signature.owner),
+          outermost(nodes, signature.named),
+          node.outer.nonEmpty,
+          signature.result
+        )
       )
-    ).filter((owner, to, _) => linked(owner -> to))
+    ).filter((owner, to, _, _) => linked(owner -> to))
     // A type that builds or extends the nested types of another is a part of it; one that takes them as parameters
     // only configures itself with them.
-    val building  = named.collect { case (owner, to, true) => owner -> to }.groupMap(_._1)(_._2)
-    val naming    = named.groupMap(_._2)(_._1)
+    val building  = named.collect { case (owner, to, true, true) => owner -> to }.groupMap(_._1)(_._2)
+    val naming    = named.collect { case (owner, to, false, _) => to -> owner }.groupMap(_._1)(_._2)
+    val returning =
+      named.collect { case (owner, to, false, true) if model.traits(owner) => to -> owner }.groupMap(_._1)(_._2)
     val launchers = model.members.groupMap(_.owner)(_.name).collect {
       case (owner, names) if names.contains("main") && names.forall(Launchers) => owner
     }.toSet
@@ -322,13 +338,23 @@ object Structures {
       case Vector(only) => Some(only)
       case _            => None
     }
+    def collapse(target: String, candidates: Vector[String]): Vector[String] = {
+      val present = candidates.toSet
+      candidates.filterNot(candidate =>
+        model.implementations.getOrElse(candidate, Set.empty).exists(parent => parent != target && present(parent))
+      )
+    }
     def bound(node: Node): Option[(String, String)] = {
       val hosts = building.getOrElse(node.name, Vector.empty)
-      sole(hosts).map(host => host -> s"tied to ${Finding.simple(host)} by its signatures").orElse(
-        Option.when(hosts.isEmpty)(sole(naming.getOrElse(node.name, Vector.empty))).flatten.map(host =>
-          host -> s"named in a signature only by ${Finding.simple(host)}"
-        )
-      )
+      sole(hosts).map(host => host -> s"tied to ${Finding.simple(host)} by its signatures").orElse {
+        val callers   = collapse(node.name, naming.getOrElse(node.name, Vector.empty))
+        val contracts = collapse(node.name, returning.getOrElse(node.name, Vector.empty))
+        Option.when(hosts.isEmpty)(
+          sole(callers).map(host => host -> s"named in a signature only by ${Finding.simple(host)}").orElse(
+            sole(contracts).map(host => host -> s"named in a signature of ${Finding.simple(host)}")
+          )
+        ).flatten
+      }
     }
     def hostable(node: Node, lines: Int)(host: String) =
       nodes(host).module == node.module && model.extents.get(host).exists(size => lines * 2 <= size * 3)
@@ -336,7 +362,7 @@ object Structures {
       case Vector(node) if !node.test && !node.exported => node
     }
     val moves = alone.toVector.sortBy(_.name).flatMap { node =>
-      val by    = users.getOrElse(node.name, Vector.empty)
+      val by    = collapse(node.name, users.getOrElse(node.name, Vector.empty))
       val roots = graph.rooted(node.name)
       val entry = roots && launchers(node.name)
       model.extents.get(node.name).flatMap { lines =>

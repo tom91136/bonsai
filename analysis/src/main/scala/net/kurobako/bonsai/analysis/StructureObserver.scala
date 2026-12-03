@@ -196,7 +196,7 @@ private[analysis] class StructureObserver(
     if (symbol.isClass) record(true)(symbol.asClass.parentTypes)
     else {
       record(false)(symbol.info.paramInfoss.flatten)
-      record(true)(List(symbol.info.finalResultType))
+      record(!symbol.is(Flags.ParamAccessor) && !symbol.name.is(DefaultGetterName))(List(symbol.info.finalResultType))
     }
   }
 
@@ -580,6 +580,17 @@ private[analysis] class StructureObserver(
         nested.map(_.name.toString).toSet
       )
     )
+    val traits = types.flatMap(cls =>
+      nodeOf(cls).collect { case info if info.outer.isEmpty && cls.is(Flags.Trait) => info.name }
+    ).toSet
+    val implementations = types.flatMap(cls =>
+      nodeOf(cls).filter(_.outer.isEmpty).map { info =>
+        val parents = cls.asClass.baseClasses.drop(1).view.filter(_.is(Flags.Trait)).flatMap(nodeOf(_)).collect {
+          case parent if parent.outer.isEmpty && parent.name != info.name => parent.name
+        }.toSet
+        info.name -> parents
+      }
+    ).filter(_._2.nonEmpty).groupMapReduce(_._1)(_._2)(_ ++ _)
     model = Structures.Model(
       stuttering.toVector.map { case (field, (owner, node)) =>
         Structures.Stutter(
@@ -597,7 +608,9 @@ private[analysis] class StructureObserver(
       extents.view.mapValues((start, end) => end - start + 1).toMap,
       Counterparts.Model(mirrors.toVector, families),
       wrapping.bypasses,
-      signed.toVector
+      signed.toVector,
+      traits,
+      implementations
     )
   }
 }
