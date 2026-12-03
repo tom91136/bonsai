@@ -87,4 +87,10 @@ object ShortBlockOnOneLine {
     if (
       alive
     ) { process.destroyForcibly(); process.destroyForcibly() }
+
+  def accumulate(used: Array[Double], covered: Array[Double], i: Int, overlap: Double): Unit =
+    if (overlap > 0.0) {
+      used(i) += overlap
+      covered(i) += overlap
+    }
 }

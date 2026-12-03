@@ -29,10 +29,19 @@ class ShortBlockOnOneLine extends SyntacticRule("ShortBlockOnOneLine") {
   // a missing else is a zero-width unit, so an explicit else () still counts
   private def hasElse(branch: Term.If): Boolean = branch.elsep.pos.start != branch.elsep.pos.end
 
+  private val UpdateOperators = Set("+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", ">>>=", "++=", "--=")
+
+  private def update(term: Term): Boolean = term match {
+    case _: Term.Assign               => true
+    case Term.ApplyInfix(_, op, _, _) => UpdateOperators(op.value)
+    case _                            => false
+  }
+
   private def oneLine(block: Term.Block): Option[String] = block.stats match {
     case List(statement: Term, result: Term)
         if block.pos.startLine != block.pos.endLine &&
           statement.pos.startLine == statement.pos.endLine && result.pos.startLine == result.pos.endLine &&
+          !(update(statement) && update(result)) &&
           !block.stats.exists(_.collect { case _: Term.Block => true }.nonEmpty) &&
           !block.tokens.exists { case _: Token.Comment => true; case _ => false } =>
       val text             = s"{ ${statement.pos.text}; ${result.pos.text} }"

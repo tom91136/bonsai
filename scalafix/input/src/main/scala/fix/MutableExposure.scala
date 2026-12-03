@@ -63,4 +63,9 @@ object MutableExposure {
     class Counter { var count: Int = 0 }
     Counter().count
   }
+
+  case class Document(counts: mutable.LinkedHashMap[String, Int]) // assert: MutableExposure.exposed-mutable
+  case class Immutable(counts: Map[String, Int])
+  private case class PrivateDocument(counts: mutable.LinkedHashMap[String, Int])
+  class Holder(private val counts: mutable.LinkedHashMap[String, Int], val exposed: mutable.ArrayBuffer[Int]) // assert: MutableExposure.exposed-mutable
 }

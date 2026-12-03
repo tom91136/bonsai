@@ -17,9 +17,30 @@ class MutableExposure extends SemanticRule("MutableExposure") {
             value.pos
           )
       }.asPatch
-    case owner: (Defn.Class | Defn.Trait)
-        if ancestry.reachable(owner, owner.mods) => exposed(definitions.members(owner.templ))
+    case owner: Defn.Class if ancestry.reachable(owner, owner.mods) =>
+      exposedParams(owner) + exposed(definitions.members(owner.templ))
+    case owner: Defn.Trait if ancestry.reachable(owner, owner.mods) =>
+      exposed(definitions.members(owner.templ))
   }.asPatch
+
+  private def exposedParams(owner: Defn.Class)(using SemanticDocument): Patch = {
+    val isCase = definitions.has[Mod.Case](owner.mods)
+    owner.ctor.paramClauses.zipWithIndex.flatMap { case (clause, index) =>
+      clause.values.collect {
+        case param
+            if definitions.public(param.mods) &&
+              ((isCase && index == 0) || definitions.has[Mod.ValParam](param.mods) ||
+                definitions.has[Mod.VarParam](param.mods)) &&
+              param.decltpe.exists(tpe => mutables.contains(definitions.symbol(tpe))) =>
+          lint(
+            "exposed-mutable",
+            if (isCase) "this case class field holds a mutable collection; use an immutable collection"
+            else "this public value exposes a mutable collection; expose a read-only view",
+            param.pos
+          )
+      }
+    }.asPatch
+  }
 
   private def exposed(stats: List[Stat])(using SemanticDocument): Patch = {
     val fields = stats.flatMap {

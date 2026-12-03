@@ -25,7 +25,9 @@ class FilenameConventions extends SyntacticRule("FilenameConventions") {
       val prefixed = document.tree.collect {
         case pkg: Pkg => pkg.body.stats.flatMap(stat => PackageNaming.redundant(stat, pkg)).map(_.pos.start)
       }.flatten.toSet
-      declarations.filter(_.name != expected).filterNot(stray => prefixed(stray.position.start)).filterNot { stray =>
+      declarations.filter(_.name != expected).filterNot(stray =>
+        prefixed(stray.position.start) || isMain(stray.stat)
+      ).filterNot { stray =>
         fromNamesake.contains(stray.name) && reachable(stray.name, edges).contains(expected)
       }.distinctBy(_.name).map { stray =>
         parents(stray.stat).find(sealedParents) match {
@@ -81,6 +83,11 @@ class FilenameConventions extends SyntacticRule("FilenameConventions") {
     case value: Defn.Given                                  => List(value.name)
     case value: Defn.GivenAlias                             => List(value.name)
     case _                                                  => Nil
+  }
+
+  private def isMain(stat: Stat): Boolean = stat match {
+    case value: Defn.Def => definitions.annotated(value.mods, "main")
+    case _               => false
   }
 
   private def isSealed(stat: Stat): Boolean = stat match {
