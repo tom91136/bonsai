@@ -212,6 +212,12 @@ lazy val rules = project.in(file("scalafix/rules"))
     scalacOptions ++= Seq("-deprecation", "-Wunused:all"),
     // The rules lint themselves from their own classes, which a project dependency on itself cannot express.
     ScalafixConfig / products := (Compile / products).value,
+    Compile / copyResources   := Nil,
+    Compile / products        := {
+      val outputs = (Compile / products).value
+      IO.delete((Compile / classDirectory).value / "META-INF")
+      outputs
+    },
     libraryDependencies +=
       ("ch.epfl.scala" %% "scalafix-core" % Versions.scalafixSbt1 % Provided).cross(CrossVersion.for3Use2_13),
     idResource("rules", ruleSource -> BonsaiIds.Rules),
