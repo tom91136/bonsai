@@ -229,8 +229,9 @@ class LintSuite extends FunSuite {
                    |  def impure(it: Iterator[String]): Option[Int] = scala.util.Try(it.next().toInt).toOption
                    |}""".stripMargin
     val found = warnings(source)
-    assertEquals(lines(found, "partial-in-try").size, 3, found.mkString("\n"))
-    assert(lines(found, "partial-in-try").exists(_.contains("apply, toInt")), found.mkString("\n"))
+    assertEquals(lines(found, "partial-in-try").size, 4, found.mkString("\n"))
+    assert(lines(found, "partial-in-try").exists(_.contains("apply throws")), found.mkString("\n"))
+    assert(lines(found, "partial-in-try").exists(_.contains("toInt throws")), found.mkString("\n"))
     assertEquals(lines(found, "redundant-try").size, 3, found.mkString("\n"))
     val fixed = rewritten(source)
     assert(fixed.contains("def number(s: String): Option[Int] = s.toIntOption"), fixed)
@@ -313,19 +314,42 @@ class LintSuite extends FunSuite {
     assert(without.head.contains("catch DateTimeParseException, which parse throws"), without)
   }
 
-  test("messages name one call in the singular and several in the plural") {
+  test("every partial call inside a handler is reported, and broad-catch names one in singular and several in plural") {
     val found = warnings(
-      """object Lints {
+      """import java.time.LocalDate
+        |import java.time.LocalDateTime
+        |import java.time.ZoneId
+        |import scala.util.Try
+        |import scala.util.control.NonFatal
+        |import scala.util.matching.Regex
+        |object Lints {
         |  def one(xs: List[Int]): Either[String, Int] =
         |    try Right(xs.head) catch { case _: NoSuchElementException => Left("empty") }
         |  def two(xs: List[Int], ys: List[Int]): Either[String, Int] =
         |    try Right(xs.head + ys.last) catch { case _: NoSuchElementException => Left("empty") }
+        |  def broad(t: String, xs: List[Int], ys: List[Int]): Either[String, Int] =
+        |    try Right(LocalDate.parse(t).getYear + xs.head + ys.last) catch { case NonFatal(e) => Left(e.getMessage) }
+        |  def reset(line: Regex.Match): Option[Long] =
+        |    Try {
+        |      val zone = ZoneId.of(line.group(8))
+        |      val hour = line.group(5).toInt
+        |      val min  = Option(line.group(6)).fold(0)(_.toInt)
+        |      LocalDateTime.of(2026, 1, line.group(4).toInt, hour, min).atZone(zone).toInstant.toEpochMilli
+        |    }.toOption
+        |  def singleWithBoundary(line: Regex.Match): Option[Int] =
+        |    Try {
+        |      val zone = ZoneId.of(line.group(8))
+        |      zone.getId.length + line.group(4).toInt
+        |    }.toOption
         |}""".stripMargin
     )
     val partial = lines(found, "partial-in-try")
-    assertEquals(partial.size, 2, found.mkString("\n"))
+    assertEquals(partial.size, 9, found.mkString("\n"))
+    assertEquals(partial.count(_.startsWith("toInt throws for missing")), 4, partial.mkString("\n"))
     assert(partial.exists(_.startsWith("head throws for missing")), partial)
-    assert(partial.exists(_.startsWith("head, last throw for missing")), partial)
+    assert(partial.exists(_.startsWith("last throws for missing")), partial)
+    val broad = lines(found, "broad-catch")
+    assert(broad.exists(_.contains("head, last throw exceptions")), broad)
   }
 
   test("a partial function of an Either or Option does not cover its receiver, one in a later argument list does") {
@@ -1344,10 +1368,13 @@ class LintSuite extends FunSuite {
 
   test("written lambdas, placeholders, function values and identity are not method values") {
     val code = """object Lints {
+                 |  extension (x: Seq[Range]) inline def list: List[List[Int]] = x.map(_.toList).toList
                  |  def increment(value: Int): Int = value + 1
                  |  val function: Int => Int       = value => value
                  |  def byName(value: => Int): Int = value
                  |  def run(values: List[Int], f: Int => Int) = {
+                 |    val ranges: List[List[Int]] = Seq(0 until 3).list
+                 |    assert(ranges == List(List(0, 1, 2)))
                  |    values.map(increment(_))
                  |    values.map(value => increment(value))
                  |    values.map { value => increment(value) }

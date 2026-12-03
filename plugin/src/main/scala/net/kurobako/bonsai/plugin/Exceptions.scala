@@ -42,7 +42,7 @@ private class Exceptions(
     extends tpd.TreeTraverser {
 
   /** A region whose exceptions `cases` handle, or the non-fatal ones when `tried` it is the argument of `Try`. */
-  private class Handler(val cases: List[tpd.CaseDef], val tried: Boolean) {
+  private class Handler(val cases: List[tpd.CaseDef], val tried: Option[tpd.Tree] = None) {
     val partial: mutable.ArrayBuffer[tpd.Select]                         = mutable.ArrayBuffer.empty
     val boundary: mutable.ArrayBuffer[(tpd.Tree, List[String], Boolean)] = mutable.ArrayBuffer.empty
     val sharers: mutable.Set[Type]                                       = mutable.Set.empty
@@ -91,20 +91,20 @@ private class Exceptions(
     case definition: tpd.DefDef                => within(Some(definition.tpt.tpe))(traverseChildren(tree))
     case _: tpd.TypeDef                        => within(None)(traverseChildren(tree))
     case tpd.Try(expression, cases, finalizer) =>
-      val handler = Handler(cases, tried = false)
+      val handler = Handler(cases)
       region(handler)(traverse(expression))
       finish(handler, tree)
       cases.foreach(traverse(_))
       traverse(finalizer)
     case application @ tpd.Apply(function, List(argument))
         if Calls.qualified(function.symbol) == "scala.util.Try.apply" =>
-      val handler = Handler(Nil, tried = true)
+      val handler = Handler(Nil, tried = Some(argument))
       region(handler)(traverse(argument))
       finish(handler, application)
     case application @ tpd.Apply(function, arguments) if arguments.exists(handling(application, _).isDefined) =>
       swallowed(application)
       val (lambda, rest) = arguments.partition(handling(application, _).isDefined)
-      val handler        = Handler(lambda.flatMap(handling(application, _)).flatten, tried = false)
+      val handler        = Handler(lambda.flatMap(handling(application, _)).flatten)
       // The earlier argument lists hold what the handler protects, even when they take it by name.
       region(handler) {
         function match {
@@ -222,7 +222,7 @@ private class Exceptions(
   }
 
   private def handles(handler: Handler, thrown: Type)(using Context): Boolean =
-    if (handler.tried) thrown.derivesFrom(defn.ExceptionClass)
+    if (handler.tried.isDefined) thrown.derivesFrom(defn.ExceptionClass)
     else handler.cases.exists(clause => covers(clause, thrown) && !rethrows(clause.body))
 
   @annotation.tailrec
@@ -405,22 +405,30 @@ private class Exceptions(
     case _                                           => false
   }
 
+  private def wholeTry(argument: tpd.Tree, select: tpd.Select)(using Context): Boolean =
+    Calls.peelInlined(argument) match {
+      case tpd.Apply(member: tpd.Select, _) => member eq select
+      case member: tpd.Select               => member eq select
+      case _                                => false
+    }
+
   private def finish(handler: Handler, tree: tpd.Tree)(using Context): Unit = {
-    val catches = handler.tried || handler.cases.exists(clause =>
+    val catches = handler.tried.isDefined || handler.cases.exists(clause =>
       catchAll(clause) || covers(clause, NoSuchElement) || covers(clause, NumberFormat)
     )
-    if (
-      catches && handler.partial.nonEmpty && !quiet(tree) && (!handler.tried || handler.partial.map(_.symbol).size > 1)
-    ) {
-      val ordered               = handler.partial.sortBy(_.span.end)
-      val (names, alternatives) = replacements(handler)
-      checks(
-        Check.PartialInTry,
-        s"${names.mkString(", ")} ${verb(names)} for missing or malformed values inside a handler; use " +
-          s"${alternatives.mkString(", ")} and keep the handler for what must throw",
-        ordered.head.srcPos
-      )
-    }
+    val singleTried =
+      handler.tried.exists(argument => handler.partial.size == 1 && wholeTry(argument, handler.partial.head))
+    if (catches && handler.partial.nonEmpty && !quiet(tree) && !singleTried)
+      handler.partial.sortBy(_.span.end).foreach { select =>
+        partial(select.symbol).foreach { found =>
+          checks(
+            Check.PartialInTry,
+            s"${select.symbol.name} throws for missing or malformed values inside a handler; use " +
+              s"${found.alternative} and keep the handler for what must throw",
+            select.srcPos
+          )
+        }
+      }
     if (handler.boundary.nonEmpty) {
       val exceptions = handler.boundary.flatMap(_._2).distinct.map(_.split('.').last)
       val callees    = handler.boundary.map(_._1.symbol.name.toString).distinct
