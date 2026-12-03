@@ -127,7 +127,7 @@ object Clones {
   )
 
   /** The statements a run must span to be a copy of more than one expression. */
-  val WindowLines = 4
+  val WindowLines: Int = 4
 
   /** The prefixes of the text of a local that the fragment defines, and of one it takes from outside. */
   private[analysis] val Bound = "bound#"

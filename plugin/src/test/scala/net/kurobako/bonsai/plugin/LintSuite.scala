@@ -581,7 +581,10 @@ class LintSuite extends FunSuite {
   }
 
   test("null checks on arrays are left alone") {
-    assertEquals(warnings("object Lints { def check(bytes: Array[Byte]) = bytes == null || null != bytes }"), Nil)
+    assertEquals(
+      warnings("object Lints { def check(bytes: Array[Byte]): Boolean = bytes == null || null != bytes }"),
+      Nil
+    )
   }
 
   test("iterators compare by reference and are consumed") {
@@ -589,10 +592,13 @@ class LintSuite extends FunSuite {
       "object Lints { def check(left: Iterator[Int], right: Iterator[Int]) = left == right }",
       "iterators compare by reference"
     )
-    assertEquals(warnings("object Lints { def check(left: List[Int], right: Vector[Int]) = left == right }"), Nil)
-    assertEquals(warnings("object Lints { def check(left: Iterator[Int]) = left == null }"), Nil)
     assertEquals(
-      warnings("object Lints { def check(left: Array[Int], right: Array[Int]) = left == right }"),
+      warnings("object Lints { def check(left: List[Int], right: Vector[Int]): Boolean = left == right }"),
+      Nil
+    )
+    assertEquals(warnings("object Lints { def check(left: Iterator[Int]): Boolean = left == null }"), Nil)
+    assertEquals(
+      warnings("object Lints { def check(left: Array[Int], right: Array[Int]): Boolean = left == right }"),
       List("arrays compare by reference; compare their elements with sameElements [bonsai:array-equality]")
     )
   }
@@ -611,7 +617,9 @@ class LintSuite extends FunSuite {
         .exists(_.contains("unordered collection"))
     )
     assertEquals(
-      warnings("object Lints { def check(left: List[Int], right: List[Int]) = left.corresponds(right)(_ == _) }"),
+      warnings(
+        "object Lints { def check(left: List[Int], right: List[Int]): Boolean = left.corresponds(right)(_ == _) }"
+      ),
       Nil
     )
     assert(
@@ -1359,7 +1367,7 @@ class LintSuite extends FunSuite {
   test("the strict mode makes the fatal checks errors, unless a check is kept a warning") {
     val source = """object Lints {
                    |  private trait Shape
-                   |  def check(left: Array[Int], right: Array[Int]) = left == right
+                   |  def check(left: Array[Int], right: Array[Int]): Boolean = left == right
                    |  def kind(value: Any): Int = value match { case _: Shape => 1; case _ => 0 }
                    |}""".stripMargin
     def levels(options: String*) = compile("Lints.scala", source, options*) match {
@@ -1579,7 +1587,8 @@ class LintSuite extends FunSuite {
         "redundant-try",
         "broad-catch",
         "discarded-cause",
-        "shadowed-extension"
+        "shadowed-extension",
+        "missing-public-type"
       ) ++ Laws.ids
     )
     assertEquals(
@@ -1591,8 +1600,8 @@ class LintSuite extends FunSuite {
   test("sources are linted wherever they are, generated or not, but mutation-testing copies are not") {
     val source = """import scala.concurrent.Future
                    |object Lints {
-                   |  def check(left: Array[Int], right: Array[Int]) = left == right
-                   |  def parse(s: String) = "e+".r.matches(s)
+                   |  def check(left: Array[Int], right: Array[Int]): Boolean = left == right
+                   |  def parse(s: String): Boolean = "e+".r.matches(s)
                    |  def nested: Future[Future[Int]] = ???
                    |}""".stripMargin
     assertEquals(warningsAt("src/main/scala/Lints.scala", source, "hot=Lints").size, 3)
@@ -1626,7 +1635,7 @@ class LintSuite extends FunSuite {
   test("code under a generated glob is not linted, and generated-disable names the checks that stay off") {
     val code = """object Lints {
                  |  def name(value: Option[String]): String = value.map(_.trim).getOrElse("")
-                 |  def check(left: Array[Int], right: Array[Int]) = left == right
+                 |  def check(left: Array[Int], right: Array[Int]): Boolean = left == right
                  |}""".stripMargin
     assertEquals(warningsAt("gen/Lints.scala", code, "generated=**/gen/**"), Nil)
     assertEquals(warningsAt("src/Lints.scala", code, "generated=**/gen/**").size, 2)
@@ -1637,7 +1646,7 @@ class LintSuite extends FunSuite {
   }
 
   test("checks carry their id, and can be disabled, escalated or suppressed by it") {
-    val source   = "object Lints { def check(left: Array[Int], right: Array[Int]) = left == right }"
+    val source   = "object Lints { def check(left: Array[Int], right: Array[Int]): Boolean = left == right }"
     val expected = "arrays compare by reference; compare their elements with sameElements [bonsai:array-equality]"
     assertEquals(warnings(source), List(expected))
     assertEquals(warnings(source, "disable=array-equality"), Nil)
@@ -1648,7 +1657,7 @@ class LintSuite extends FunSuite {
         """import scala.annotation.nowarn
           |object Lints {
           |  @nowarn("msg=bonsai:array-equality")
-          |  def check(left: Array[Int], right: Array[Int]) = left == right
+          |  def check(left: Array[Int], right: Array[Int]): Boolean = left == right
           |}""".stripMargin,
         "disable=nowarn-suppression"
       ),
@@ -2486,7 +2495,7 @@ class LintSuite extends FunSuite {
       s"""import scala.annotation.nowarn
          |object Lints {
          |  $annotation
-         |  def check(left: Array[Int], right: Array[Int]) = left == right
+         |  def check(left: Array[Int], right: Array[Int]): Boolean = left == right
          |}""".stripMargin
     List(
       "@nowarn",
@@ -2588,7 +2597,7 @@ class LintSuite extends FunSuite {
         |  def copied(n: Int >= 0) = n
         |  def written(n: Int >= 0): Int >= 0 = n + 1
         |}""".stripMargin
-    val all = diagnostics(source, "checked=constraint.where")
+    val all = diagnostics(source, "checked=constraint.where", "disable=missing-public-type")
     assertEquals(all.filter(_.startsWith("error")), Nil)
     val found = all.filter(_.contains("[bonsai:"))
     assertEquals(
@@ -2602,7 +2611,7 @@ class LintSuite extends FunSuite {
           "to the overload taking a checked type"
       )
     )
-    assertEquals(diagnostics(source).filter(_.contains("[bonsai:")), Nil)
+    assertEquals(diagnostics(source, "disable=missing-public-type").filter(_.contains("[bonsai:")), Nil)
   }
 
   test("comparisons that box an opaque primitive, and for floats are not IEEE equality, are reported") {
@@ -3683,6 +3692,47 @@ class LintSuite extends FunSuite {
     assert(found.exists(_.contains("Server.buf")), found.mkString("\n"))
   }
 
+  test(
+    "public members without explicit types are reported, except compile-time constants and unwriteable skolem types"
+  ) {
+    val source =
+      """class PublicTypes {
+        |  val inferred = 1
+        |  def method = "x"
+        |  var mutable = 0
+        |  val typed: Int = 1
+        |  def typedMethod: String = "x"
+        |  private val hidden = 1
+        |  private def hiddenMethod = "x"
+        |  final val Max = 3
+        |  final val Limit = Max + 1
+        |  final val Called = math.max(1, 2)
+        |  inline val Cap = 10
+        |  inline def Plain = 1
+        |  transparent inline def Picked = 1
+        |  val _ = 1
+        |}
+        |trait Parent { val timeout: Int = 1 }
+        |object Child extends Parent {
+        |  override val timeout = 2
+        |  final val Depth = 8
+        |}
+        |object Skolems {
+        |  trait CtorType[-P]
+        |  trait Component[P, CT[-p] <: CtorType[p]]
+        |  trait Maker[P] { type CT[-p] <: CtorType[p] }
+        |  class Impl[P] extends Maker[P] { type CT[-p] = CtorType[p] }
+        |  given maker[P]: Maker[P] = new Impl[P]
+        |  def make[P](using m: Maker[P]): Component[P, m.CT] = new Component[P, m.CT] {}
+        |  trait Box[P, C]
+        |  private def fresh: Box[Unit, ?] = new Box[Unit, String] {}
+        |  val host = make[Unit]
+        |  val wildcard = fresh
+        |}""".stripMargin
+    val found = spanned(source).filter(_._1.contains("missing-public-type")).map(_._2).sorted
+    assertEquals(found, List(1, 2, 3, 10, 12, 18, 31), found.mkString("\n"))
+  }
+
   test("every check is suppressed by @nowarn or @SuppressWarnings naming its id on an enclosing definition") {
     val bodies = Map(
       "unbounded-wait"       -> "def wait(future: java.util.concurrent.CompletableFuture[Int]): Int = future.join()",
@@ -3765,7 +3815,8 @@ class LintSuite extends FunSuite {
       "sliding-pair" ->
         "def diffs(xs: List[Int]): Unit = xs.sliding(2).foreach { case List(a, b) => println(b - a); case _ => () }",
       "impure-default" ->
-        "class Clocked(started: Long = System.currentTimeMillis())"
+        "class Clocked(started: Long = System.currentTimeMillis())",
+      "missing-public-type" -> "val inferred = 1"
     )
     val heated = Set("regex-in-def", "tuple-destructure-in-loop")
     bodies.filter((id, _) => id != "unused-private-param" || Compilations.minor >= 7).foreach { (id, body) =>

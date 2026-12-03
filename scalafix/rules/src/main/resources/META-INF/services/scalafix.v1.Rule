@@ -14,7 +14,6 @@ net.kurobako.bonsai.scalafix.RequireTailRec
 net.kurobako.bonsai.scalafix.SimplifyMatch
 net.kurobako.bonsai.scalafix.MutableExposure
 net.kurobako.bonsai.scalafix.PublicSignatures
-net.kurobako.bonsai.scalafix.PublicTypes
 net.kurobako.bonsai.scalafix.InterpolationIdioms
 net.kurobako.bonsai.scalafix.GivenPlacement
 net.kurobako.bonsai.scalafix.TransparentOpaque

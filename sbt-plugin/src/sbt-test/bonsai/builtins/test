@@ -14,8 +14,8 @@ $ copy-file changes/Unused.scala src/main/scala/demo/Unused.scala
 > scalafixAll --check
 > unlisted RemoveUnused
 $ delete src/main/scala/demo/Unused.scala
-# an inferred type of a public member fails the check once the opt-in rule is enabled, which PublicTypes reports alike
-> set ThisBuild / bonsaiDisabled := Set("PublicTypes")
+# an inferred type of a public member fails the check once the opt-in rule is enabled, which missing-public-type reports alike
+> set ThisBuild / bonsaiDisabled := Set("missing-public-type")
 > set ThisBuild / bonsaiEnabledRules += "ExplicitResultTypes"
 > scalafixAll --check
 > listed ExplicitResultTypes
@@ -25,7 +25,7 @@ $ copy-file changes/Inferred.scala src/main/scala/demo/Inferred.scala
 > scalafixAll --check
 > unlisted ExplicitResultTypes
 # in relaxed mode the findings only warn
-> set ThisBuild / bonsaiDisabled := Set("PublicTypes")
+> set ThisBuild / bonsaiDisabled := Set("missing-public-type")
 > set ThisBuild / bonsaiMode := BonsaiMode.Relaxed
 > bonsaiScalafixCheck
 > set ThisBuild / bonsaiMode := BonsaiMode.Strict
@@ -36,7 +36,7 @@ $ delete src/main/scala/demo/Inferred.scala
 > scalafixAll --check
 # a line whose compiler scalafix cannot load leaves ExplicitResultTypes out rather than breaking the build
 > set ThisBuild / scalaVersion := "3.4.3"
-> set ThisBuild / bonsaiDisabled := Set("PublicTypes")
+> set ThisBuild / bonsaiDisabled := Set("missing-public-type")
 $ copy-file changes/Inferred.scala src/main/scala/demo/Inferred.scala
 > scalafixAll --check
 > unlisted ExplicitResultTypes

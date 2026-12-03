@@ -200,6 +200,7 @@ private class LintPhase(
     pass(Bans.Checks)(Bans(_).run(tree))
     pass(Collections.Checks)(Collections(_).run(tree))
     pass(Defaults.Checks)(Defaults(_).run(tree))
+    pass(PublicTypes.Checks)(PublicTypes(_).run(tree))
     tree
   }
 

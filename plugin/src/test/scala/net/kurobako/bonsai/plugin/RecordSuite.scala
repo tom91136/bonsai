@@ -7,12 +7,12 @@ import net.kurobako.bonsai.collections.*
 class RecordSuite extends FunSuite {
   private val source = """object Lints {
                          |  private trait Shape
-                         |  def check(left: Array[Int], right: Array[Int]) = left == right
+                         |  def check(left: Array[Int], right: Array[Int]): Boolean = left == right
                          |  def kind(value: Any): Int = value match { case _: Shape => 1; case _ => 0 }
                          |  def apply(value: Long): Long = apply(value)
                          |}""".stripMargin
 
-  private val clean = "object Clean { def one = 1 }"
+  private val clean = "object Clean { def one: Int = 1 }"
 
   private case class Compiled(errors: List[String], warnings: List[String], records: Vector[Recorded.Record])
 

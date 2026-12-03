@@ -93,6 +93,7 @@ private object Check {
   val ParallelArrays: Check          = check("parallel-arrays")
   val SlidingPair: Check             = check("sliding-pair")
   val ImpureDefault: Check           = check("impure-default")
+  val MissingPublicType: Check       = check("missing-public-type", fatal = true)
 
   private lazy val byLaw: Map[String, Check] =
     Laws.ids.map(id => id -> Check(id, true, Severity.Warning)).toMap
