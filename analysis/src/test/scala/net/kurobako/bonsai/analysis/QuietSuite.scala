@@ -1,7 +1,6 @@
 package net.kurobako.bonsai.analysis
 
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.PrintStream
 import java.nio.charset.StandardCharsets.ISO_8859_1
 import java.nio.charset.StandardCharsets.UTF_8
@@ -58,10 +57,7 @@ class QuietSuite extends FunSuite {
   }
   // scalafix:on ForbiddenAPIs.forbidden-api
 
-  private def classpath: String =
-    Seq(QuietProbe.getClass, Quiet.getClass, Console.getClass, scala.runtime.LazyVals.getClass)
-      .map(found => Path.of(found.getProtectionDomain.getCodeSource.getLocation.toURI).toString).distinct
-      .mkString(File.pathSeparator)
+  private def classpath: String = sys.props("bonsai.analysis.classpath")
 
   private def probed(mode: String, stop: Process => Unit): (String, String) = Scratch.using("bonsai-") { directory =>
     val ready = directory.resolve("ready")
