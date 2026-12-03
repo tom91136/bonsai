@@ -179,7 +179,16 @@ object Smells {
       }
     }.toVector
     val arguments = checked.flatMap { (method, sites, rule, detail, _, level) =>
-      Finding.at(nodes, method.node, rule, detail, level, onlyTests = Algebra.onlyTests(sites), line = method.line)
+      Finding.at(
+        nodes,
+        method.node,
+        rule,
+        detail,
+        level,
+        onlyTests = Algebra.onlyTests(sites),
+        suppressed = method.suppressed,
+        line = method.line
+      )
     }
     val constant = checked.collect {
       case (method, _, Finding.Rule.ConstantArgument, _, Some(parameter), _) => (method.node, method.short, parameter)
@@ -195,6 +204,7 @@ object Smells {
         Finding.Rule.IgnoredResult,
         detail,
         onlyTests = usage.testCalls == usage.calls,
+        suppressed = usage.method.suppressed,
         line = usage.method.line
       )
     }.toVector
@@ -204,7 +214,14 @@ object Smells {
     ).flatMap { usage =>
       val detail =
         s"${usage.method.short}: its Try result is unwrapped with get at all ${usage.unwrapped} production calls"
-      Finding.at(nodes, usage.method.node, Finding.Rule.UnwrappedTry, detail, line = usage.method.line)
+      Finding.at(
+        nodes,
+        usage.method.node,
+        Finding.Rule.UnwrappedTry,
+        detail,
+        suppressed = usage.method.suppressed,
+        line = usage.method.line
+      )
     }.toVector
     val inverted = model.usages.view.filter(usage =>
       usage.result.equalsIgnoreCase("boolean") &&
@@ -218,6 +235,7 @@ object Smells {
         Finding.Rule.InvertedBoolean,
         detail,
         onlyTests = usage.testCalls == usage.calls,
+        suppressed = usage.method.suppressed,
         line = usage.method.line
       )
     }.toVector
@@ -236,6 +254,7 @@ object Smells {
         Finding.Rule.UnusedReturnValue,
         detail,
         onlyTests = usage.testCalls == usage.calls,
+        suppressed = usage.method.suppressed,
         line = usage.method.line
       )
     }.toVector

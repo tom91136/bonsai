@@ -2040,4 +2040,31 @@ class SmellsSuite extends AnalysisSuite {
     )(using Finding.Level.Info)
     assertEquals(found.size, 1, found.mkString("\n"))
   }
+
+  test("a method-level suppression silences constant-argument on that method without silencing siblings") {
+    val result = extract(
+      Seq(
+        "Pager.scala" ->
+          """object Pager {
+            |  @SuppressWarnings(Array("bonsai:constant-argument"))
+            |  def quiet(items: List[String], size: Int = 20): List[String] = items.take(size)
+            |  def loud(items: List[String], size: Int = 20): List[String]  = items.take(size)
+            |  def main(args: Array[String]): Unit = {
+            |    val xs = args.toList
+            |    println(quiet(xs))
+            |    println(quiet(xs.reverse))
+            |    println(quiet(xs.sorted))
+            |    println(loud(xs))
+            |    println(loud(xs.reverse))
+            |    println(loud(xs.sorted))
+            |  }
+            |}""".stripMargin
+      )
+    )
+    val raw = Smells.findings(result.smells, result.algebra.products, result.graph.nodes)
+      .filter(_.rule == Finding.Rule.ConstantArgument)
+    val found = Report(raw, result.graph.nodes, Report.Options(Set.empty, Set.empty, Set.empty, info = true))
+    assertEquals(found.size, 1, found.mkString("\n"))
+    assert(found.head.finding.detail.contains("Pager.loud"), found.head.finding.detail)
+  }
 }
