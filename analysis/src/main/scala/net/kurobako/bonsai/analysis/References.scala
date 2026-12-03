@@ -138,6 +138,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
           body(symbol, value.rhs, node)
           structure.group(symbol, value)
           recorder.initialiser(symbol, value)
+          recorder.design(symbol, value.rhs)
           recorder.member(symbol)
         // A pattern definition keeps its authored right-hand side in a synthetic val.
         case value: tpd.ValDef if symbol.owner.isClass && value.rhs.span.exists && !value.rhs.span.isSynthetic =>

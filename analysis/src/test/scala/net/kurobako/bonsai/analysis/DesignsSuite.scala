@@ -3,7 +3,7 @@ package net.kurobako.bonsai.analysis
 class DesignsSuite extends AnalysisSuite {
   private def findings(sources: (String, String)*): Vector[Finding] = {
     val result = extract(sources)
-    Designs.findings(result.designs, result.graph.nodes)
+    Designs.findings(result.designs, result.graph.nodes, result.graph.edges)
   }
 
   private def of(found: Vector[Finding], rule: Finding.Rule): Vector[String] =
@@ -33,6 +33,36 @@ class DesignsSuite extends AnalysisSuite {
     assertEquals(
       of(found, Finding.Rule.DetachedCompanion),
       Vector("object Terms holds 2 methods that take a Term first (leaves, size)")
+    )
+  }
+
+  test("a plural registry producing its type is reported unless moving it into the companion closes a file cycle") {
+    val cyclic = findings(
+      "Agent.scala"       -> "trait Agent { def name: String }",
+      "FirstAgent.scala"  -> "object FirstAgent extends Agent { def name: String = \"first\" }",
+      "SecondAgent.scala" -> "object SecondAgent extends Agent { def name: String = \"second\" }",
+      "Agents.scala"      ->
+        """object Agents {
+          |  val all: List[Agent] = List(FirstAgent, SecondAgent)
+          |  def byIndex(index: Int): Agent = if (index == 0) FirstAgent else SecondAgent
+          |}""".stripMargin
+    )
+    assertEquals(of(cyclic, Finding.Rule.DetachedCompanion), Vector.empty)
+
+    val acyclic = findings(
+      "Widget.scala" ->
+        """trait Widget { def name: String }
+          |object FirstWidget extends Widget { def name: String = "first" }
+          |object SecondWidget extends Widget { def name: String = "second" }""".stripMargin,
+      "Widgets.scala" ->
+        """object Widgets {
+          |  val all: List[Widget] = List(FirstWidget, SecondWidget)
+          |  def byIndex(index: Int): Widget = if (index == 0) FirstWidget else SecondWidget
+          |}""".stripMargin
+    )
+    assertEquals(
+      of(acyclic, Finding.Rule.DetachedCompanion),
+      Vector("object Widgets holds 2 members that produce a Widget (all, byIndex)")
     )
   }
 

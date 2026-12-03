@@ -23,7 +23,9 @@ object Designs {
       result: String,
       receiving: Boolean,
       test: Boolean,
-      line: Int = 0
+      line: Int = 0,
+      produced: Option[String] = None,
+      accessor: Boolean = false
   ) {
     def short: String = Finding.simple(name)
   }
@@ -49,30 +51,72 @@ object Designs {
   private val Shown         = 4
   private val Widths        = "#+".r
 
-  def findings(model: Model, nodes: Map[String, Node]): Vector[Finding] =
-    detached(model.methods, nodes) ++ aliased(model.aliases, nodes) ++ receivers(model.methods, nodes) ++
+  def findings(
+      model: Model,
+      nodes: Map[String, Node],
+      edges: Map[String, Set[String]]
+  ): Vector[Finding] =
+    detached(model.methods, nodes, edges) ++ aliased(model.aliases, nodes) ++ receivers(model.methods, nodes) ++
       numbered(model.methods, nodes)
 
-  /** Objects named for a type, as its plural, whose public methods all take that type first. */
-  private def detached(methods: Vector[Method], nodes: Map[String, Node]): Vector[Finding] =
+  /** Objects named for a type, as its plural, whose public methods all take that type first or whose public members all
+    * produce it, provided moving the object into the type's file closes no file cycle.
+    */
+  private def detached(
+      methods: Vector[Method],
+      nodes: Map[String, Node],
+      edges: Map[String, Set[String]]
+  ): Vector[Finding] = {
+    lazy val files                                                  = Smells.fileEdges(nodes, edges)
+    def closesCycle(ownerNode: String, targetNode: String): Boolean =
+      (for {
+        owner  <- nodes.get(ownerNode)
+        target <- nodes.get(targetNode)
+        if owner.source != target.source
+      } yield {
+        val deps = edges.getOrElse(ownerNode, Set.empty).view
+          .flatMap(nodes.get(_).map(_.source))
+          .filter(source => source != owner.source && source != target.source)
+          .toSet
+        deps.nonEmpty && Liveness.reachable(files, deps)(target.source)
+      }).getOrElse(false)
+
     methods.filter(method => method.module && method.public && !method.instance).groupBy(_.owner).toVector.sortBy(_._1)
       .flatMap { (owner, members) =>
-        val firsts = members.map(_.first).distinct
+        val defs   = members.filterNot(_.accessor)
+        val firsts = defs.map(_.first).distinct
         firsts match {
           case Vector(Some(tpe))
-              if members.size > 1 && nodes.contains(tpe) && plural(Finding.simple(owner), Finding.simple(tpe)) =>
+              if defs.size > 1 && nodes.contains(tpe) && plural(Finding.simple(owner), Finding.simple(tpe)) &&
+                !closesCycle(defs.head.node, tpe) =>
             Finding.at(
               nodes,
-              members.head.node,
+              defs.head.node,
               Finding.Rule.DetachedCompanion,
-              s"object ${Finding.simple(owner)} holds ${members.size} methods that take ${article(Finding.simple(tpe))} first " +
-                s"(${Finding.listed(members.map(_.short).distinct.sorted, Shown)}); make them members or extension methods in " +
+              s"object ${Finding.simple(owner)} holds ${defs.size} methods that take ${article(Finding.simple(tpe))} first " +
+                s"(${Finding.listed(defs.map(_.short).distinct.sorted, Shown)}); make them members or extension methods in " +
                 s"the companion of ${Finding.simple(tpe)}",
-              onlyTests = members.forall(_.test)
+              onlyTests = defs.forall(_.test)
             )
-          case _ => None
+          case _ =>
+            members.map(_.produced).distinct match {
+              case Vector(Some(tpe))
+                  if members.size > 1 && nodes.contains(tpe) && plural(Finding.simple(owner), Finding.simple(tpe)) &&
+                    !closesCycle(members.head.node, tpe) =>
+                Finding.at(
+                  nodes,
+                  members.head.node,
+                  Finding.Rule.DetachedCompanion,
+                  s"object ${Finding.simple(owner)} holds ${members.size} members that produce " +
+                    s"${article(Finding.simple(tpe))} (${Finding.listed(members.map(_.short).distinct.sorted, Shown)}); " +
+                    s"move them into the companion of ${Finding.simple(tpe)}",
+                  onlyTests = members.forall(_.test)
+                )
+              case _ => None
+            }
         }
       }
+  }
 
   private def plural(owner: String, tpe: String): Boolean =
     owner == s"${tpe}s" || owner == s"${tpe}es" || tpe.endsWith("y") && owner == s"${tpe.dropRight(1)}ies"
@@ -92,24 +136,25 @@ object Designs {
 
   /** Families of functions in one object that call nothing but the parameter they take first. */
   private def receivers(methods: Vector[Method], nodes: Map[String, Node]): Vector[Finding] =
-    methods.filter(_.receiving).groupBy(method => (method.owner, method.first)).toVector.sortBy(_._1._1).flatMap {
-      case ((owner, Some(tpe)), members) if members.size >= MinimumFamily =>
-        val owned = if (nodes.contains(tpe)) s"members of ${Finding.simple(tpe)} or " else ""
-        Finding.at(
-          nodes,
-          members.head.node,
-          Finding.Rule.ReceiverParameter,
-          s"${members.size} methods of ${Finding.simple(owner)} take ${article(Finding.simple(tpe))} first and only call it " +
-            s"(${Finding.listed(members.map(_.short).distinct.sorted, Shown)}); make them ${owned}extension methods of it",
-          onlyTests = members.forall(_.test),
-          line = members.head.line
-        )
-      case _ => None
-    }
+    methods.filter(method => !method.accessor && method.receiving).groupBy(method => (method.owner, method.first))
+      .toVector.sortBy(_._1._1).flatMap {
+        case ((owner, Some(tpe)), members) if members.size >= MinimumFamily =>
+          val owned = if (nodes.contains(tpe)) s"members of ${Finding.simple(tpe)} or " else ""
+          Finding.at(
+            nodes,
+            members.head.node,
+            Finding.Rule.ReceiverParameter,
+            s"${members.size} methods of ${Finding.simple(owner)} take ${article(Finding.simple(tpe))} first and only call it " +
+              s"(${Finding.listed(members.map(_.short).distinct.sorted, Shown)}); make them ${owned}extension methods of it",
+            onlyTests = members.forall(_.test),
+            line = members.head.line
+          )
+        case _ => None
+      }
 
   /** Sibling methods named and typed alike but for a width, one per width where one generic method would do. */
   private def numbered(methods: Vector[Method], nodes: Map[String, Node]): Vector[Finding] =
-    methods.filter(method => Finding.Numbers.findAllIn(method.short).size == 1)
+    methods.filter(method => !method.accessor && Finding.Numbers.findAllIn(method.short).size == 1)
       .groupBy(method => (method.owner, Finding.numberless(method.short))).toVector.sortBy(
         _._1
       ).flatMap {

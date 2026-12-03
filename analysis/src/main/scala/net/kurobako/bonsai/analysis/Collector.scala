@@ -16,6 +16,7 @@ import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Symbols.requiredClass
 import dotty.tools.dotc.core.Types.AppliedType
+import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeRef
 import java.nio.file.PathMatcher
 import net.kurobako.bonsai.java.{Model => JavaModel}
@@ -820,11 +821,33 @@ private[analysis] class Collector(
 
   def designs: Designs.Model = Designs.Model(designed.toVector, aliases.toVector)
 
-  /** Records a method of a type of the build for the design rules. */
+  /** Records a method or object value of a type of the build for the design rules. */
   def design(method: Symbol, body: tpd.Tree)(using Context): Unit = {
     val owner = method.owner
-    // A supertype fixes the name and signature of a method that implements it.
-    if (
+    if (!method.is(Flags.Method)) {
+      if (
+        owner.is(Flags.ModuleClass) && !owner.isAnonymousClass &&
+        !method.isOneOf(Flags.Synthetic | Flags.Mutable | Flags.ParamAccessor) && !method.allOverriddenSymbols.hasNext
+      )
+        nodeOf(method).foreach { info =>
+          designed += Designs.Method(
+            qualifiedName(method),
+            qualifiedName(owner),
+            info.name,
+            module = true,
+            instance = StructureObserver.implementing(owner),
+            public = !method.isOneOf(Flags.Private | Flags.Protected) && !method.privateWithin.exists,
+            first = None,
+            parameters = Vector.empty,
+            result = method.info.widenDealias.show,
+            receiving = false,
+            test = info.test,
+            line = lines.line(method.sourcePos),
+            produced = producedType(method.info.widenDealias),
+            accessor = true
+          )
+        }
+    } else if (
       owner.isClass && !owner.isAnonymousClass && !method.isOneOf(Flags.Synthetic | Flags.Accessor) &&
       !method.isSetter && !method.name.is(DefaultGetterName) && !method.allOverriddenSymbols.hasNext
     )
@@ -848,11 +871,26 @@ private[analysis] class Collector(
             receiving(method, parameter, body) && !fixedReceiver(method, parameter) && !scalar(parameter)
           ),
           info.test,
-          lines.line(method.sourcePos)
+          lines.line(method.sourcePos),
+          produced = producedType(method.info.finalResultType)
         )
         structure.method(method, body, info)
         if (!method.is(Flags.ExtensionMethod)) structure.dispatch(method, parameters, body, info)
       }
+  }
+
+  private def producedType(tpe: Type)(using Context): Option[String] = {
+    val widened = tpe.widenDealias
+    val direct  = Option.when(widened.typeSymbol.isClass)(widened.typeSymbol).filter(nodeOf(_).isDefined)
+    direct.orElse(widened match {
+      case AppliedType(_, args)
+          if args.nonEmpty &&
+            (widened.derivesFrom(defn.OptionClass) ||
+              Classes.derives(widened, "scala.collection.IterableOnce", "scala.util.Try", "scala.util.Either")) =>
+        val inner = args.last.widenDealias.typeSymbol
+        Option.when(inner.isClass)(inner).filter(nodeOf(_).isDefined)
+      case _ => None
+    }).map(qualifiedName(_))
   }
 
   /** Whether `parameter` is a receiver the method cannot move onto: a type that has a member of the method's name
