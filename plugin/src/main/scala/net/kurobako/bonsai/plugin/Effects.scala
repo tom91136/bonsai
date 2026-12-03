@@ -4,17 +4,19 @@ import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.ast.tpd.TreeOps
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
+import dotty.tools.dotc.core.StdNames.nme
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Types.AppliedType
 import dotty.tools.dotc.core.Types.MethodicType
+import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeBounds
 import net.kurobako.bonsai.effects.*
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
 private object Effects {
-  val Checks: Set[Check] = Set(Check.EagerEffect)
+  val Checks: Set[Check] = Set(Check.EagerEffect, Check.DiscardedEffectValue)
 }
 
 /** Reports side effects a method returning an effect performs when it is called rather than when the effect runs, so
@@ -73,14 +75,82 @@ private class Effects(checks: Checks)(using Context) {
         )
       )
     )
+    Discarded().traverse(tree)
   }
 
-  private def effect(definition: tpd.DefDef): Option[String] = definition.tpt.tpe.dealias match {
-    case AppliedType(constructor, _)
-        if constructor.typeSymbol.isAbstractOrParamType && !constructor.typeSymbol.is(Flags.Opaque) &&
-          !container(constructor.typeSymbol) || Known(constructor.typeSymbol.fullName.toString) =>
-      Some(constructor.typeSymbol.name.toString)
+  private def effect(definition: tpd.DefDef): Option[String] = effectType(definition.tpt.tpe).map(_._1)
+
+  private def effectType(tpe: Type): Option[(String, Type)] = tpe.widen.dealias match {
+    case AppliedType(constructor, args)
+        if args.nonEmpty &&
+          (constructor.typeSymbol.isAbstractOrParamType && !constructor.typeSymbol.is(Flags.Opaque) &&
+            !container(constructor.typeSymbol) || Known(constructor.typeSymbol.fullName.toString)) =>
+      Some((constructor.typeSymbol.name.toString, args.last))
     case _ => None
+  }
+
+  private def unwrapEffect(tree: tpd.Tree): Option[(String, Type)] = {
+    val peeled = Calls.peelInlined(tree)
+    effectType(peeled.tpe).orElse {
+      @annotation.tailrec
+      def unwrapImplicits(current: tpd.Tree): tpd.Tree = current match {
+        case tpd.Apply(inner: tpd.Apply, _) if inner.tpe.widen.isImplicitMethod => unwrapImplicits(inner)
+        case tpd.TypeApply(inner, _)                                            => unwrapImplicits(inner)
+        case other                                                              => other
+      }
+      unwrapImplicits(peeled) match {
+        case tpd.Apply(wrapper, List(inner))
+            if wrapper.symbol.exists &&
+              (wrapper.symbol.name.toString.endsWith("Ops") || peeled.tpe.widen.typeSymbol.name.toString == "Ops") =>
+          effectType(inner.tpe)
+        case _ => None
+      }
+    }
+  }
+
+  private def mappedEffect(function: tpd.Tree): Option[(String, Type)] =
+    Calls.selected(function).filter(_.name == nme.map).flatMap(select => unwrapEffect(select.qualifier)).orElse {
+      @annotation.tailrec
+      def unwrap(current: tpd.Tree): tpd.Tree = current match {
+        case tpd.TypeApply(inner, _)                                            => unwrap(inner)
+        case tpd.Apply(inner: tpd.Apply, _) if inner.tpe.widen.isImplicitMethod => unwrap(inner)
+        case other                                                              => other
+      }
+      unwrap(function) match {
+        case tpd.Apply(inner, List(receiver))
+            if inner.symbol.exists && inner.symbol.name == nme.map && inner.symbol.is(Flags.ExtensionMethod) =>
+          effectType(receiver.tpe)
+        case _ => None
+      }
+    }
+
+  private class Discarded extends tpd.TreeTraverser {
+    override def traverse(tree: tpd.Tree)(using Context): Unit = tree match {
+      case definition: tpd.DefDef if definition.symbol.is(Flags.Synthetic) && !definition.symbol.isAnonymousFunction =>
+        ()
+      case application @ tpd.Apply(function, List(argument)) if Trees.real(application) =>
+        mappedEffect(function).filter((_, value) =>
+          !value.widen.dealias.isRef(defn.UnitClass) && !value.widen.dealias.isRef(defn.NothingClass)
+        ).foreach { (constructor, _) =>
+          Calls.lambda(argument).foreach { lambda =>
+            lambda.termParamss.flatten match {
+              case List(parameter)
+                  if !lambda.rhs.isEmpty && !lambda.rhs.existsSubTree {
+                    case id: tpd.Ident => id.symbol == parameter.symbol
+                    case _             => false
+                  } =>
+                checks(
+                  Check.DiscardedEffectValue,
+                  s"map over $constructor ignores its argument; use .as(...) to replace the value or drop the effect",
+                  application.srcPos
+                )
+              case _ => ()
+            }
+          }
+        }
+        traverseChildren(tree)
+      case _ => traverseChildren(tree)
+    }
   }
 
   private def container(symbol: Symbol): Boolean = symbol.info match {

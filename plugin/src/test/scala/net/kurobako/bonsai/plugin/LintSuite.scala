@@ -3499,6 +3499,149 @@ class LintSuite extends FunSuite {
     )
   }
 
+  test(
+    "map over an effect whose function ignores its argument is reported, while used values and Unit effects are accepted"
+  ) {
+    val source =
+      """package cats.effect {
+        |  trait IO[+A] { def map[B](f: A => B): IO[B] }
+        |}
+        |package app {
+        |  import cats.effect.IO
+        |  case class Account(id: String)
+        |  trait FunctorOps[F[_], A] { def map[B](f: A => B): F[B] }
+        |  object Syntax {
+        |    implicit def toFunctorOps[F[_], A](fa: F[A]): FunctorOps[F, A] = ???
+        |  }
+        |  object Status {
+        |    def read(listAccounts: IO[List[Account]]): IO[String] =
+        |      listAccounts.map { accounts => "running" }
+        |    def wildcard(listAccounts: IO[List[Account]]): IO[String] =
+        |      listAccounts.map(_ => "running")
+        |    def used(listAccounts: IO[List[Account]]): IO[Int] =
+        |      listAccounts.map(_.size)
+        |    def fromUnit(done: IO[Unit]): IO[String] =
+        |      done.map(_ => "ok")
+        |    def collection(xs: List[Int]): List[String] =
+        |      xs.map(_ => "ok")
+        |    def tagless[F[_]](fa: F[Int]): F[String] = {
+        |      import Syntax.toFunctorOps
+        |      fa.map(_ => "ok")
+        |    }
+        |  }
+        |}""".stripMargin
+    val found = tagged(warnings(source), "discarded-effect-value")
+    assertEquals(found.size, 3, found.mkString("\n"))
+  }
+
+  test("parallel local arrays of the same size updated together at the same index are reported") {
+    val source =
+      """object Pace {
+        |  def series(samples: List[(Long, Double)], buckets: Int): List[Option[Double]] = {
+        |    val used    = Array.fill(buckets)(0.0)
+        |    val covered = Array.fill(buckets)(0.0)
+        |    samples.zip(samples.drop(1)).foreach { case (a, b) =>
+        |      if (b._1 > a._1) {
+        |        (0 until buckets).foreach { i =>
+        |          val overlap = math.min(b._1.toDouble, i + 1.0) - math.max(a._1.toDouble, i.toDouble)
+        |          if (overlap > 0) {
+        |            used(i) += (b._2 - a._2) / (b._1 - a._1) * overlap
+        |            covered(i) += overlap
+        |          }
+        |        }
+        |      }
+        |    }
+        |    List.tabulate(buckets)(i => Option.when(covered(i) > 0)(used(i) / covered(i)))
+        |  }
+        |  def differentSizes(n: Int): Int = {
+        |    val a = Array.fill(n)(0)
+        |    val b = Array.fill(n + 1)(0)
+        |    (0 until n).foreach { i => a(i) = i; b(i) = i }
+        |    a(0) + b(0)
+        |  }
+        |  def differentIndices(n: Int): Int = {
+        |    val a = Array.fill(n)(0)
+        |    val b = Array.fill(n)(0)
+        |    (0 until n - 1).foreach { i => a(i) = i; b(i + 1) = i }
+        |    a(0) + b(0)
+        |  }
+        |  def differentBranches(n: Int, flag: Boolean): Int = {
+        |    val a = Array.fill(n)(0)
+        |    val b = Array.fill(n)(0)
+        |    (0 until n).foreach { i => if (flag) a(i) = i else b(i) = i }
+        |    a(0) + b(0)
+        |  }
+        |  def escaping(n: Int): Array[Int] = {
+        |    val a = Array.fill(n)(0)
+        |    val b = Array.fill(n)(0)
+        |    (0 until n).foreach { i => a(i) = i; b(i) = i }
+        |    a
+        |  }
+        |  def advancingIndex(n: Int): Int = {
+        |    val a = Array.fill(n)(0)
+        |    val b = Array.fill(n)(0)
+        |    var i = 0
+        |    while (i + 1 < n) { a(i) = 1; i += 1; b(i) = 2 }
+        |    a(0) + b(0)
+        |  }
+        |}""".stripMargin
+    val found = tagged(warnings(source), "parallel-arrays")
+    assertEquals(found.size, 1, found.mkString("\n"))
+    assert(found.head.contains("covered and used"), found.head)
+  }
+
+  test("sliding(2) on a sequence matched against a two-element sequence pattern is reported") {
+    val source =
+      """object Pairs {
+        |  def diffs(samples: List[(Long, Double)]): Unit =
+        |    samples.sortBy(_._1).sliding(2).foreach {
+        |      case List(a, b) if b._1 > a._1 => println(b._2 - a._2)
+        |      case _                         => ()
+        |    }
+        |  def collected(xs: Vector[Int]): List[Int] =
+        |    xs.sliding(2).collect { case Seq(a, b) => a + b }.toList
+        |  def cons(xs: List[Int]): List[Int] =
+        |    xs.sliding(2, 1).map { case a :: b :: Nil => a + b; case _ => 0 }.toList
+        |  def stepped(xs: List[Int]): Unit =
+        |    xs.sliding(2, 2).foreach { case List(a, b) => println(a + b); case _ => () }
+        |  def triples(xs: List[Int]): Unit =
+        |    xs.sliding(3).foreach { case List(a, b, c) => println(a + b + c); case _ => () }
+        |  def iter(xs: Iterator[Int]): Unit =
+        |    xs.sliding(2).foreach { case Seq(a, b) => println(a + b); case _ => () }
+        |  def summed(xs: List[Int]): List[Int] =
+        |    xs.sliding(2).map(_.sum).toList
+        |}""".stripMargin
+    val found = spanned(source).filter(_._1.contains("sliding-pair")).map(_._2).sorted
+    assertEquals(found, List(2, 7, 9), found.mkString("\n"))
+  }
+
+  test("constructor defaults reading the clock or environment or instantiating a collaborator are reported") {
+    val source =
+      """import java.time.Instant
+        |import scala.collection.mutable
+        |class Journal { def entries: List[String] = Nil }
+        |case class Config(retries: Int = 3)
+        |class Server(
+        |    started: Long = System.currentTimeMillis(),
+        |    journal: Journal = new Journal(),
+        |    at: Instant = Instant.now(),
+        |    home: String = System.getenv("HOME"),
+        |    env: Map[String, String] = sys.env,
+        |    buf: mutable.ArrayBuffer[Int] = new mutable.ArrayBuffer[Int](),
+        |    config: Config = Config(),
+        |    items: List[Int] = Nil,
+        |    clock: () => Long = () => System.currentTimeMillis()
+        |)""".stripMargin
+    val found = tagged(warnings(source), "impure-default")
+    assertEquals(found.size, 6, found.mkString("\n"))
+    assert(found.exists(_.contains("Server.started")), found.mkString("\n"))
+    assert(found.exists(_.contains("Server.journal")), found.mkString("\n"))
+    assert(found.exists(_.contains("Server.at")), found.mkString("\n"))
+    assert(found.exists(_.contains("Server.home")), found.mkString("\n"))
+    assert(found.exists(_.contains("Server.env")), found.mkString("\n"))
+    assert(found.exists(_.contains("Server.buf")), found.mkString("\n"))
+  }
+
   test("every check is suppressed by @nowarn or @SuppressWarnings naming its id on an enclosing definition") {
     val bodies = Map(
       "unbounded-wait"       -> "def wait(future: java.util.concurrent.CompletableFuture[Int]): Int = future.join()",
@@ -3568,7 +3711,20 @@ class LintSuite extends FunSuite {
           |    def symbol: String = { if (element == null) element = key.trim; element }
           |  }""".stripMargin,
       "string-round-trip" ->
-        "def trip(a: String, b: String): Option[String] = s\"$a:$b\" match { case s\"$x:$_\" => Some(x); case _ => None }"
+        "def trip(a: String, b: String): Option[String] = s\"$a:$b\" match { case s\"$x:$_\" => Some(x); case _ => None }",
+      "discarded-effect-value" ->
+        "def ignore[F[_]](fa: F[Int]): F[String] = { extension [G[_], A](ga: G[A]) def map[B](f: A => B): G[B] = ???; fa.map(_ => \"ok\") }",
+      "parallel-arrays" ->
+        """def pair(n: Int): Int = {
+          |    val a = Array.fill(n)(0)
+          |    val b = Array.fill(n)(0)
+          |    (0 until n).foreach { i => a(i) = i; b(i) = i * 2 }
+          |    a(0) + b(0)
+          |  }""".stripMargin,
+      "sliding-pair" ->
+        "def diffs(xs: List[Int]): Unit = xs.sliding(2).foreach { case List(a, b) => println(b - a); case _ => () }",
+      "impure-default" ->
+        "class Clocked(started: Long = System.currentTimeMillis())"
     )
     val heated = Set("regex-in-def", "tuple-destructure-in-loop")
     bodies.filter((id, _) => id != "unused-private-param" || Compilations.minor >= 7).foreach { (id, body) =>

@@ -89,6 +89,10 @@ private object Check {
   val HandWrittenLazy: Check         = check("hand-written-lazy")
   val StringRoundTrip: Check         = check("string-round-trip")
   val RepeatedSubexpression: Check   = check("repeated-subexpression")
+  val DiscardedEffectValue: Check    = check("discarded-effect-value")
+  val ParallelArrays: Check          = check("parallel-arrays")
+  val SlidingPair: Check             = check("sliding-pair")
+  val ImpureDefault: Check           = check("impure-default")
 
   private lazy val byLaw: Map[String, Check] =
     Laws.ids.map(id => id -> Check(id, true, Severity.Warning)).toMap

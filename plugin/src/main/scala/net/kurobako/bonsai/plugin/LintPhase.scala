@@ -198,6 +198,8 @@ private class LintPhase(
     pass(RoundTrips.Checks)(RoundTrips(_).run(tree))
     pass(MethodValues.Checks)(MethodValues(_).run(tree))
     pass(Bans.Checks)(Bans(_).run(tree))
+    pass(Collections.Checks)(Collections(_).run(tree))
+    pass(Defaults.Checks)(Defaults(_).run(tree))
     tree
   }
 
@@ -417,8 +419,8 @@ private class LintPhase(
           tree.srcPos,
           naming(unlabelled)
         )
-      written.sliding(2).foreach {
-        case Seq((first, left), (second, right))
+      written.zip(written.drop(1)).foreach {
+        case ((first, left), (second, right))
             if !long && !tree.fun.symbol.owner.isTerm && literal(first) && literal(second) &&
               left.info =:= right.info &&
               meaningful(left) && meaningful(right) =>
