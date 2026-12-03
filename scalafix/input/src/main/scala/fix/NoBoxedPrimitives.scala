@@ -26,6 +26,9 @@ object NoBoxedPrimitives {
   val boxedTrue             = java.lang.Boolean.TRUE       // assert: NoBoxedPrimitives.boxing
   val boxedFalse            = java.lang.Boolean.FALSE      // assert: NoBoxedPrimitives.boxing
   val classToken            = classOf[JInt]                // assert: NoBoxedPrimitives.boxed-type
+  val keyed: java.util.Map[java.lang.Long, String]             = ???
+  val deeplyKeyed: java.util.List[java.util.Optional[JInt]]    = ???
+  val scalaArgument: java.util.List[Option[JInt]]              = ??? // assert: NoBoxedPrimitives.boxed-type
 
   val a                                                = boolean.booleanValue() // assert: NoBoxedPrimitives.unboxing
   val b                                                = byte.byteValue()       // assert: NoBoxedPrimitives.unboxing

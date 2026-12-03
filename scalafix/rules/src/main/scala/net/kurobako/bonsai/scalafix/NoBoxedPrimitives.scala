@@ -47,8 +47,17 @@ class NoBoxedPrimitives extends SemanticRule("NoBoxedPrimitives") {
     case _                         => false
   }
 
+  // A type argument of a Java generic type must be the boxed type for a Java signature to accept it.
+  private def javaArgument(reference: Type.Ref)(using SemanticDocument): Boolean =
+    reference.parent.flatMap(_.parent).exists {
+      case Type.Apply.After_4_6_0(constructor, arguments) =>
+        arguments.values.contains(reference) &&
+        definitions.info(definitions.symbol(constructor)).exists(_.isJava)
+      case _ => false
+    }
+
   override def fix(using document: SemanticDocument): Patch = document.tree.collect {
-    case reference: Type.Ref if references.notSelectionName(reference) =>
+    case reference: Type.Ref if references.notSelectionName(reference) && !javaArgument(reference) =>
       boxedTypes.get(reference.symbol.value).map { replacement =>
         lint("boxed-type", s"use Scala $replacement instead of a Java boxed type", reference.pos)
       }
