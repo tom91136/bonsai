@@ -474,7 +474,8 @@ private[analysis] class Collector(
       dispatching.abstractions,
       callSites.instantiations,
       defaults,
-      spares = callSites.spared(defaults)
+      spares = callSites.spared(defaults),
+      comparedLiterals = callSites.comparedLiterals
     )
   }
 

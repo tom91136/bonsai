@@ -118,7 +118,8 @@ object Smells {
       instantiations: Vector[Instantiation],
       defaults: Vector[Default],
       moduleUses: Vector[Modules.Use] = Vector.empty,
-      spares: Vector[Spare] = Vector.empty
+      spares: Vector[Spare] = Vector.empty,
+      comparedLiterals: Map[(String, String), Set[String]] = Map.empty
   ) {
 
     /** The model without what it records of the types `named`, which another declaration of the name stands for. */
@@ -139,7 +140,8 @@ object Smells {
       instantiations ++ other.instantiations,
       defaults ++ other.defaults,
       moduleUses ++ other.moduleUses,
-      spares ++ other.spares
+      spares ++ other.spares,
+      Maps.join(comparedLiterals, other.comparedLiterals)(_ ++ _)
     )
   }
 
@@ -157,6 +159,8 @@ object Smells {
   private val MinimumNulls          = 3
   private val Negations             = Set("not", "non", "no", "without", "never", "missing")
   private val FixedShown            = 8
+  private val MinimumEnumLiterals   = 2
+  private val MaximumEnumLiterals   = 12
 
   /** `hot` holds the nodes of the classes the build marks hot, when it marks any. */
   def findings(
@@ -333,12 +337,87 @@ object Smells {
     arguments ++ results ++ unwrappedTries ++ unused ++ inverted ++ modules ++ implementations ++ fixed ++ redundant ++
       folds ++
       spare ++
+      stringEnums(model, reviewed, products, nodes, fixedDefaults) ++
       clumps(reviewed.filterNot(_.test), products, hot.getOrElse(Set.empty), model.sites).flatMap((key, detail, line) =>
         Finding.at(nodes, key, Finding.Rule.DataClump, detail, line = line)
       ) ++
       entryClumps(reviewed.filterNot(_.test)).flatMap((key, detail, line) =>
         Finding.at(nodes, key, Finding.Rule.DataClump, detail, Finding.Level.Info, line = line)
       )
+  }
+
+  private def stringEnums(
+      model: Model,
+      reviewed: Vector[Method],
+      products: Vector[Algebra.Product],
+      nodes: Map[String, Node],
+      fixedDefaults: Set[(String, String, String)]
+  ): Vector[Finding] = {
+    val productFindings = products.view.filter(_.origin == Algebra.Origin.Written).flatMap { product =>
+      model.sites.get(product.key).filterNot(Algebra.onlyTests(_)).toVector.flatMap { sites =>
+        closedStringLiterals(product.key, product.fields, sites, model.comparedLiterals, _ => false).flatMap {
+          (field, values, count) =>
+            val shown  = values.map(v => s"\"$v\"").mkString(", ")
+            val detail = s"${Finding.simple(product.name)}.$field is only ever built from $shown across " +
+              s"$count constructions and compared with string literals; model it as an enum"
+            Finding.at(nodes, product.node, Finding.Rule.StringEnum, detail)
+        }
+      }
+    }.toVector
+    val methodFindings = reviewed.view.filterNot(m => m.exported || m.shared || m.inline).flatMap { method =>
+      model.sites.get(method.key).filter(sites => !sites.exists(_.own) && !Algebra.onlyTests(sites)).toVector.flatMap {
+        sites =>
+          closedStringLiterals(
+            method.key,
+            method.fields,
+            sites,
+            model.comparedLiterals,
+            name => fixedDefaults((method.node, method.short, name))
+          ).flatMap { (field, values, count) =>
+            val shown  = values.map(v => s"\"$v\"").mkString(", ")
+            val detail = s"${method.short}.$field is only ever passed $shown across $count calls and " +
+              "compared with string literals; model it as an enum"
+            Finding.at(
+              nodes,
+              method.node,
+              Finding.Rule.StringEnum,
+              detail,
+              suppressed = method.suppressed,
+              line = method.line
+            )
+          }
+      }
+    }.toVector
+    productFindings ++ methodFindings
+  }
+
+  private def closedStringLiterals(
+      key: String,
+      fields: Vector[Algebra.Field],
+      sites: Vector[Algebra.Site],
+      compared: Map[(String, String), Set[String]],
+      skip: String => Boolean
+  ): Vector[(String, Vector[String], Int)] = {
+    val aligned = sites.filter(_.arguments.sizeIs == fields.size)
+    if (aligned.isEmpty) Vector.empty
+    else {
+      val columns = aligned.map(_.arguments).transpose
+      fields.zipWithIndex.flatMap { (field, index) =>
+        if (field.kind != Kind.Text || skip(field.name)) None
+        else {
+          val values = columns(index)
+          val texts  = values.collect { case Argument.Word(Wording.Text, text) if text.nonEmpty => text }
+          val unique = texts.distinct.sorted
+          val tested = compared.getOrElse((key, field.name), Set.empty).exists(_.nonEmpty)
+          Option.when(
+            texts.sizeIs == values.size &&
+              unique.sizeIs >= MinimumEnumLiterals &&
+              unique.sizeIs <= MaximumEnumLiterals &&
+              tested
+          )((field.name, unique, aligned.size))
+        }
+      }
+    }
   }
 
   // A method named as the opposite of what it tests has no positive form to suggest.

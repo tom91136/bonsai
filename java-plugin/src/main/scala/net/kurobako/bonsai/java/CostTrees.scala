@@ -95,7 +95,7 @@ object CostTrees {
     else
       element.getEnclosingElement match {
         case cls: TypeElement if cls.getKind == ElementKind.ENUM =>
-          Vector(Descriptors.clazz("java.lang.String"), Descriptors.primitive("int"))
+          Vector(Descriptors.clazz("java.lang.String"), Descriptors.Primitive.Int.descriptor)
         case cls: TypeElement
             if cls.getKind == ElementKind.CLASS && cls.getNestingKind == NestingKind.MEMBER &&
               cls.getEnclosingElement.getKind.isClass && !static(cls) =>
@@ -104,15 +104,15 @@ object CostTrees {
       }
 
   private def descriptor(tpe: TypeMirror): String = tpe.getKind match {
-    case TypeKind.BOOLEAN      => Descriptors.primitive("boolean")
-    case TypeKind.BYTE         => Descriptors.primitive("byte")
-    case TypeKind.SHORT        => Descriptors.primitive("short")
-    case TypeKind.INT          => Descriptors.primitive("int")
-    case TypeKind.LONG         => Descriptors.primitive("long")
-    case TypeKind.CHAR         => Descriptors.primitive("char")
-    case TypeKind.FLOAT        => Descriptors.primitive("float")
-    case TypeKind.DOUBLE       => Descriptors.primitive("double")
-    case TypeKind.VOID         => Descriptors.primitive("void")
+    case TypeKind.BOOLEAN      => Descriptors.Primitive.Boolean.descriptor
+    case TypeKind.BYTE         => Descriptors.Primitive.Byte.descriptor
+    case TypeKind.SHORT        => Descriptors.Primitive.Short.descriptor
+    case TypeKind.INT          => Descriptors.Primitive.Int.descriptor
+    case TypeKind.LONG         => Descriptors.Primitive.Long.descriptor
+    case TypeKind.CHAR         => Descriptors.Primitive.Char.descriptor
+    case TypeKind.FLOAT        => Descriptors.Primitive.Float.descriptor
+    case TypeKind.DOUBLE       => Descriptors.Primitive.Double.descriptor
+    case TypeKind.VOID         => Descriptors.Primitive.Void.descriptor
     case TypeKind.ARRAY        => Descriptors.array(descriptor(tpe.asInstanceOf[ArrayType].getComponentType))
     case TypeKind.TYPEVAR      => descriptor(tpe.asInstanceOf[TypeVariable].getUpperBound)
     case TypeKind.INTERSECTION => descriptor(tpe.asInstanceOf[IntersectionType].getBounds.get(0))

@@ -70,7 +70,7 @@ private object Keys {
   def at(method: Symbol, owner: Symbol)(using Context): Option[String] =
     try {
       val (parameters, result) = signature(TypeErasure.transformInfo(method, method.info), Vector.empty)
-      val returned             = if (method.isConstructor) Descriptors.primitive("void") else field(result)
+      val returned             = if (method.isConstructor) Descriptors.Primitive.Void.descriptor else field(result)
       Some(Descriptors.key(
         Calls.qualified(owner),
         method.name.toString,
@@ -92,15 +92,15 @@ private object Keys {
       case JavaArrayType(element) => Descriptors.array(field(element))
       case _                      =>
         val cls = widened.classSymbol
-        if (cls == defn.IntClass) Descriptors.primitive("int")
-        else if (cls == defn.LongClass) Descriptors.primitive("long")
-        else if (cls == defn.BooleanClass) Descriptors.primitive("boolean")
-        else if (cls == defn.ByteClass) Descriptors.primitive("byte")
-        else if (cls == defn.ShortClass) Descriptors.primitive("short")
-        else if (cls == defn.CharClass) Descriptors.primitive("char")
-        else if (cls == defn.FloatClass) Descriptors.primitive("float")
-        else if (cls == defn.DoubleClass) Descriptors.primitive("double")
-        else if (cls == defn.UnitClass) Descriptors.primitive("void")
+        if (cls == defn.IntClass) Descriptors.Primitive.Int.descriptor
+        else if (cls == defn.LongClass) Descriptors.Primitive.Long.descriptor
+        else if (cls == defn.BooleanClass) Descriptors.Primitive.Boolean.descriptor
+        else if (cls == defn.ByteClass) Descriptors.Primitive.Byte.descriptor
+        else if (cls == defn.ShortClass) Descriptors.Primitive.Short.descriptor
+        else if (cls == defn.CharClass) Descriptors.Primitive.Char.descriptor
+        else if (cls == defn.FloatClass) Descriptors.Primitive.Float.descriptor
+        else if (cls == defn.DoubleClass) Descriptors.Primitive.Double.descriptor
+        else if (cls == defn.UnitClass) Descriptors.Primitive.Void.descriptor
         else if (cls.exists) Descriptors.clazz(binary(cls))
         else Descriptors.Object
     }

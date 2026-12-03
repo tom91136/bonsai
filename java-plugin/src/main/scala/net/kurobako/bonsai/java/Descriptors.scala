@@ -2,19 +2,19 @@ package net.kurobako.bonsai.java
 
 object Descriptors {
 
-  val Object: String = "Ljava/lang/Object;"
-
-  def primitive(keyword: String): String = keyword match {
-    case "boolean" => "Z"
-    case "byte"    => "B"
-    case "short"   => "S"
-    case "int"     => "I"
-    case "long"    => "J"
-    case "char"    => "C"
-    case "float"   => "F"
-    case "double"  => "D"
-    case "void"    => "V"
+  enum Primitive(val descriptor: String) {
+    case Boolean extends Primitive("Z")
+    case Byte    extends Primitive("B")
+    case Short   extends Primitive("S")
+    case Int     extends Primitive("I")
+    case Long    extends Primitive("J")
+    case Char    extends Primitive("C")
+    case Float   extends Primitive("F")
+    case Double  extends Primitive("D")
+    case Void    extends Primitive("V")
   }
+
+  val Object: String = "Ljava/lang/Object;"
 
   def array(element: String): String = s"[$element"
 

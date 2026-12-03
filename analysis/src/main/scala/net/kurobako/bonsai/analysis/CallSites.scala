@@ -1,6 +1,7 @@
 package net.kurobako.bonsai.analysis
 
 import dotty.tools.dotc.ast.tpd
+import dotty.tools.dotc.core.Constants
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.NameKinds.DefaultGetterName
@@ -19,6 +20,9 @@ import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
 private object CallSites {
+
+  private val StringEquals = Set("==", "!=", "equals", "equalsIgnoreCase")
+  private val SetLookups   = Set("contains", "apply")
 
   /** A construction or call kept until every precondition, binding and default argument of the build is known. */
   private case class Pending(
@@ -110,10 +114,95 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   private val arguments    = mutable.Map.empty[(Symbol, Int), mutable.Map[String, Int]]
   private val testUses     = mutable.Map.empty[(Symbol, Int), Int]
   private val varied       = mutable.Set.empty[(Symbol, Int)]
+  private val compared     = mutable.Map.empty[(String, String), mutable.Set[String]]
   private var concluded    = Evidence.empty               // scalafix:ok DisableSyntax.var
   private var repeated     = Vector.empty[Smells.Default] // scalafix:ok DisableSyntax.var
 
   def recorded: Map[String, Vector[Algebra.Site]] = sites.toMap
+
+  def comparedLiterals: Map[(String, String), Set[String]] = compared.view.mapValues(_.toSet).toMap
+
+  def observeComparison(tree: tpd.Tree, from: Option[String])(using Context): Unit =
+    if (!from.flatMap(nodes.get(_)).exists(_.test)) tree match {
+      case tpd.Apply(tpd.Select(left, name), List(right)) if StringEquals(name.toString) =>
+        for {
+          target <- fieldOrParam(left, depth = 3)
+          value  <- stringLiteral(right)
+        } recordComparison(target, value)
+        for {
+          target <- fieldOrParam(right, depth = 3)
+          value  <- stringLiteral(left)
+        } recordComparison(target, value)
+      case tpd.Match(selector, cases) =>
+        fieldOrParam(selector, depth = 3).foreach { target =>
+          cases.foreach(caseDef => patternStrings(caseDef.pat).foreach(recordComparison(target, _)))
+        }
+      case tpd.UnApply(fun, _, pats) =>
+        val owner = fun.symbol.owner.companionClass
+        if (owner.exists && owner.is(Flags.CaseClass)) {
+          val params = Calls.termClauses(owner.primaryConstructor).headOption.getOrElse(Nil)
+          val key    = calleeKey(owner)
+          pats.zip(params).foreach { (pat, param) =>
+            patternStrings(pat).foreach(recordComparison((key, param.name.toString), _))
+          }
+        }
+      case tpd.Apply(tpd.Select(receiver, name), List(arg)) if SetLookups(name.toString) =>
+        fieldOrParam(arg, depth = 3).foreach { target =>
+          literalSetStrings(receiver).foreach(recordComparison(target, _))
+        }
+      case _ => ()
+    }
+
+  private def recordComparison(target: (String, String), literal: String): Unit =
+    compared.getOrElseUpdate(target, mutable.Set.empty) += literal: Unit
+
+  @annotation.tailrec
+  private def fieldOrParam(tree: tpd.Tree, depth: Int)(using Context): Option[(String, String)] =
+    Calls.peel(tree) match {
+      case select: tpd.Select
+          if select.symbol.exists && select.symbol.is(Flags.ParamAccessor) &&
+            select.symbol.owner.is(Flags.CaseClass) && !select.symbol.owner.is(Flags.ModuleClass) =>
+        Some((calleeKey(select.symbol.owner), select.symbol.name.toString))
+      case ident: tpd.Ident if ident.symbol.exists =>
+        val sym = ident.symbol
+        if (sym.is(Flags.Param)) {
+          val owner = sym.owner
+          if (owner.isConstructor && owner.owner.is(Flags.CaseClass))
+            Some((calleeKey(owner.owner), sym.name.toString))
+          else if (owner.is(Flags.Method) && !owner.isConstructor && !owner.is(Flags.Synthetic))
+            Some((calleeKey(owner), sym.name.toString))
+          else None
+        } else if (sym.is(Flags.ParamAccessor) && sym.owner.is(Flags.CaseClass) && !sym.owner.is(Flags.ModuleClass))
+          Some((calleeKey(sym.owner), sym.name.toString))
+        else if (depth > 0 && locals.get(sym).exists(!_.isEmpty)) fieldOrParam(locals(sym), depth - 1)
+        else None
+      case _ => None
+    }
+
+  private def stringLiteral(tree: tpd.Tree)(using Context): Option[String] =
+    origin(tree) match {
+      case tpd.Literal(Constants.Constant(text: String)) if text.nonEmpty => Some(text)
+      case other                                                          =>
+        other.tpe.widenTermRefExpr match {
+          case ConstantType(Constants.Constant(text: String)) if text.nonEmpty => Some(text)
+          case _                                                               => None
+        }
+    }
+
+  private def patternStrings(pat: tpd.Tree)(using Context): Vector[String] = pat match {
+    case tpd.Literal(Constants.Constant(text: String)) if text.nonEmpty => Vector(text)
+    case tpd.Alternative(alts)                                          => alts.toVector.flatMap(patternStrings(_))
+    case tpd.Bind(_, body)                                              => patternStrings(body)
+    case _                                                              => Vector.empty
+  }
+
+  private def literalSetStrings(tree: tpd.Tree)(using Context): Vector[String] = origin(tree) match {
+    case tpd.Apply(fun, args)
+        if Calls.selected(fun).exists(_.symbol.name == nme.apply) &&
+          fun.tpe.finalResultType.widen.derivesFrom(Classes.required("scala.collection.SetOps")) =>
+      Predicates.spread(args).toVector.flatMap(stringLiteral(_))
+    case _ => Vector.empty
+  }
 
   /** The constructions of each case class, with the arguments a method forwards to the construction from its own
     * parameters read off the calls of that method.

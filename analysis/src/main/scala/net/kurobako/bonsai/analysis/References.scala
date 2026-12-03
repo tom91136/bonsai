@@ -235,6 +235,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
       if (!synthetic.top) {
         comparisons.observe(tree, owner)
         comparisons.keyed(keys, tree, owner)
+        callSites.observeComparison(tree, owner)
       }
       tree match {
         case select: tpd.Select => reads.rendered(select, user)

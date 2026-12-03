@@ -2103,4 +2103,91 @@ class SmellsSuite extends AnalysisSuite {
     assertEquals(found.size, 1, found.mkString("\n"))
     assert(found.head.finding.detail.contains("Pager.loud"), found.head.finding.detail)
   }
+
+  test("string-enum reports a closed set of string literals compared with literals on a field or parameter") {
+    val result = extract(
+      Seq(
+        "Login.scala" ->
+          """package app
+            |case class Reply(status: String, instructions: String)
+            |case class Free(tag: String)
+            |case class Unchecked(code: String)
+            |case class Single(kind: String)
+            |case class EmptyChecked(label: String)
+            |object Login {
+            |  def start(binary: Option[String], key: Boolean): Reply =
+            |    binary match {
+            |      case None           => Reply("FAILED", "not found")
+            |      case Some(_) if key => Reply("REQUIRES_INPUT", "paste a key")
+            |      case Some(foundAt)  => Reply("PENDING", s"opened by $foundAt")
+            |    }
+            |  def render(level: String): String = level match {
+            |    case "INFO" => "ok"
+            |    case "WARN" => "careful"
+            |    case _      => "stop"
+            |  }
+            |  def main(args: Array[String]): Unit = {
+            |    val reply = start(args.headOption, args.sizeIs > 1)
+            |    println(if (reply.status == "PENDING") "waiting" else reply.instructions)
+            |    println(render("INFO") + render("WARN") + render("ERROR"))
+            |    val f1 = Free("A")
+            |    val f2 = Free(args.headOption.getOrElse("B"))
+            |    println(f1.tag == "A" || f2.tag == "B")
+            |    val u1 = Unchecked("X")
+            |    val u2 = Unchecked("Y")
+            |    println(u1.code + u2.code)
+            |    val s1 = Single("ONLY")
+            |    val s2 = Single("ONLY")
+            |    println(s1.kind == "ONLY" && s2.kind == "ONLY")
+            |    val e1 = EmptyChecked("A")
+            |    val e2 = EmptyChecked("B")
+            |    println(e1.label == "" || e2.label == "")
+            |  }
+            |}""".stripMargin
+      )
+    )
+    val found = Smells.findings(result.smells, result.algebra.products, result.graph.nodes)
+      .filter(_.rule == Finding.Rule.StringEnum)
+    assertEquals(found.size, 2, found.mkString("\n"))
+    assertFinding(found, "string-enum", "Reply.status", "\"FAILED\"", "\"PENDING\"", "\"REQUIRES_INPUT\"", "enum")
+    assertFinding(found, "string-enum", "Login.render(level).level", "\"ERROR\"", "\"INFO\"", "\"WARN\"", "enum")
+  }
+
+  test("string-enum detects case-class pattern matches and set membership, and ignores test-only comparisons") {
+    val result = extract(
+      Seq(
+        "States.scala" ->
+          """package app
+            |case class Job(state: String)
+            |case class Task(phase: String)
+            |case class OnlyTested(name: String)
+            |object Runner {
+            |  def label(job: Job): String = job match {
+            |    case Job("DONE") => "finished"
+            |    case _           => "running"
+            |  }
+            |  def active(task: Task): Boolean = Set("OPEN", "WAIT").contains(task.phase)
+            |  def main(args: Array[String]): Unit = {
+            |    println(label(Job("DONE")) + label(Job("BUSY")))
+            |    println(active(Task("OPEN")) || active(Task("WAIT")))
+            |    val a = OnlyTested("ALPHA")
+            |    val b = OnlyTested("BETA")
+            |    println(a.name + b.name)
+            |  }
+            |}""".stripMargin
+      ),
+      test = Seq(
+        "StatesSuite.scala" ->
+          """package app
+            |object StatesSuite {
+            |  def check(x: OnlyTested): Boolean = x.name == "ALPHA"
+            |}""".stripMargin
+      )
+    )
+    val found = Smells.findings(result.smells, result.algebra.products, result.graph.nodes)
+      .filter(_.rule == Finding.Rule.StringEnum)
+    assertEquals(found.size, 2, found.mkString("\n"))
+    assertFinding(found, "string-enum", "Job.state", "\"BUSY\"", "\"DONE\"", "enum")
+    assertFinding(found, "string-enum", "Task.phase", "\"OPEN\"", "\"WAIT\"", "enum")
+  }
 }

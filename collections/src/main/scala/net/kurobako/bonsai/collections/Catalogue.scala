@@ -164,20 +164,37 @@ private[collections] object Catalogue {
       message = _ => ContainsMessage
     )
 
-  private def constantTest(id: String, method: String, render: (String, String) => String): Law =
-    constantLaw(id, method, render, hit => tested(hit, method != "forall"))
+  private enum Search(val step: String, val equal: Boolean) {
+    case Exists       extends Search("exists", equal = true)
+    case Forall       extends Search("forall", equal = false)
+    case CountNonZero extends Search("countNonZero", equal = true)
+    case CountZero    extends Search("countZero", equal = true)
+  }
+
+  private enum SizeCheck(val step: String, val negated: Boolean, val matcher: String) {
+    case Zero    extends SizeCheck("sizeIsZero", negated = false, matcher = "noneMatch")
+    case NonZero extends SizeCheck("sizeNonZero", negated = true, matcher = "anyMatch")
+  }
+
+  private enum StreamMatcher(val step: String, val javaName: String, val equal: Boolean) {
+    case Exists    extends StreamMatcher("exists", "anyMatch", equal = true)
+    case Forall    extends StreamMatcher("forall", "allMatch", equal = false)
+    case NoneMatch extends StreamMatcher("noneMatch", "noneMatch", equal = true)
+  }
+
+  private def constantTest(id: String, method: Search, render: (String, String) => String): Law =
+    constantLaw(id, method.step, render, hit => tested(hit, method.equal))
 
   private def constantFind(id: String, render: (String, String) => String): Law =
     constantLaw(id, "find", render, hit => tested(hit, equal = true).filter(_ => HashedSets(hit.receiver.name)))
       .copy(idiom = false)
 
   /** The keys of a hashed map searched for a constant, which `contains` of the map looks up. */
-  private def keyTest(id: String, method: String, wrap: String => String): Law = {
-    val equal              = method == "exists"
-    def constant(hit: Hit) = comparison(hit, 1, equal).filter(_.assignable).map(_.constant)
+  private def keyTest(id: String, method: Search, wrap: String => String): Law = {
+    def constant(hit: Hit) = comparison(hit, 1, method.equal).filter(_.assignable).map(_.constant)
     Law(
       id,
-      Vector(Set("keys"), Set(method)),
+      Vector(Set("keys"), Set(method.step)),
       into = "contains",
       idiom = true,
       applies = hit => hit.receiver.keyed && HashedMaps(hit.receiver.name) && constant(hit).isDefined,
@@ -216,12 +233,11 @@ private[collections] object Catalogue {
 
   private def zero(hit: Hit): Boolean = strictReceiver(hit) && single(hit, 0).exists(_.literal.contains(0))
 
-  private def emptiness(id: String, check: String, method: String): Law = {
-    val negated = check == "sizeNonZero"
-    val emptied = s"${negation(negated)}isEmpty()"
+  private def emptiness(id: String, check: SizeCheck, method: String): Law = {
+    val emptied = s"${negation(check.negated)}isEmpty()"
     Law(
       id,
-      Vector(Set(check)),
+      Vector(Set(check.step)),
       into = method,
       idiom = true,
       applies = notString(_),
@@ -229,31 +245,28 @@ private[collections] object Catalogue {
       message = _ => s"use $method instead of a size comparison with zero",
       java = Some(JavaForm(
         _ => s"use $emptied instead of a size comparison with zero",
-        Some((_, receiver) => s"${negation(negated)}$receiver.isEmpty()"),
+        Some((_, receiver) => s"${negation(check.negated)}$receiver.isEmpty()"),
         _.receiver.strict
       ))
     )
   }
 
-  private def filteredEmptiness(id: String, check: String): Law = {
-    val matcher = if (check == "sizeIsZero") "noneMatch" else "anyMatch"
-    Law(
-      id,
-      Vector(Set("filter", "filterNot"), Set(check)),
-      into = "exists",
-      applies = hit => single(hit, 0).isDefined && notString(hit),
-      rewrite = Some { (hit, receiver) =>
-        val negated = hit.method(0) == "filterNot"
-        s"${negation((check == "sizeIsZero") != negated)}$receiver.${quantifier(hit)}(${hit.args(0).head.text})"
-      },
-      message = hit => s"use ${quantifier(hit)} instead of ${hit.method(0)} and a size comparison with zero",
-      java = Some(JavaForm(
-        _ => s"use $matcher instead of filter and a count compared with zero",
-        Some((hit, receiver) => s"$receiver.$matcher(${hit.args(0).head.text})"),
-        hit => hit.method(0) == "filter" && pure(hit)
-      ))
-    )
-  }
+  private def filteredEmptiness(id: String, check: SizeCheck): Law = Law(
+    id,
+    Vector(Set("filter", "filterNot"), Set(check.step)),
+    into = "exists",
+    applies = hit => single(hit, 0).isDefined && notString(hit),
+    rewrite = Some { (hit, receiver) =>
+      val negated = hit.method(0) == "filterNot"
+      s"${negation(!check.negated != negated)}$receiver.${quantifier(hit)}(${hit.args(0).head.text})"
+    },
+    message = hit => s"use ${quantifier(hit)} instead of ${hit.method(0)} and a size comparison with zero",
+    java = Some(JavaForm(
+      _ => s"use ${check.matcher} instead of filter and a count compared with zero",
+      Some((hit, receiver) => s"$receiver.${check.matcher}(${hit.args(0).head.text})"),
+      hit => hit.method(0) == "filter" && pure(hit)
+    ))
+  )
 
   private def firstMatch(id: String, method: String, into: String): Law = Law(
     id,
@@ -316,18 +329,16 @@ private[collections] object Catalogue {
   /** A stream of a collection searched for the elements equal to a constant, or the ones that differ from it, which
     * `contains` of the collection looks up. A sorted collection compares by its comparator, so it is left out.
     */
-  private def streamContains(id: String, matcher: String, wrap: String => String): Law = {
-    val equal              = matcher != "forall"
-    def constant(hit: Hit) = comparison(hit, 1, equal).map(_.constant)
-    val method             = Set(matcher)
-    val quantifier         = if (matcher == "exists") "anyMatch" else if (matcher == "forall") "allMatch" else matcher
-    val sense              = if (equal) "an equality test" else "an inequality test"
+  private def streamContains(id: String, matcher: StreamMatcher, wrap: String => String): Law = {
+    def constant(hit: Hit) = comparison(hit, 1, matcher.equal).map(_.constant)
+    val method             = Set(matcher.step)
+    val sense              = if (matcher.equal) "an equality test" else "an inequality test"
     javaOnly(
       id,
       Vector(Set("stream"), method),
       "contains",
       idiom = true,
-      _ => s"use ${wrap("contains")} instead of stream and $quantifier of $sense",
+      _ => s"use ${wrap("contains")} instead of stream and ${matcher.javaName} of $sense",
       (hit, receiver) => wrap(s"$receiver.contains(${constant(hit).get})"),
       hit => hit.receiver.name.startsWith("java.util.") && !hit.receiver.sorted && constant(hit).isDefined
     )
@@ -482,16 +493,16 @@ private[collections] object Catalogue {
       rewrite = Some((hit, receiver) => s"$receiver.forall(${hit.args(0).head.text})"),
       message = _ => "use forall for a fold that ands a predicate"
     ),
-    constantTest("exists-to-contains", "exists", (receiver, constant) => s"$receiver.contains($constant)"),
-    constantTest("forall-to-not-contains", "forall", (receiver, constant) => s"!($receiver.contains($constant))"),
+    constantTest("exists-to-contains", Search.Exists, (receiver, constant) => s"$receiver.contains($constant)"),
+    constantTest("forall-to-not-contains", Search.Forall, (receiver, constant) => s"!($receiver.contains($constant))"),
     constantFind(
       "exists-to-contains",
       (receiver, constant) => s"Option.when($receiver.contains($constant))($constant)"
     ),
-    keyTest("exists-to-contains", "exists", identity),
-    keyTest("forall-to-not-contains", "forall", text => s"!($text)"),
-    constantTest("exists-to-contains", "countNonZero", (receiver, constant) => s"$receiver.contains($constant)"),
-    constantTest("forall-to-not-contains", "countZero", (receiver, constant) => s"!$receiver.contains($constant)"),
+    keyTest("exists-to-contains", Search.Exists, identity),
+    keyTest("forall-to-not-contains", Search.Forall, text => s"!($text)"),
+    constantTest("exists-to-contains", Search.CountNonZero, (receiver, constant) => s"$receiver.contains($constant)"),
+    constantTest("forall-to-not-contains", Search.CountZero, (receiver, constant) => s"!$receiver.contains($constant)"),
     Law(
       "filter-contains-to-intersect",
       Vector(Set("filter")),
@@ -547,10 +558,10 @@ private[collections] object Catalogue {
       rewrite = Some((_, receiver) => s"$receiver.length"),
       message = _ => "use length on an array or string"
     ),
-    emptiness("size-to-is-empty", "sizeIsZero", "isEmpty"),
-    emptiness("size-to-non-empty", "sizeNonZero", "nonEmpty"),
-    filteredEmptiness("size-to-is-empty", "sizeIsZero"),
-    filteredEmptiness("size-to-non-empty", "sizeNonZero"),
+    emptiness("size-to-is-empty", SizeCheck.Zero, "isEmpty"),
+    emptiness("size-to-non-empty", SizeCheck.NonZero, "nonEmpty"),
+    filteredEmptiness("size-to-is-empty", SizeCheck.Zero),
+    filteredEmptiness("size-to-non-empty", SizeCheck.NonZero),
     Law(
       "filter-before-sorted",
       Vector(Set("sorted"), Set("filter")),
@@ -730,9 +741,9 @@ private[collections] object Catalogue {
       _ => "use String.join instead of collecting a stream with joining",
       (hit, receiver) => s"String.join(${separator(hit)}, $receiver)"
     ),
-    streamContains("exists-to-contains", "exists", identity),
-    streamContains("forall-to-not-contains", "forall", text => s"!$text"),
-    streamContains("forall-to-not-contains", "noneMatch", text => s"!$text"),
+    streamContains("exists-to-contains", StreamMatcher.Exists, identity),
+    streamContains("forall-to-not-contains", StreamMatcher.Forall, text => s"!$text"),
+    streamContains("forall-to-not-contains", StreamMatcher.NoneMatch, text => s"!$text"),
     Law(
       "stream-join",
       Vector(Set("joinReduce", "joinReduceStrict")),
