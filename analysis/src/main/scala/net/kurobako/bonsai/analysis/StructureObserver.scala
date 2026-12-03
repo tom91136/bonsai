@@ -583,11 +583,24 @@ private[analysis] class StructureObserver(
     val traits = types.flatMap(cls =>
       nodeOf(cls).collect { case info if info.outer.isEmpty && cls.is(Flags.Trait) => info.name }
     ).toSet
+    @annotation.tailrec
+    def ancestorTraits(frontier: List[Symbol], seen: Set[Symbol], found: Set[String], self: String): Set[String] =
+      frontier match {
+        case Nil                          => found
+        case next :: rest if seen(next)   => ancestorTraits(rest, seen, found, self)
+        case next :: rest if next.isClass =>
+          val added =
+            if (next.is(Flags.Trait))
+              nodeOf(next).collect { case parent if parent.outer.isEmpty && parent.name != self => parent.name }
+            else None
+          val parents = next.asClass.parentTypes.map(_.typeSymbol).filter(_.isClass)
+          ancestorTraits(parents ::: rest, seen + next, found ++ added, self)
+        case _ :: rest => ancestorTraits(rest, seen, found, self)
+      }
     val implementations = types.flatMap(cls =>
       nodeOf(cls).filter(_.outer.isEmpty).map { info =>
-        val parents = cls.asClass.baseClasses.drop(1).view.filter(_.is(Flags.Trait)).flatMap(nodeOf(_)).collect {
-          case parent if parent.outer.isEmpty && parent.name != info.name => parent.name
-        }.toSet
+        val parents =
+          ancestorTraits(cls.asClass.parentTypes.map(_.typeSymbol).filter(_.isClass), Set(cls), Set.empty, info.name)
         info.name -> parents
       }
     ).filter(_._2.nonEmpty).groupMapReduce(_._1)(_._2)(_ ++ _)
