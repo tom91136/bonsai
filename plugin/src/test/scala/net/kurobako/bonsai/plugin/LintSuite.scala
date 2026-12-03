@@ -352,6 +352,35 @@ class LintSuite extends FunSuite {
     assert(broad.exists(_.contains("head, last throw exceptions")), broad)
   }
 
+  test("toInt and toLong on bounded required regex digit groups are exempted from partial-in-try") {
+    val found = warnings(
+      """import scala.util.Try
+        |object Lints {
+        |  private val Clock     = """.stripMargin + "\"\"\"(\\d{1,2}):(\\d{2})\"\"\"" + """.r
+        |  private val Wide      = raw"([0-9]{1,18})-(\d{10})-(\d{19})".r
+        |  private val Unbounded = """.stripMargin + "\"\"\"(\\d+):(\\d{2})(?::(\\d{2}))?\"\"\"" + """.r
+        |  private val Branched  = """.stripMargin + "\"\"\"(?:none|(\\d{2}))\"\"\"" +
+        """.r
+        |  def minutes(text: String): Option[Int] =
+        |    Clock.findFirstMatchIn(text).flatMap(found => Try(found.group(1).toInt * 60 + found.group(2).toInt).toOption)
+        |  def safeLong(text: String): Option[Long] =
+        |    Wide.findFirstMatchIn(text).flatMap(found => Try(found.group(1).toLong + found.group(2).toLong).toOption)
+        |  def overflow(text: String): Option[Long] =
+        |    Wide.findFirstMatchIn(text).flatMap(found => Try(found.group(2).toInt + found.group(3).toLong).toOption)
+        |  def optionalOrUnbounded(text: String): Option[Int] =
+        |    Unbounded.findFirstMatchIn(text).flatMap(found =>
+        |      Try(found.group(1).toInt + found.group(2).toInt + found.group(3).toInt).toOption
+        |    )
+        |  def alternative(text: String): Option[Int] =
+        |    Branched.findFirstMatchIn(text).flatMap(found => Try(found.group(1).toInt + 1).toOption)
+        |}""".stripMargin
+    )
+    val partial = lines(found, "partial-in-try")
+    assertEquals(partial.size, 5, partial.mkString("\n"))
+    assertEquals(partial.count(_.startsWith("toInt throws for missing")), 4, partial.mkString("\n"))
+    assertEquals(partial.count(_.startsWith("toLong throws for missing")), 1, partial.mkString("\n"))
+  }
+
   test("a partial function of an Either or Option does not cover its receiver, one in a later argument list does") {
     val found = warnings(
       """object Lints {
@@ -2732,6 +2761,47 @@ class LintSuite extends FunSuite {
       List("++ on a Vector rebuilds the same collection on every iteration")
     )
     assertEquals(tagged(found, "regex-in-def"), List("\"a+\".r compiles the pattern on every call"))
+  }
+
+  test("tuples of literals and stable references inside a loop are not reported as invariant") {
+    val safe =
+      """object Weights {
+        |  val AlphaWeight: Int = 1
+        |  val OtherWeight: Int = 2
+        |}
+        |object Lints {
+        |  val LocalWeight: Int = 3
+        |  def classify(names: List[String]): List[(String, Int)] =
+        |    for {
+        |      name <- names
+        |    } yield {
+        |      val (family, weight) = if (name.startsWith("a")) ("alpha", Weights.AlphaWeight) else ("other", LocalWeight)
+        |      (s"$family-$name", weight)
+        |    }
+        |}""".stripMargin
+    assertEquals(tagged(warnings(safe), "invariant-in-loop"), Nil)
+    assertEquals(tagged(warnings(safe, "hot=Lints"), "invariant-in-loop"), Nil)
+    val flagged = warnings(
+      """case class Pair(label: String, weight: Int)
+        |object Lints {
+        |  val AlphaWeight: Int = 1
+        |  def compute(): Int   = 2
+        |  def pairs(names: List[String]): List[Pair] = names.map(_ => Pair("alpha", AlphaWeight))
+        |  def mutableRef(names: List[String]): List[(String, Int)] = {
+        |    var dynamic = 1
+        |    names.map(_ => ("alpha", dynamic))
+        |  }
+        |  def calls(names: List[String]): List[(String, Int)] = names.map(name => (s"$name", compute()))
+        |}""".stripMargin,
+      "hot=Lints"
+    )
+    assertEquals(
+      tagged(flagged, "invariant-in-loop"),
+      List(
+        "(\"alpha\", dynamic) does not depend on the loop",
+        "Pair(\"alpha\", AlphaWeight) does not depend on the loop"
+      ).sorted
+    )
   }
 
   test("searches by key inside loops are reported where the owner of the sequence already keys it") {

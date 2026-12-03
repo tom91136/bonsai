@@ -857,7 +857,8 @@ private class Loops(
   private def hoistable(tree: tpd.Tree)(using Context): Unit =
     if (
       looping.top && !deferred.top && !guarding.top && complete(tree) && !hoisted.exists(_.contains(tree.span)) &&
-      reached(tree) && (allocated(tree) || traversed(tree)) && !(tiny(tree) && (chilled || hotDeclared && !heated))
+      reached(tree) && (allocated(tree) || traversed(tree)) && !constantTuple(tree) &&
+      !(tiny(tree) && (chilled || hotDeclared && !heated))
     ) {
       hoisted += tree.span
       val reason = recursing.top.fold("the loop")(method => s"what the recursion of ${method.name} changes")
@@ -892,9 +893,27 @@ private class Loops(
     Trees.built(tree).orElse(tupled(tree))
       .exists(elements => elements.sizeIs <= MaximumTiny && elements.forall(Trees.constant(_)))
 
+  private def constantTuple(tree: tpd.Tree)(using Context): Boolean =
+    tupled(tree).exists(_.forall(constantOrStable(_)))
+
+  private def constantOrStable(tree: tpd.Tree)(using Context): Boolean =
+    Trees.constant(tree) ||
+      (Calls.peelInlined(tree) match {
+        case _: tpd.This          => true
+        case reference: tpd.Ident =>
+          !reference.symbol.is(Flags.Method) && !reference.symbol.is(Flags.Mutable) &&
+          !Trees.byName(reference.symbol) && !varying(reference.symbol)
+        case select @ tpd.Select(qualifier, _) =>
+          select.symbol.isStableMember && !written(select.symbol) && constantOrStable(qualifier)
+        case _ => false
+      })
+
   private def tupled(tree: tpd.Tree)(using Context): Option[List[tpd.Tree]] = Calls.peelInlined(tree) match {
-    case tpd.Apply(_, elements) if defn.isTupleNType(tree.tpe.widen) => Some(elements)
-    case _                                                           => None
+    case application @ tpd.Apply(_, elements)
+        if Calls.tuple(application.symbol) ||
+          application.symbol.isConstructor && defn.isTupleClass(application.tpe.widen.classSymbol) =>
+      Some(elements)
+    case _ => None
   }
 
   private val MaximumTiny = 4

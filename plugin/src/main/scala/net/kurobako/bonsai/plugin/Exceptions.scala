@@ -27,6 +27,25 @@ private object Exceptions {
     Check.ThrowInDefault,
     Check.ThrowingHelper
   )
+
+  private val MatchProducers  = Set("findFirstMatchIn", "findPrefixMatchOf", "findAllMatchIn")
+  private val MatchPreservers = Set("filter", "filterNot", "withFilter")
+  private val MatchConsumers  = Set(
+    "map",
+    "flatMap",
+    "foreach",
+    "filter",
+    "filterNot",
+    "withFilter",
+    "find",
+    "exists",
+    "forall",
+    "fold",
+    "foldLeft",
+    "foldRight",
+    "collect"
+  )
+  private val Interpolators = Set("s", "raw")
 }
 
 /** Exceptions used for control flow where a result type can carry the failure: throws a surrounding handler turns into
@@ -59,6 +78,8 @@ private class Exceptions(
   private val calls    = mutable.Map.empty[Symbol, mutable.ArrayBuffer[(Set[Type], List[Handler])]]
   private val bodies   = mutable.Map.empty[Symbol, tpd.DefDef]
   private val escaping = mutable.Map.empty[Symbol, Set[Type]]
+  private val bindings = mutable.Map.empty[Symbol, tpd.Tree]
+  private val matches  = mutable.Map.empty[Symbol, String]
 
   private val NoSuchElement = Classes.required("java.util.NoSuchElementException").typeRef
   private val NumberFormat  = Classes.required("java.lang.NumberFormatException").typeRef
@@ -68,7 +89,9 @@ private class Exceptions(
   def run(tree: tpd.Tree): Unit = {
     tree.foreachSubTree {
       case definition: tpd.DefDef if !definition.symbol.isAnonymousFunction => bodies(definition.symbol) = definition
-      case _                                                                => ()
+      case value: tpd.ValDef if !value.rhs.isEmpty && immutableBinding(value.symbol) =>
+        bindings(value.symbol) = value.rhs
+      case _ => ()
     }
     throwingHelpers(tree)
     traverse(tree)
@@ -125,6 +148,7 @@ private class Exceptions(
       conflated(application)
       default(application)
       swallowed(application)
+      bindMatchLambda(function, arguments)
       traverse(function)
       val parameters = Trees.parameters(application)
       arguments.zipWithIndex.foreach { (argument, index) =>
@@ -134,6 +158,9 @@ private class Exceptions(
           else within(Calls.lambda(argument).map(_.tpt.tpe))(traverse(argument))
         } else traverse(argument)
       }
+    case matched @ tpd.Match(selector, cases) =>
+      bindMatchCases(selector, cases)
+      traverseChildren(matched)
     case select: tpd.Select =>
       redundant(select)
       voided(select)
@@ -278,7 +305,153 @@ private class Exceptions(
       )
 
   private def partialCall(select: tpd.Select)(using Context): Unit =
-    if (partial(select.symbol).isDefined) handlers.top.headOption.foreach(_.partial += select)
+    if (partial(select.symbol).isDefined && !boundedRegexGroup(select))
+      handlers.top.headOption.foreach(_.partial += select)
+
+  private def immutableBinding(symbol: Symbol)(using Context): Boolean =
+    !symbol.is(Flags.Mutable) &&
+      (symbol.owner.isTerm || symbol.owner.is(Flags.Module) || symbol.owner.is(Flags.Final) ||
+        symbol.is(Flags.Private) || symbol.is(Flags.Final))
+
+  private def maxRegexDigits(symbol: Symbol)(using Context): Option[Int] =
+    if (!symbol.exists) None
+    else
+      Calls.qualified(symbol) match {
+        case "scala.collection.StringOps.toInt"  => Some(9)
+        case "scala.collection.StringOps.toLong" => Some(18)
+        case _                                   => None
+      }
+
+  private def boundedRegexGroup(select: tpd.Select)(using Context): Boolean =
+    maxRegexDigits(select.symbol).exists { limit =>
+      Calls.peelInlined(resolveBinding(select.qualifier)) match {
+        case tpd.Apply(method @ tpd.Select(receiver, _), List(argument)) if isRegexMatchGroup(method.symbol) =>
+          (for {
+            group   <- intLiteral(argument) if group >= 1
+            pattern <- regexPattern(receiver)
+          } yield RegexDigits.bounded(pattern, group, limit)).getOrElse(false)
+        case _ => false
+      }
+    }
+
+  private def isRegexMatchType(tpe: Type)(using Context): Boolean =
+    tpe.widen.baseClasses.exists(cls => Calls.qualified(cls) == "scala.util.matching.Regex.MatchData")
+
+  private def isRegexMatchGroup(symbol: Symbol)(using Context): Boolean =
+    symbol.exists && symbol.name.toString == "group" &&
+      (symbol :: symbol.allOverriddenSymbols.toList).exists { candidate =>
+        val name = Calls.qualified(candidate)
+        name == "scala.util.matching.Regex.MatchData.group" || name == "scala.util.matching.Regex.Match.group"
+      }
+
+  @annotation.tailrec
+  private def resolveBinding(tree: tpd.Tree, seen: Set[Symbol] = Set.empty)(using Context): tpd.Tree =
+    Calls.unconverted(tree) match {
+      case reference @ (_: tpd.Ident | _: tpd.Select)
+          if reference.symbol.exists && !seen(reference.symbol) && bindings.contains(reference.symbol) =>
+        resolveBinding(bindings(reference.symbol), seen + reference.symbol)
+      case other => other
+    }
+
+  private def intLiteral(tree: tpd.Tree)(using Context): Option[Int] = Calls.peelInlined(tree) match {
+    case tpd.Literal(constant) if constant.tag == Constants.IntTag => Some(constant.intValue)
+    case _                                                         => None
+  }
+
+  private def literalElements(arguments: tpd.Tree)(using Context): List[tpd.Tree] = Calls.peelInlined(arguments) match {
+    case tpd.SeqLiteral(elements, _) => elements
+    case other                       => List(other)
+  }
+
+  private def stringLiteral(tree: tpd.Tree, seen: Set[Symbol])(using Context): Option[String] =
+    Calls.peelInlined(resolveBinding(tree, seen)) match {
+      case tpd.Literal(constant) if constant.tag == Constants.StringTag => Some(constant.stringValue)
+      case tpd.Apply(tpd.Select(context @ tpd.Apply(_, List(parts)), name), List(arguments))
+          if context.tpe.widen.isRef(defn.StringContextClass) && Exceptions.Interpolators(name.toString) &&
+            literalElements(arguments).isEmpty =>
+        literalElements(parts) match {
+          case List(part) =>
+            stringLiteral(part, seen).map(text =>
+              if (name.toString == "s") StringContext.processEscapes(text) else text
+            )
+          case _ => None
+        }
+      case _ => None
+    }
+
+  private def regexLiteral(tree: tpd.Tree, seen: Set[Symbol])(using Context): Option[String] =
+    Calls.peelInlined(tree) match {
+      case tpd.Apply(function, pattern :: _)
+          if function.symbol.isConstructor &&
+            Calls.qualified(function.symbol.owner) == "scala.util.matching.Regex" =>
+        stringLiteral(pattern, seen)
+      case other =>
+        Calls.selected(other)
+          .filter(select =>
+            select.name.toString == "r" && Calls.qualified(select.symbol.owner) == "scala.collection.StringOps"
+          )
+          .flatMap(select => stringLiteral(select.qualifier, seen))
+    }
+
+  private def regexPattern(tree: tpd.Tree, seen: Set[Symbol] = Set.empty)(using Context): Option[String] =
+    Calls.unconverted(tree) match {
+      case reference @ (_: tpd.Ident | _: tpd.Select) if reference.symbol.exists && !seen(reference.symbol) =>
+        val nextSeen = seen + reference.symbol
+        matches.get(reference.symbol)
+          .orElse(bindings.get(reference.symbol).flatMap(regexPattern(_, nextSeen)))
+          .orElse(regexLiteral(reference, nextSeen))
+      case application: tpd.Apply =>
+        Calls.selected(application.fun) match {
+          case Some(select)
+              if Exceptions.MatchProducers(select.name.toString) ||
+                Exceptions.MatchPreservers(select.name.toString) =>
+            regexPattern(select.qualifier, seen)
+          case _ => regexLiteral(application, seen)
+        }
+      case select: tpd.Select =>
+        if (select.name.toString == "get" && select.qualifier.tpe.widen.derivesFrom(defn.OptionClass))
+          regexPattern(select.qualifier, seen)
+        else regexLiteral(select, seen)
+      case _ => None
+    }
+
+  private def bindMatchLambda(function: tpd.Tree, arguments: List[tpd.Tree])(using Context): Unit =
+    Calls.selected(function).filter(select => Exceptions.MatchConsumers(select.name.toString)).foreach { select =>
+      regexPattern(select.qualifier).foreach { pattern =>
+        val position = if (select.name.toString == "foldLeft") 1 else 0
+        arguments.foreach { argument =>
+          Calls.lambda(argument) match {
+            case Some(definition) =>
+              definition.termParamss.flatten.lift(position).foreach(param => matches(param.symbol) = pattern)
+            case None if select.name.toString == "collect" =>
+              Calls.peelInlined(argument) match {
+                case tpd.Block(List(anon: tpd.TypeDef), _) =>
+                  anon.rhs.foreachSubTree {
+                    case method: tpd.DefDef if method.name.toString == "applyOrElse" =>
+                      method.termParamss.flatten.headOption.foreach(param => matches(param.symbol) = pattern)
+                    case _ => ()
+                  }
+                case _ => ()
+              }
+            case None => ()
+          }
+        }
+      }
+    }
+
+  private def bindMatchCases(selector: tpd.Tree, cases: List[tpd.CaseDef])(using Context): Unit =
+    regexPattern(selector).foreach { pattern =>
+      val directMatch = isRegexMatchType(selector.tpe.widen)
+      cases.foreach { clause =>
+        val bound = Calls.peelInlined(clause.pat) match {
+          case pat: tpd.Bind if directMatch => Some(pat.symbol)
+          case tpd.UnApply(fun, _, List(pat: tpd.Bind)) if Calls.qualified(fun.symbol) == "scala.Some.unapply" =>
+            Some(pat.symbol)
+          case _ => None
+        }
+        bound.foreach(matches(_) = pattern)
+      }
+    }
 
   private def throwsCall(tree: tpd.Tree)(using Context): Unit = if (tree.symbol.exists) {
     val name    = Calls.qualified(tree.symbol)
