@@ -19,7 +19,7 @@ object Liveness {
         node.name -> Finding(Finding.Rule.TestOnly, node, s"${Finding.simple(node.name)} is reachable only from tests")
     }.toMap
     findings.values.filterNot { finding =>
-      finding.node.outer.flatMap(findings.get).exists(_.rule == finding.rule)
+      finding.node.outer.flatMap(findings.get(_)).exists(_.rule == finding.rule)
     }.toVector
   }
 
@@ -30,7 +30,7 @@ object Liveness {
     val crossing = for {
       (from, targets) <- graph.edges.toVector
       source          <- graph.nodes.get(from).toVector
-      target          <- targets.flatMap(graph.nodes.get) if !target.test && target.module != source.module
+      target          <- targets.flatMap(graph.nodes.get(_)) if !target.test && target.module != source.module
     } yield target.module -> source.test
     val usedByMain  = crossing.collect { case (module, false) => module }.toSet
     val usedByTests = crossing.collect { case (module, true) => module }.toSet

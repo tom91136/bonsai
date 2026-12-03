@@ -32,7 +32,7 @@ case class Graph(
   lazy val macros: Set[String] = {
     @annotation.tailrec
     def settle(found: Set[String]): Set[String] = {
-      val next = found ++ found.flatMap(inlines.getOrElse(_, Set.empty).flatMap(_.method).filter(inlines.contains))
+      val next = found ++ found.flatMap(inlines.getOrElse(_, Set.empty).flatMap(_.method).filter(inlines.contains(_)))
       if (next == found) found else settle(next)
     }
     settle(splices.collect { case (key, targets) if targets.nonEmpty => key }.toSet)

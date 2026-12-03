@@ -123,7 +123,7 @@ object Structures {
     val nodes = graph.nodes.filterNot(_._2.generated)
     Graph(
       nodes,
-      graph.edges.collect { case (from, targets) if nodes.contains(from) => from -> targets.filter(nodes.contains) },
+      graph.edges.collect { case (from, targets) if nodes.contains(from) => from -> targets.filter(nodes.contains(_)) },
       graph.roots.filter(root => nodes.contains(root.name))
     )
   }
@@ -381,7 +381,7 @@ object Structures {
           nodes,
           move.node,
           Finding.Rule.SatelliteType,
-          s"${move.why}; nest it in the companion of ${move.host.fold("the type it belongs with")(Finding.simple)}",
+          s"${move.why}; nest it in the companion of ${move.host.fold("the type it belongs with")(Finding.simple(_))}",
           Finding.Level.Info
         )
       )

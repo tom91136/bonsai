@@ -233,7 +233,7 @@ object Effects {
   /** Whether any of the elements may change, or be declared anew, within the tree. */
   // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation", "scalafix:DisableSyntax.var"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
   def changes(context: Context, scope: Tree, elements: Set[Element]): Boolean = {
     var changed = false
     val shared  = elements.filterNot(element => immutable(element.asType))
@@ -300,7 +300,7 @@ object Effects {
 
   /** The writes the code under the path makes, in source order. */
   // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   def writes(root: TreePath): List[Write] = {
     val found = mutable.ListBuffer.empty[Write]
     new TreePathScanner[Unit, Unit] {
@@ -325,7 +325,7 @@ object Effects {
   /** Whether the code of the tree calls a method or a constructor that declares a checked exception. */
   // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation", "scalafix:DisableSyntax.var"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
   def throwsChecked(context: Context, tree: Tree): Boolean = {
     var thrown    = false
     val unchecked = Vector("java.lang.RuntimeException", "java.lang.Error").flatMap(name =>
@@ -354,7 +354,7 @@ object Effects {
 
   /** The variables the code of the tree names. */
   // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   def variables(context: Context, tree: Tree): Set[Element] = {
     val named = mutable.Set.empty[Element]
     new TreePathScanner[Unit, Unit] {
@@ -378,7 +378,7 @@ object Effects {
 
   /** The variables the code of the tree declares. */
   // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   def declared(context: Context, tree: Tree): Set[Element] = {
     val declared = mutable.Set.empty[Element]
     new TreePathScanner[Unit, Unit] {

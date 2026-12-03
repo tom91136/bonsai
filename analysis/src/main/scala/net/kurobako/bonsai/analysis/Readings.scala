@@ -12,7 +12,9 @@ private[analysis] class Readings(manifest: Manifest) {
   private val inside   = (manifest.parts ++ manifest.classpath.keySet).distinct.groupBy(_._1)
 
   private def direct(part: Output.Part): Vector[Output.Part] =
-    Option.when(part._2 == Output.Scope.Test)(part._1 -> Output.Scope.Main).filter(inside(part._1).contains).toVector ++
+    Option.when(
+      part._2 == Output.Scope.Test
+    )(part._1 -> Output.Scope.Main).filter(inside(part._1).contains(_)).toVector ++
       requires.getOrElse(part._1, Set.empty).toVector.sorted.flatMap(inside.getOrElse(_, Vector.empty))
         .filter(other => part._2 == Output.Scope.Test || other._2 == Output.Scope.Main)
 

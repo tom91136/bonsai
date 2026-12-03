@@ -174,7 +174,7 @@ case class Manifest(
     val owners = outputs.map(output => output.path -> output.module).toMap
     (classpath.keySet.map(_._1) ++ dependencies.keySet).map { module =>
       module ->
-        (classpathOf(Seq(module)).flatMap(owners.get).toSet ++
+        (classpathOf(Seq(module)).flatMap(owners.get(_)).toSet ++
           dependencies.getOrElse(module, Set.empty)).excl(module)
     }.toMap
   }

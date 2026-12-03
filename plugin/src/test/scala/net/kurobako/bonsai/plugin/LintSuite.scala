@@ -1283,6 +1283,175 @@ class LintSuite extends FunSuite {
     )
   }
 
+  private val methodValues = """import java.nio.file.Files
+                               |import java.nio.file.Path
+                               |import scala.language.dynamics
+                               |class Reader { def read(n: Int): Int = n }
+                               |object Library {
+                               |  def increment(value: Int): Int            = value + 1
+                               |  def add(left: Int, right: Int): Int       = left + right
+                               |  def shifted(by: Int)(value: Int): Int     = value + by
+                               |  def curried(left: Int)(right: Int): Int   = left + right
+                               |  def scaled(value: Int)(using Int): Int    = value
+                               |  def nullary(): Int                        = 1
+                               |  def contextual(using value: Int): Int     = value
+                               |  extension (value: Int) def plus(amount: Int): Int = value + amount
+                               |  case class Box(value: Int)
+                               |  final class Lookup extends Dynamic { def selectDynamic(name: String): Lookup = this }
+                               |}""".stripMargin
+
+  private def methodReferences(source: String): List[(String, Int)] = {
+    val (errors, warnings, _, _) = report("Lints.scala", source)
+    assertEquals(errors, Nil)
+    warnings.collect { case (message, line, _, _) if message.endsWith("[bonsai:method-value]") => message -> line }
+  }
+
+  test("a method passed as an argument is reported, wherever the method is defined") {
+    val code = """import Library.*
+                 |object Lints {
+                 |  given Int = 1
+                 |  def local(value: Int): Int = value
+                 |  def make(): Reader = Reader()
+                 |  def run(values: List[Int], paths: List[java.nio.file.Path]) = {
+                 |    values.map(local)
+                 |    values.map(increment)
+                 |    values.map(Library.increment)
+                 |    values map increment
+                 |    values.map { increment }
+                 |    values.map(shifted(1))
+                 |    values.map(scaled)
+                 |    values.map(1.plus)
+                 |    values.map(Box.apply)
+                 |    values.map(Box)
+                 |    values.map(math.abs)
+                 |    values.map(Integer.toHexString)
+                 |    values.map(make().read)
+                 |    values.map(curried)
+                 |    values.foldLeft(0)(add)
+                 |    paths.map(java.nio.file.Files.size)
+                 |    values.map(f = increment)
+                 |  }
+                 |}""".stripMargin
+    val (errors, warnings) = Compilations.run(Seq("Library.scala" -> methodValues, "Lints.scala" -> code), Nil) {
+      (result, _) =>
+        result.allErrors.map(_.message).toList -> result.allWarnings.toList.collect {
+          case warning if warning.message.endsWith("[bonsai:method-value]") => warning.pos.line + 1
+        }
+    }
+    assertEquals(errors, Nil)
+    assertEquals(warnings.sorted, (7 to 23).toList)
+  }
+
+  test("written lambdas, placeholders, function values and identity are not method values") {
+    val code = """object Lints {
+                 |  def increment(value: Int): Int = value + 1
+                 |  val function: Int => Int       = value => value
+                 |  def byName(value: => Int): Int = value
+                 |  def run(values: List[Int], f: Int => Int) = {
+                 |    values.map(increment(_))
+                 |    values.map(value => increment(value))
+                 |    values.map { value => increment(value) }
+                 |    values.map(_ + 1)
+                 |    values.map(_.toString)
+                 |    values.map(1 + _)
+                 |    values.map { case 1 => 2 case other => other }
+                 |    values.map(function)
+                 |    values.map(f)
+                 |    values.map(identity)
+                 |    values.map(Predef.identity)
+                 |    values.map(_ => byName(1))
+                 |    values.sorted.map(Option(_))
+                 |    for { value <- values if value > 0 } yield increment(value)
+                 |    val expanded: Int => Int = increment
+                 |    expanded
+                 |  }
+                 |}""".stripMargin
+    assertEquals(methodReferences(code), Nil)
+  }
+
+  test("a conversion the compiler supplies as an implicit argument is not a method value") {
+    val code = """import scala.language.implicitConversions
+                 |object Lints {
+                 |  case class Label(text: String)
+                 |  implicit def label(value: Int)(using DummyImplicit): Label = Label(value.toString)
+                 |  def labels[A](values: List[A])(implicit show: A => Label): List[Label] = values.map(show(_))
+                 |  def run(values: List[Int]): List[Label] = labels(values)
+                 |}""".stripMargin
+    assertEquals(methodReferences(code), Nil)
+  }
+
+  test("with -rewrite, the placeholders a method value takes are written in") {
+    val source = """object Lints {
+                   |  def increment(value: Int): Int      = value + 1
+                   |  def add(left: Int, right: Int): Int = left + right
+                   |  def run(values: List[Int]) = {
+                   |    values.map(increment)
+                   |    values map increment
+                   |    values map (increment)
+                   |    values.map { increment }
+                   |    values.foldLeft(0)(add)
+                   |    values.map(Lints.increment)
+                   |  }
+                   |}""".stripMargin
+    val fixed = rewritten(source)
+    List(
+      "values.map(increment(_))",
+      "values map (increment(_))",
+      "values.map { increment(_) }",
+      "values.foldLeft(0)(add(_, _))",
+      "values.map(Lints.increment(_))"
+    ).foreach(line => assert(fixed.contains(line), fixed))
+    assertEquals(fixed.linesIterator.count(_.contains("values map (increment(_))")), 2, fixed)
+    assertEquals(methodReferences(fixed), Nil)
+  }
+
+  test("written anonymous allocations and casts are reported, except those of Scala.js types") {
+    val facades = """package scala.scalajs.js
+                    |trait Any
+                    |trait Object extends Any
+                    |trait Facade extends Object""".stripMargin
+    val code = """import scala.scalajs.js
+                    |enum Shade { case Light, Dark }
+                    |trait Named
+                    |trait Options extends js.Facade
+                    |object Lints {
+                    |  type Handle = Options
+                    |  val value: Any = 1
+                    |  val task       = new Runnable { def run(): Unit = () }
+                    |  val named      = new Named {}
+                    |  val mixed      = new Object with Named
+                    |  val options    = new Options {}
+                    |  val record     = new js.Object {}
+                    |  val number     = value.asInstanceOf[Int]
+                    |  val nested     = List(value).map(_.asInstanceOf[Option[Int]])
+                    |  val matchable  = value.asInstanceOf[Matchable]
+                    |  val handle     = value.asInstanceOf[Handle]
+                    |  val facade     = value.asInstanceOf[js.Facade]
+                    |  val pattern    = value match { case text: String => text; case _ => "" }
+                    |  val converted  = List(1).map(shade => if (shade > 0) Shade.Light else Shade.Dark)
+                    |  @SuppressWarnings(Array("bonsai:anonymous-allocation", "bonsai:as-instance-of"))
+                    |  def allowed    = (new Named {}, value.asInstanceOf[Int])
+                    |}""".stripMargin
+    val found = Compilations.run(Seq("Facades.scala" -> facades, "Lints.scala" -> code), Nil) { (result, _) =>
+      assertEquals(result.allErrors.map(_.message).toList, Nil)
+      val Id = """\[bonsai:(anonymous-allocation|as-instance-of[a-z-]*)\]""".r
+      result.allWarnings.toList.flatMap(warning =>
+        Id.findFirstMatchIn(warning.message).map(found => (warning.pos.line + 1) -> found.group(1))
+      )
+    }
+    assertEquals(
+      found.sorted,
+      List(
+        8  -> "anonymous-allocation",
+        9  -> "anonymous-allocation",
+        10 -> "anonymous-allocation",
+        13 -> "as-instance-of",
+        14 -> "as-instance-of",
+        15 -> "as-instance-of-matchable"
+      )
+    )
+  }
+
   test("the fatal checks are those whose findings have been real wherever they fired, and judgement calls warn") {
     assertEquals(
       Check.all.filter(_.fatal).map(_.id).toSet,
@@ -1301,6 +1470,10 @@ class LintSuite extends FunSuite {
         "redundant-conversion",
         "wrapped-conversion",
         "unit-map",
+        "method-value",
+        "anonymous-allocation",
+        "as-instance-of",
+        "as-instance-of-matchable",
         "linear-in-loop",
         "local-throw",
         "throw-in-default",

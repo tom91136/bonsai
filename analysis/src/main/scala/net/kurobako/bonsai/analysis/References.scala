@@ -37,7 +37,10 @@ private[analysis] class References(components: Components, fragments: Fragments)
   private val parents   = mutable.Set.empty[tpd.Tree]
   // Read by the callback of `types` while it traverses the type of one tree.
   private var parent = false // scalafix:ok DisableSyntax.var
-  private val types  = TypeReferences { symbol =>
+  private val feeds  = Feeds(callSites)
+  // The fields the tree being recorded only passes on to their own next values, read by the callback of `types` too.
+  private var fed   = Set.empty[Symbol] // scalafix:ok DisableSyntax.var
+  private val types = TypeReferences { symbol =>
     symbols.refer(user, symbol)
     read(symbol)
     if (!parent) dispatching.asType(symbol)
@@ -45,7 +48,8 @@ private[analysis] class References(components: Components, fragments: Fragments)
 
   // The methods the compiler writes for a case class read every field.
   private def read(symbol: Symbol): Unit =
-    if (!(synthetic.top && symbol.is(Flags.ParamAccessor)) && !entered(symbol)) recorder.use(symbol, user)
+    if (!(synthetic.top && symbol.is(Flags.ParamAccessor)) && !entered(symbol))
+      recorder.use(symbol, if (fed(symbol)) user.map(_.copy(feeding = true)) else user)
 
   private def owner: Option[String] = if (owners.isEmpty) None else owners.top
 
@@ -106,6 +110,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
       recorder.instance(symbol)
       recorder.enclosed(symbol)
       recorder.expose(symbol)
+      affixes.declare(symbol)
       definition match {
         case typed @ tpd.TypeDef(_, template: tpd.Template) if symbol.isClass =>
           recorder.define(symbol, template)
@@ -126,7 +131,8 @@ private[analysis] class References(components: Components, fragments: Fragments)
           recorder.design(symbol, method.rhs)
           structure.group(symbol, method)
           recorder.member(symbol)
-          inlineKey(symbol).foreach(symbols.inlined)
+          affixes.define(symbol, method.rhs)
+          inlineKey(symbol).foreach(symbols.inlined(_))
           if (symbol.owner.isClass) body(symbol, method.rhs, node)
         case value: tpd.ValDef if symbol.owner.isClass && !symbol.is(Flags.Synthetic) =>
           body(symbol, value.rhs, node)
@@ -158,6 +164,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
         }
       }
     case block: tpd.Block =>
+      if (!synthetic.top) feeds.observe(block)
       // Local definitions are statements too, but discard nothing.
       if (!synthetic.top) block.stats.filterNot(_.isDef).foreach(callSites.discard(_))
       pushing(imports, mutable.Set.empty[String])(traverseChildren(tree))
@@ -179,6 +186,9 @@ private[analysis] class References(components: Components, fragments: Fragments)
           dictionaries.observe(application, owner)
           reads.shown(application, user)
           reads.selected(application, user)
+          feeds.observe(application)
+          cases.observe(application, owner)
+          affixes.strip(application, owner, innermostMethod, methods)
         case assignment: tpd.Assign                   => recorder.assign(assignment.lhs.symbol)
         case unapply: tpd.UnApply                     => recorder.matched(unapply, user)
         case generic: tpd.TypeApply if !synthetic.top =>
@@ -214,9 +224,11 @@ private[analysis] class References(components: Components, fragments: Fragments)
         case generic: tpd.TypeApply => arguing(generic)
         case _                      => ()
       }
+      fed = feeds.of(tree)
       read(tree.symbol)
       recorder.mention(tree)
       derivations.observe(tree)
+      reads.compared(derivations.compared(tree), user)
       structure.observe(tree, owner)
       val keys = reads.keyed(tree.tpe, user)
       if (!synthetic.top) {
@@ -230,6 +242,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
       parent = parents.contains(tree)
       types.traverse(tree.tpe)
       parent = false
+      fed = Set.empty
       children(tree)
   }
 

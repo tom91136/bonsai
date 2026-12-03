@@ -355,7 +355,7 @@ object Clones {
 
   /** Gathers the nodes of the code of a body, with the paths they are at, which the elements are read from. */
   // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   private def collect(nodes: mutable.ArrayBuffer[Node], trees: Trees, root: TreePath): Unit = {
     val stack   = mutable.Stack.empty[Int]
     val scanner = new TreePathScanner[Unit, Unit] {

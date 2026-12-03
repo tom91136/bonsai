@@ -219,7 +219,7 @@ object Nesting {
 
     private val candidate: Map[String, Candidate] = {
       def host(name: String): Option[String] =
-        if (declarations(name).unit) Some(name) else owners(name).filter(declarations.contains)
+        if (declarations(name).unit) Some(name) else owners(name).filter(declarations.contains(_))
       val index = units.zipWithIndex.toMap
       val root  = units.size
       val links = edges.toVector.flatMap { (from, targets) =>
@@ -402,7 +402,7 @@ object Nesting {
       val going    = moving.keySet
       val joinable = units.flatMap { unit =>
         val declaration = declarations(unit)
-        val kids        = children.getOrElse(unit, Vector.empty).flatMap(moving.get)
+        val kids        = children.getOrElse(unit, Vector.empty).flatMap(moving.get(_))
         val owners      = kids.map(_.to.owner).distinct
         owners match {
           case Vector(Some(owner))

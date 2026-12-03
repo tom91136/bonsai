@@ -95,7 +95,7 @@ private class JavaCosts(costs: Iterable[JavaModel.Cost], declared: Complexity.De
       val count  = sizeOf(extent)
       val size   = count.getOrElse(Atoms.Unknown)
       val linear = growsWith(count)
-      val what   = s"${kind.render.takeWhile(_ != ':')} over ${count.fold("?")(Atoms.show)} (line ${site.line})"
+      val what   = s"${kind.render.takeWhile(_ != ':')} over ${count.fold("?")(Atoms.show(_))} (line ${site.line})"
       val work   = kind match {
         case Kind.Search        => Operation.Search.work(what, size, linear)
         case Kind.Shift         => Operation.Shift.work(what, size, linear)
@@ -134,7 +134,7 @@ private class JavaCosts(costs: Iterable[JavaModel.Cost], declared: Complexity.De
     def walk(node: Node, scope: Scope): Unit = node.step match {
       case Step.Loop(extent, callback, absorbs, body) =>
         val count = sizeOf(extent)
-        val what  = s"${if (callback) "each" else "loop"} over ${count.fold("?")(Atoms.show)} (line ${node.line})"
+        val what  = s"${if (callback) "each" else "loop"} over ${count.fold("?")(Atoms.show(_))} (line ${node.line})"
         val inner =
           scope.pushed(Scope.Loop(count.getOrElse(Atoms.Unknown), what, absorbs)).copy(callback =
             scope.callback || callback

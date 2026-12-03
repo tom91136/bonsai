@@ -105,6 +105,9 @@ private[analysis] class Reads(symbols: Symbols, use: (Symbol, Option[Use]) => Co
     ) read(List(select.qualifier.tpe), from)
   }
 
+  /** Records the fields a derived instance reads where it relates values of the given types. */
+  def compared(types: List[Type], from: Option[Use])(using Context): Unit = read(types, from)
+
   /** Records the fields of the keys and elements of the hashed maps and sets a type names, which hashing reads, and
     * gives those keys.
     */

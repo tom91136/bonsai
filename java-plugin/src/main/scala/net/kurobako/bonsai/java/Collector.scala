@@ -138,7 +138,7 @@ object Collector {
     */
   // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation", "scalafix:DisableSyntax.var"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
   private def local(element: TypeElement)(using trees: Trees): String = {
     val holder = Option(trees.getPath(element)).flatMap(path =>
       path.parents
@@ -350,7 +350,7 @@ object Collector {
 
   /** The parameters, by index, that the body of the method passes only to constructors. */
   // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   private def stored(trees: Trees, method: TreePath): Set[Int] =
     Option(method.getLeaf.asInstanceOf[MethodTree])
       .filterNot(_.getParameters.isEmpty)
@@ -582,7 +582,7 @@ class Collector(trees: Trees) {
     */
   // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation", "scalafix:DisableSyntax.var"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
   private def collect(compilation: CompilationUnitTree, declaration: ClassTree): Unit = {
     val types   = mutable.Stack.empty[String]
     val owners  = mutable.Stack.empty[String]

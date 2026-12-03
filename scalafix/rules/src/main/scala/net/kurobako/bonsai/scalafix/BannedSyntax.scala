@@ -7,12 +7,11 @@ import scalafix.v1.*
 /** Syntax and member bans. Allocation exemptions read the symbol information of the constructed type. */
 class BannedSyntax extends SemanticRule("BannedSyntax") {
   private val messages = Map(
-    "explicit-new"         -> "use Scala 3 creator application syntax instead of explicit new",
-    "explicit-new-array"   -> "use Array.ofDim[T](n)",
-    "anonymous-allocation" -> "replace the anonymous allocation with a named implementation or a function value",
-    "intrinsic-lock"       -> "use an explicit java.util.concurrent lock",
-    "no-iterator"          -> "use .view for lazy collection traversal or adapt the Java collection boundary",
-    "product-traversal"    ->
+    "explicit-new"       -> "use Scala 3 creator application syntax instead of explicit new",
+    "explicit-new-array" -> "use Array.ofDim[T](n)",
+    "intrinsic-lock"     -> "use an explicit java.util.concurrent lock",
+    "no-iterator"        -> "use .view for lazy collection traversal or adapt the Java collection boundary",
+    "product-traversal"  ->
       "match the domain's typed cases explicitly; reserve Product traversal for generic derivation boundaries",
     "final-class" -> "remove final from the class declaration; use open when extension is intended",
     "no-then"     -> "omit `then`; use parentheses or braces for conditionals"
@@ -75,10 +74,6 @@ class BannedSyntax extends SemanticRule("BannedSyntax") {
     shadowed(term) || reachable && definesApply(companion)
   }
 
-  private def scalaJsAny(term: Term.NewAnonymous)(using SemanticDocument): Boolean =
-    definitions.lineage(term.templ.inits.map(init => definitions.symbol(init.tpe))).exists(_.value ==
-      "scala/scalajs/js/Any#")
-
   private def arrayAllocation(term: Term.New): Boolean = term.init.tpe match {
     case Type.Apply.After_4_6_0(Type.Name("Array"), _) => true
     case _                                             => false
@@ -108,9 +103,8 @@ class BannedSyntax extends SemanticRule("BannedSyntax") {
 
   override def fix(using document: SemanticDocument): Patch = {
     val trees = document.tree.collect {
-      case term: Term.New if arrayAllocation(term)      => ban("explicit-new-array", term.pos)
-      case term: Term.New if !constructs(term)          => ban("explicit-new", term.pos)
-      case term: Term.NewAnonymous if !scalaJsAny(term) => ban("anonymous-allocation", term.pos)
+      case term: Term.New if arrayAllocation(term) => ban("explicit-new-array", term.pos)
+      case term: Term.New if !constructs(term)     => ban("explicit-new", term.pos)
       case Term.Apply.After_4_6_0(select @ Term.Select(_, Term.Name("synchronized")), _) =>
         ban("intrinsic-lock", select.name.pos)
       case Term.Apply.After_4_6_0(name @ Term.Name("synchronized"), _) =>

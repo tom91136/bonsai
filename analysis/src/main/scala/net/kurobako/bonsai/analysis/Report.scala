@@ -71,13 +71,18 @@ object Report {
       () => Structures.findings(result.structures, result.graph),
       () => Equality.findings(result.equality, nodes),
       () => Clones.findings(result.clones, nodes, intended, result.graph.edges),
-      () => Members.findings(result.members, nodes, result.reach, Liveness.testSupport(result.graph, result.reach)),
+      () => {
+        val support = Liveness.testSupport(result.graph, result.reach)
+        Members.findings(result.members, nodes, result.reach, support, result.graph.edges)
+      },
       () => Bytecode.findings(result.bytecode, nodes, result.hot),
       () => Complexity.findings(result.complexities, nodes, result.hot),
       () => Pipelines.findings(result.pipelines, nodes),
       () => Megamorphic.findings(result.megamorphic, nodes),
       () => Megamorphic.sharedFindings(result.shared, nodes),
       () => Dictionaries.findings(result.dictionaries, nodes),
+      () => Affixes.findings(result.affixes, nodes),
+      () => CaseParameters.findings(result.caseParameters, nodes),
       () => Purity.findings(result.purity, nodes),
       () => JavaLints.findings(result.lints, nodes),
       () => Nesting.findings(result.nesting, nesting)
@@ -88,7 +93,7 @@ object Report {
   def apply(findings: Vector[Finding], nodes: Map[String, Node], options: Options): Vector[Line] = {
     // numbered over every finding, so hiding some does not renumber the others
     val sorted    = findings.distinct.sorted
-    val baselined = options.baseline.map(Finding.positionless)
+    val baselined = options.baseline.map(Finding.positionless(_))
     val numbering = sorted.foldLeft((Map.empty[String, Int], Vector.empty[(Finding, Int)])) {
       case ((seen, numbered), finding) =>
         val repeat = seen.getOrElse(finding.id, 0)
@@ -141,7 +146,7 @@ object Report {
   // A suppression on a type covers everything declared inside it.
   @annotation.tailrec
   private def suppressed(finding: Finding, nodes: Map[String, Node], key: Option[String]): Boolean =
-    key.flatMap(nodes.get) match {
+    key.flatMap(nodes.get(_)) match {
       case Some(node) => finding.suppressedBy(node.suppressed) || suppressed(finding, nodes, node.outer)
       case None       => false
     }

@@ -326,7 +326,7 @@ object LintRedundant {
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
 
     // A javac visitor is an abstract class, so it is written inline.
-    @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+    @SuppressWarnings(Array("bonsai:anonymous-allocation"))
     def check(context: Context, tree: Tree): Vector[Found] = {
       val variable = tree.asInstanceOf[VariableTree]
       val owner    = context.ancestors.collectFirst { case clazz: ClassTree => clazz }
@@ -773,7 +773,7 @@ object LintRedundant {
 
   // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation", "scalafix:DisableSyntax.var"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
   private def containing(context: Context, offset: Int): Tree = {
     var best      = context.unit: Tree
     var width     = Int.MaxValue

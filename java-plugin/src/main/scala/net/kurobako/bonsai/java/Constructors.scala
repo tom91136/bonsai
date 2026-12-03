@@ -168,7 +168,7 @@ private object Constructors {
     /** Whether the code reads or writes the field. */
     // A javac visitor is an abstract class, so it is written inline.
     // The state is updated as the walk proceeds.
-    @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation", "scalafix:DisableSyntax.var"))
+    @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
     private def touches(path: TreePath): (Boolean, Boolean) = {
       var read = false
       new TreePathScanner[Unit, Unit] {
@@ -569,7 +569,7 @@ private object Constructors {
       /** A statement the walk does not follow: it leaves the field alone, and the exits it holds are taken as they are.
         */
       // A javac visitor is an abstract class, so it is written inline.
-      @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+      @SuppressWarnings(Array("bonsai:anonymous-allocation"))
       private def other(path: TreePath, counts: Counts): Counts = {
         val kept = expression(path, counts)
         new TreeScanner[Unit, Unit] {

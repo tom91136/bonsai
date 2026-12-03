@@ -46,7 +46,7 @@ private class Costs(
 
   private lazy val definedKeys: Map[String, Symbol] =
     definitions.keys.flatMap(method =>
-      Option.when(method.owner.isClass)(method).flatMap(Keys.of).map(_ -> method)
+      Option.when(method.owner.isClass)(method).flatMap(Keys.of(_)).map(_ -> method)
     ).toMap
 
   private val resolve: JavaCosts.Resolver = key =>
@@ -242,7 +242,7 @@ private class Costs(
     }
 
     private def label(tree: tpd.Tree, operation: String, count: Option[Polynomial]): String =
-      s"$operation over ${count.fold("?")(Atoms.show)} (line ${lines.line(tree.sourcePos)})"
+      s"$operation over ${count.fold("?")(Atoms.show(_))} (line ${lines.line(tree.sourcePos)})"
 
     // a branch taken when two values are equal runs for few of the turns of the loops around it
     private def guarded(condition: tpd.Tree, scope: Scope): Scope =

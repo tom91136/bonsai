@@ -631,6 +631,277 @@ class MembersSuite extends AnalysisSuite {
     )
   }
 
+  test("a field whose reads only give the same field of a copy or construction its next value is unread") {
+    val found = findings(
+      Seq(
+        entry(
+          """val tally = Tally("t", 0, 0, 0, 0, Vector.empty, None, 0, Window(0, 0), 0, 0)
+            |  val next = Tallies.bumped(Tallies.miss(tally), 2).again
+            |  println(next.name + Tallies.rebuilt(next).name)""".stripMargin
+        ),
+        "Tally.scala" ->
+          """case class Window(hits: Int, size: Int)
+            |case class Tally(
+            |    name: String,
+            |    misses: Int,
+            |    total: Int,
+            |    peak: Int,
+            |    streak: Int,
+            |    history: Vector[Int],
+            |    last: Option[Int],
+            |    own: Int,
+            |    window: Window,
+            |    rebuilds: Int,
+            |    kinds: Int
+            |) {
+            |  def again: Tally = copy(own = own + 1)
+            |}
+            |object Tallies {
+            |  def miss(tally: Tally): Tally = tally.copy(misses = tally.misses + 1)
+            |  def bumped(tally: Tally, by: Int): Tally = tally.copy(
+            |    history = tally.history.filter(_ > 0) :+ by,
+            |    total = tally.total + by,
+            |    peak = math.max(tally.peak, by),
+            |    streak = if (tally.streak > 3) 0 else tally.streak + 1,
+            |    last = tally.last.map(_ + by).orElse(Some(by)),
+            |    window = tally.window.copy(hits = tally.window.hits + by),
+            |    kinds = tally.kinds match {
+            |      case 0     => by
+            |      case other => other + by
+            |    }
+            |  )
+            |  def rebuilt(old: Tally): Tally = new Tally(
+            |    old.name,
+            |    0,
+            |    0,
+            |    0,
+            |    0,
+            |    Vector.empty,
+            |    None,
+            |    0,
+            |    Window(0, 0),
+            |    old.rebuilds max 1,
+            |    0
+            |  )
+            |}""".stripMargin
+      )
+    )
+    val fed = Vector(
+      "history",
+      "kinds",
+      "last",
+      "misses",
+      "own",
+      "peak",
+      "rebuilds",
+      "streak",
+      "total",
+      "window"
+    ).map(name => s"Tally.$name") :+ "Window.hits"
+    assertEquals(
+      found.collect { case finding if finding.rule == Finding.Rule.UnreadField => finding.detail }.sorted,
+      fed.map(name => s"$name is a field read only to compute its own next value; remove it, or read it") :+
+        "Window.size is a field nothing reads; remove it, or read it"
+    )
+  }
+
+  test("a field tests read is judged as before when the build also reads it to compute its next value") {
+    val found = findings(
+      Seq(
+        entry("println(Tallies.miss(Tally(\"t\", 0)).name)"),
+        "Tally.scala" ->
+          """case class Tally(name: String, misses: Int)
+            |object Tallies { def miss(tally: Tally): Tally = tally.copy(misses = tally.misses + 1) }""".stripMargin
+      ),
+      Seq("TallyCheck.scala" -> "object TallyCheck { def run: Int = Tallies.miss(Tally(\"t\", 0)).misses }")
+    )
+    assertEquals(found.filter(_.detail.contains("Tally.misses")), Vector.empty[Finding])
+  }
+
+  test("a read that goes anywhere but into the same field of its class still counts") {
+    val found = findings(
+      Seq(
+        entry("println(Sinks.run(Sink(1, 2, 3, 4, 5, Vector(6), Vector(7), 8, 9, 10, 11)).name)"),
+        "Sink.scala" ->
+          """case class Other(moved: Int)
+            |case class Sink(
+            |    elsewhere: Int,
+            |    source: Int,
+            |    moved: Int,
+            |    bumped: Int,
+            |    guarded: Int,
+            |    shown: Vector[Int],
+            |    mapped: Vector[Int],
+            |    logged: Int,
+            |    cached: Int,
+            |    applied: Int,
+            |    name: Int
+            |)
+            |object Sinks {
+            |  private val seen = scala.collection.mutable.Map.empty[Int, Int]
+            |  private val scaled: Int => Int = _ * 2
+            |  def bump(value: Int): Int = value + 1
+            |  def run(sink: Sink): Sink = {
+            |    println(sink.elsewhere + Other(sink.moved).moved)
+            |    sink.copy(
+            |      elsewhere = sink.elsewhere + 1,
+            |      name = sink.source,
+            |      bumped = bump(sink.bumped),
+            |      guarded = if (sink.guarded > 3) { println("full"); 0 }
+            |      else 1,
+            |      shown = sink.shown.map { value => println(value); value },
+            |      mapped = sink.mapped.map(scaled),
+            |      logged = { println(sink.logged); 0 },
+            |      cached = seen.getOrElseUpdate(sink.cached, 1),
+            |      applied = Some(sink.applied).fold(0)(bump(_))
+            |    )
+            |  }
+            |}""".stripMargin
+      )
+    )
+    assertEquals(
+      found.collect { case finding if finding.rule == Finding.Rule.UnreadField => finding.detail },
+      Vector.empty[String]
+    )
+  }
+
+  private val Codec = "Codec.scala" ->
+    """trait Codec[A]
+      |object Codec { def derived[A](using scala.deriving.Mirror.Of[A]): Codec[A] = new Codec[A] {} }""".stripMargin
+
+  private def unselected(found: Vector[Finding]) =
+    found.collect { case finding if finding.rule == Finding.Rule.UnselectedField => finding.detail }.sorted
+
+  private def derivedField(name: String, selecting: String = "nothing selects") =
+    s"$name is a field of a derived shape that $selecting; a client outside the build may read it, so keeping it " +
+      "needs a reason"
+
+  test("a field of a derived shape that no main source selects is reported, whatever its instances read") {
+    val found = findings(
+      Seq(
+        entry(
+          """val status = Statuses.miss(Status(true, "running", 0, 1, 2))
+            |  println(status.active.toString + status.java + Nested(Inner(1, 2)).inner.kept)""".stripMargin
+        ),
+        Codec,
+        "Status.scala" ->
+          """case class Status(active: Boolean, label: String, misses: Int, checked: Long, java: Int) derives Codec
+            |case class Inner(kept: Int, dropped: Int)
+            |case class Nested(inner: Inner) derives Codec
+            |object Statuses {
+            |  def miss(status: Status): Status = status.copy(misses = status.misses + 1)
+            |}""".stripMargin
+      ),
+      Seq("StatusCheck.scala" -> "object StatusCheck { def run(status: Status): Long = status.checked }")
+    )
+    assertEquals(
+      unselected(found),
+      Vector(
+        derivedField("Inner.dropped"),
+        derivedField("Status.checked", "only test code selects"),
+        derivedField("Status.label"),
+        derivedField("Status.misses", "is selected only to compute its own next value")
+      )
+    )
+    assertFinding(found, "unselected-field", "Status.label")
+    assertNoFinding(found)(finding => finding.rule == Finding.Rule.UnreadField)
+  }
+
+  test("a field of a derived shape that the build reads without naming it is not reported") {
+    val result = extract(
+      Seq(
+        entry(
+          """println(List(Ordered(1, 2)).size + List(Inlined(Part(1), 2)).size)
+            |  println(Set(Keyed(1, 2)).size + Map(Looked(1, 2) -> 1).size)
+            |  println(Compared(1, 2) == Compared(1, 2))
+            |  println(Shown(1, 2))
+            |  println(Matched(1, 2) match { case Matched(a, b) => a + b })
+            |  println(Quiet(1, 2).first + Ignored(1, 2).first)""".stripMargin
+        ),
+        Codec,
+        "Order.scala" ->
+          """trait Order[A] { def compare(left: A, right: A): Int }
+            |object Order {
+            |  def derived[A](using scala.deriving.Mirror.Of[A]): Order[A] = new Order[A] {
+            |    def compare(left: A, right: A): Int = 0
+            |  }
+            |}
+            |trait Same[A] { def same(left: A, right: A): Boolean }
+            |object Same {
+            |  inline def derived[A]: Same[A] = new Same[A] { def same(left: A, right: A): Boolean = left == right }
+            |}""".stripMargin,
+        "Model.scala" ->
+          """case class Ordered(a: Int, b: Int) derives Order
+            |case class Part(a: Int)
+            |case class Inlined(part: Part, b: Int) derives Same
+            |case class Keyed(a: Int, b: Int) derives Codec
+            |case class Looked(a: Int, b: Int) derives Codec
+            |case class Compared(a: Int, b: Int) derives Codec
+            |case class Shown(a: Int, b: Int) derives Codec
+            |case class Matched(a: Int, b: Int) derives Codec
+            |case class Quiet(first: Int, @SuppressWarnings(Array("bonsai:unselected-field")) spare: Int) derives Codec
+            |@SuppressWarnings(Array("bonsai:unselected-field"))
+            |case class Ignored(first: Int, spare: Int) derives Codec""".stripMargin
+      )
+    )
+    val found    = Members.findings(result.members, result.graph.nodes, result.reach)
+    val options  = Report.Options(Set.empty, Set.empty, Set.empty, info = true)
+    val reported = Report(found, result.graph.nodes, options).map(_.finding)
+    assertEquals(unselected(reported), Vector.empty[String])
+  }
+
+  test("a derived shape with a field annotated for its instances mirrors a format and is not reported") {
+    val found = findings(
+      Seq(
+        entry("println(Reply(\"a\", 1).kind + Plain(\"b\", 2).kind)"),
+        Codec,
+        "Model.scala" ->
+          """class wire(val name: String) extends scala.annotation.StaticAnnotation
+            |case class Reply(@wire("type") kind: String, size: Int) derives Codec
+            |case class Plain(@deprecated("old", "1") kind: String, size: Int) derives Codec""".stripMargin
+      )
+    )
+    assertEquals(unselected(found), Vector(derivedField("Plain.size")))
+  }
+
+  test("a derived shape the build reads nothing of is reported only where another module refers to it") {
+    def reported(page: String) = {
+      val result = extract(
+        Seq(
+          entry("println(Sent(1, 2).getClass.getName + Served.health.getClass.getName)"),
+          Codec,
+          "Model.scala" ->
+            """case class Sent(id: Int, body: Int) derives Codec
+              |case class Health(red: Int, green: Int) derives Codec
+              |object Served { def health: Health = Health(1, 2) }""".stripMargin
+        ),
+        twins = Seq(Seq("Page.scala" -> s"object Page { def main(args: Array[String]): Unit = println($page) }"))
+      )
+      unselected(Members.findings(result.members, result.graph.nodes, result.reach, edges = result.graph.edges))
+    }
+    assertEquals(reported("1"), Vector.empty[String])
+    assertEquals(
+      reported("Option.empty[Health].isEmpty"),
+      Vector(derivedField("Health.green"), derivedField("Health.red"))
+    )
+  }
+
+  test("a field of a derived shape in a library module is not reported") {
+    val result = extract(
+      Seq(
+        "Wire.scala" ->
+          """package lib
+            |trait Codec[A]
+            |object Codec { def derived[A](using scala.deriving.Mirror.Of[A]): Codec[A] = new Codec[A] {} }
+            |case class Public(kept: Int) derives Codec
+            |private case class Hidden(spare: Int) derives Codec
+            |object Wire { def size: Int = Hidden(1).getClass.getName.length }""".stripMargin
+      ),
+      libraries = Set("m")
+    )
+    assertEquals(unselected(Members.findings(result.members, result.graph.nodes, result.reach)), Vector.empty[String])
+  }
+
   test("a public member only one other type uses belongs in that type") {
     val found = findings(Seq(
       entry("println(Worker().run + Pair().run)"),

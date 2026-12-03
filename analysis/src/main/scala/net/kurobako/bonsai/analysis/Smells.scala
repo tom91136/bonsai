@@ -569,11 +569,11 @@ object Smells {
       case (items, users)
           if users.size >= MinimumClumpMethods && users.map(_.owner).distinct.size > 1 &&
             (items.size >= WideClumpFields || users.size >= WideClumpMethods) &&
-            !(items.forall(numeric.contains) && items.map(numeric).size == 1) =>
+            !(items.forall(numeric.contains(_)) && items.map(numeric).size == 1) =>
         items -> users.toSet
     }.toMap ++
       shared(signatures).filterNot((items, _) =>
-        items.forall(numeric.contains) && items.map(numeric).size == 1 || modelled(items)
+        items.forall(numeric.contains(_)) && items.map(numeric).size == 1 || modelled(items)
       )
     distinctGroups(frequent).map { (items, methods) =>
       val owners  = methods.map(_.owner).size

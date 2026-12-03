@@ -42,14 +42,14 @@ private[analysis] object Compiled {
       directories: Vector[Path],
       sources: Vector[Path]
   ): Either[Vector[String], Vector[Finding]] = {
-    val files      = directories.flatMap(Recorded.all)
+    val files      = directories.flatMap(Recorded.all(_))
     val unreadable = files.collect { case (file, None) =>
       s"$module has a record of compiler findings that cannot be read: ${manifest.relative(file)}"
     }
     val records  = files.flatMap(_._2).groupBy(_.source)
     val expected = sources.filter(_.toString.endsWith(".scala")).map(path => Recorded.key(root, path) -> path).toMap
     val absent   = expected.view.filterKeys(!records.contains(_)).keys.toVector.sorted
-    val present  = (expected ++ generated(manifest, root, records.keys.filterNot(expected.contains))).toVector.sortBy(
+    val present = (expected ++ generated(manifest, root, records.keys.filterNot(expected.contains(_)))).toVector.sortBy(
       _._1
     )
     val digests = present.collect { case (key, path) if Files.isRegularFile(path) => key -> digest(path) }.toMap

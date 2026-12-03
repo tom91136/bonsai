@@ -26,7 +26,8 @@ class ChainsSuite extends FunSuite {
   private def read(name: String): String = Files.readString(directory.resolve(name))
 
   private def run(source: String, options: String*): (List[String], List[(String, Int)], String) =
-    Compilations.run(Seq("Chains.scala" -> source), options) { (result, directory) =>
+    // the fixtures pass methods by name, which the rewrite of another check would change
+    Compilations.run(Seq("Chains.scala" -> source), "disable=method-value" +: options) { (result, directory) =>
       (
         result.allErrors.map(_.message).toList,
         result.allWarnings.flatMap(warning => law(warning.message).map(_ -> (warning.pos.line + 1))).toList,

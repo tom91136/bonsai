@@ -103,7 +103,9 @@ private[analysis] object Collector {
       megamorphic: Vector[Megamorphic.Site],
       dictionaries: Vector[Dictionaries.Parameter],
       purity: Purity.Model,
-      nesting: Set[String] => Nesting.Model
+      nesting: Set[String] => Nesting.Model,
+      affixes: Affixes.Model,
+      caseParameters: CaseParameters.Model
   ) {
 
     /** The file and line the node of the given name is declared at. */
@@ -157,6 +159,8 @@ private[analysis] class Collector(
   private val dictionary  = Dictionaries(symbols, foreign)
   private val structure   = StructureObserver(symbols, () => dispatching.classes, lines, foreign)
   private val comparing   = Comparisons(symbols, () => dispatching.classes, lines)
+  private val affixing    = AffixObserver(symbols, lines)
+  private val enumerating = CaseArguments(symbols, callSites)
   import symbols.*
 
   private val products       = mutable.Map.empty[Symbol, Algebra.Product]
@@ -227,6 +231,8 @@ private[analysis] class Collector(
         comparing,
         library,
         dictionary,
+        affixing,
+        enumerating,
         this
       )
     placements = Some(placing)
@@ -280,8 +286,11 @@ private[analysis] class Collector(
     callSites.conclude(gathered ++ others.calls, callees)
     usage ++= users.toVector.groupMapReduce((symbol, _) => memberName(symbol))((_, nodes) => nodes.toSet)(_ ++ _)
     assignedNames ++= assigned.map(memberName(_))
-    memberList ++= members.collect {
-      case (symbol, definition) if !(definition.field && derivations.derived(symbol.owner)) =>
+    memberList ++= members.map((symbol, definition) =>
+      (symbol, definition, definition.field && derivations.derived(symbol.owner))
+    ).collect {
+      case (symbol, definition, derived)
+          if !(derived && (libraries(definition.info.module) || Derivations.annotated(symbol.owner))) =>
         val bases = (symbol.allOverriddenSymbols ++ dispatching.overridden(symbol)).toVector
         Members.Member(
           definition.name,
@@ -301,7 +310,8 @@ private[analysis] class Collector(
           definition.alias,
           definition.key,
           definition.line,
-          bases.map(memberName(_))
+          bases.map(memberName(_)),
+          derived
         )
     }
     val overridden = givens.keySet.flatMap(_.allOverriddenSymbols)
@@ -392,7 +402,9 @@ private[analysis] class Collector(
     megamorphic,
     dictionaries,
     purity,
-    placements.fold((_: Set[String]) => Nesting.Model.empty)(_.found.model)
+    placements.fold((_: Set[String]) => Nesting.Model.empty)(_.found.model),
+    affixing.model,
+    enumerating.model
   )
 
   /** The nodes with an edge to each node, with those of the runs this collector absorbed. */
@@ -481,7 +493,7 @@ private[analysis] class Collector(
   private def inference(library: Library, bytecode: BytecodeEffects.Summaries)(using Context): Purity.Inference = {
     val effects = Purity.Inference(bodies, templates, dispatching.implementations(_, _), concurrent, library, bytecode)
     effects.run()
-    effects.unreadable(lines.path).foreach(note(_))
+    effects.unreadable(lines.path(_)).foreach(note(_))
     effects
   }
 
@@ -552,7 +564,7 @@ private[analysis] class Collector(
 
   // The build's own methods: members of its classes, not synthetic.
   private def ownMethod(method: Symbol)(using Context): Boolean =
-    method.owner.isClass && !method.is(Flags.Synthetic) && key(method).exists(nodes.contains)
+    method.owner.isClass && !method.is(Flags.Synthetic) && key(method).exists(nodes.contains(_))
 
   /** Records the initialiser of an immutable member, whose size the cost bounds follow. */
   def initialiser(symbol: Symbol, definition: tpd.ValDef)(using Context): Unit =

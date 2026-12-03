@@ -126,7 +126,7 @@ private[analysis] object ClassFiles {
   def trace(bytes: Array[Byte], owner: String, methods: Vector[Method]): Map[(String, String), Trace] = {
     val wanted   = methods.map(method => (method.name, method.descriptor) -> method).toMap
     val selected = mutable.ArrayBuffer.empty[MethodNode]
-    ClassReader(bytes).accept(Selector(wanted.contains, selected), ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG)
+    ClassReader(bytes).accept(Selector(wanted.contains(_), selected), ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG)
     selected.view.map { node =>
       val method = wanted((node.name, node.desc))
       (node.name, node.desc) ->

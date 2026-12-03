@@ -88,7 +88,7 @@ private class CostFlows(
   }
 
   // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   private def children(tree: Tree, sink: Sink, depth: Int): Unit =
     tree.accept(
       new TreeScanner[Unit, Unit] {

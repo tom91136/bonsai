@@ -517,7 +517,7 @@ private class DataFlow(context: Context) {
   }
 
   // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   private def assignedIn(tree: Tree): Set[Element] = {
     val found = mutable.Set.empty[Element]
     val root  = Option(context.trees.getPath(context.unit, tree))

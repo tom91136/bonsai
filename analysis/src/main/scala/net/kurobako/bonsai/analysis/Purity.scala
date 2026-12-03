@@ -1199,9 +1199,9 @@ object Purity {
         }
         // A captured parameter is this method's own once evaluation reaches the method declaring it.
         val own                 = positions(frame.root)
-        val (outer, unenclosed) = captures.toSet.filterNot(own.contains)
+        val (outer, unenclosed) = captures.toSet.filterNot(own.contains(_))
           .partition(parameter => ownedBy(frame.root, parameter.owner))
-        invokes ++= captures.flatMap(own.get)
+        invokes ++= captures.flatMap(own.get(_))
         // Another method's parameter runs whatever the build passes it.
         unenclosed.foreach { parameter =>
           state.running.get(parameter) match {
@@ -1365,7 +1365,7 @@ object Purity {
       else {
         val moved = builder()
         view.effects.foreach { id =>
-          effectTable(id).target.flatMap(own.get) match {
+          effectTable(id).target.flatMap(own.get(_)) match {
             case None        => moved.add(id)
             case Some(index) =>
               val place = arguments.lift(index) match {
@@ -2231,7 +2231,7 @@ object Purity {
 
       // What the bytecode of a method without TASTy shows, where no axiom covers it.
       private def bytecoded(method: Symbol): Option[Resolution] =
-        Keys.of(method).filter(bytecode.require).map(Resolution.Bytecode(_, short(method)))
+        Keys.of(method).filter(bytecode.require(_)).map(Resolution.Bytecode(_, short(method)))
 
       /** The library bodies a call runs: the callee's own when no override can replace it, the implementation in the
         * receiver's class when that class cannot be extended, or those of every class a sealed receiver may be. Bodies

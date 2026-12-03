@@ -35,7 +35,7 @@ private[analysis] object Classpath {
 
   /** The newest version of each artifact among those that compiles take. */
   def newest(takes: Iterable[Map[String, (Vector[BigInt], Path)]]): Map[String, Vector[BigInt]] =
-    takes.flatMap(_.view.mapValues(_._1)).groupMapReduce(_._1)(_._2)(Ordering[Vector[BigInt]].max)
+    takes.flatMap(_.view.mapValues(_._1)).groupMapReduce(_._1)(_._2)(Ordering[Vector[BigInt]].max(_, _))
 
   /** The entries of `classpath` the compiler reads where of each artifact `chosen` names it takes that version, the
     * first otherwise, against the standard library of the analysis.

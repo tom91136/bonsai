@@ -285,7 +285,7 @@ private[analysis] object JavaConversion {
       roots.toSet,
       methods.toVector,
       sites.view.filterKeys(!built.contains(_)).mapValues(_.toVector).toMap,
-      sites.view.filterKeys(built.contains).map((callee, found) =>
+      sites.view.filterKeys(built.contains(_)).map((callee, found) =>
         callee -> named(found.toVector, built(callee))
       ).toMap ++ required.flatMap { (callee, product) =>
         val calls = sites.getOrElse(callee, mutable.ArrayBuffer.empty).filter(_.arguments.size == product.fields.size)

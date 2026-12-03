@@ -31,7 +31,7 @@ private object Registries {
       case tpd.Apply(function, arguments) if collection(function) =>
         val members = Predicates.spread(arguments).map(element => Calls.peel(element).symbol)
         Option.when(
-          members.size >= MinimumRegistry && members.forall(kinds.contains) && members.map(kinds).distinct.size == 1
+          members.size >= MinimumRegistry && members.forall(kinds.contains(_)) && members.map(kinds).distinct.size == 1
         )(kinds(members.head) -> members.toSet)
       case _ => None
     }

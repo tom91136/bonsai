@@ -189,7 +189,7 @@ object LintLoops {
     }
 
     // A javac visitor is an abstract class, so it is written inline.
-    @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+    @SuppressWarnings(Array("bonsai:anonymous-allocation"))
     private def uses(context: Context, tree: Tree, element: Element): Vector[TreePath] = {
       val paths = Vector.newBuilder[TreePath]
       new TreePathScanner[Unit, Unit] {

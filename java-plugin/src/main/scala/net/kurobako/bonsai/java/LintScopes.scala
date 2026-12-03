@@ -64,7 +64,7 @@ object LintScopes {
   /** Whether the local is passed, returned, captured or stored, or is closed by hand. */
   // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation", "scalafix:DisableSyntax.var"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
   private def resourceUse(context: Context, element: Element): ResourceUse = {
     val root =
       context.path.parents.find(_.getLeaf.isInstanceOf[MethodTree])

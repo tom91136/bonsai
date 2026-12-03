@@ -834,7 +834,10 @@ class DividedSuite extends AnalysisSuite {
           library(directory, "packaged", "1.0", packageLibrary)
         )
         val result = reads(whole)
-        assert(Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+        assert(
+          Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains(_)),
+          result.graph.nodes.keySet.toString
+        )
         assertFinding(smells(result), "constant-argument", "Util.scale(x, factor).factor is always 5 across 2")
       }
     }
@@ -857,7 +860,7 @@ class DividedSuite extends AnalysisSuite {
         )
         val result = reads(whole)
         assert(
-          Seq("user.Users", "tool.Tools", "twin.usersNative", "twin.toolsJs").forall(result.graph.nodes.contains),
+          Seq("user.Users", "tool.Tools", "twin.usersNative", "twin.toolsJs").forall(result.graph.nodes.contains(_)),
           result.graph.nodes.keySet.toString
         )
         assertFinding(smells(result), "constant-argument", "Util.scale(x, factor).factor is always 5 across 2")
@@ -874,7 +877,7 @@ class DividedSuite extends AnalysisSuite {
         library(directory, "lib", "2.0", packageLibrary)
       )
       val result = reads(whole)
-      assert(Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+      assert(Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains(_)), result.graph.nodes.keySet.toString)
       assertEquals(groups(whole, Set("lib.implicits")), 2)
     }
   }
@@ -889,7 +892,7 @@ class DividedSuite extends AnalysisSuite {
         "package tool\nobject Tools { def two: Int = base.Util.scale(2, 5) }"
       )
       val result = reads(whole)
-      assert(Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+      assert(Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains(_)), result.graph.nodes.keySet.toString)
       assertEquals(groups(whole, Set("lib.implicits")), 1)
     }
   }
@@ -935,7 +938,7 @@ class DividedSuite extends AnalysisSuite {
       )
       assertEquals(groups(whole), 2)
       val result = reads(whole)
-      assert(Seq("a.First", "b.Other").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+      assert(Seq("a.First", "b.Other").forall(result.graph.nodes.contains(_)), result.graph.nodes.keySet.toString)
     }
   }
 
@@ -955,7 +958,7 @@ class DividedSuite extends AnalysisSuite {
       )
       assertEquals(groups(whole), 1)
       val result = reads(whole)
-      assert(Seq("a.First", "b.Other").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+      assert(Seq("a.First", "b.Other").forall(result.graph.nodes.contains(_)), result.graph.nodes.keySet.toString)
     }
   }
 
@@ -975,7 +978,7 @@ class DividedSuite extends AnalysisSuite {
       )
       assertEquals(groups(whole), 2)
       val result = reads(whole)
-      assert(Seq("a.Main", "b.Spec").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+      assert(Seq("a.Main", "b.Spec").forall(result.graph.nodes.contains(_)), result.graph.nodes.keySet.toString)
     }
   }
 
@@ -1010,7 +1013,7 @@ class DividedSuite extends AnalysisSuite {
       )
       assertEquals(groups(whole), 2)
       val result = reads(whole)
-      assert(Seq("app.App", "core.Base").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+      assert(Seq("app.App", "core.Base").forall(result.graph.nodes.contains(_)), result.graph.nodes.keySet.toString)
     }
   }
 
@@ -1129,7 +1132,7 @@ class DividedSuite extends AnalysisSuite {
         jdk = targetJdk
       )
       val result = reads(whole)
-      assert(Seq("user.App", "o.Other").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+      assert(Seq("user.App", "o.Other").forall(result.graph.nodes.contains(_)), result.graph.nodes.keySet.toString)
     }
   }
 
@@ -1283,7 +1286,7 @@ class DividedSuite extends AnalysisSuite {
         "package tool\nobject Tools { def two: Int = base.Util.scale(2, 5) }"
       )
       val result = reads(whole)
-      assert(Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+      assert(Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains(_)), result.graph.nodes.keySet.toString)
     }
   }
 
@@ -1386,7 +1389,7 @@ class DividedSuite extends AnalysisSuite {
       val unpacked = compile(directory.resolve("unpacked"), Seq("o.scala" -> objectLibrary), Vector.empty)
       val whole    = libraries(directory, "tools", unpacked, library(directory, "packaged", "1.0", packageLibrary))
       val result   = reads(whole)
-      assert(Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains), result.graph.nodes.keySet.toString)
+      assert(Seq("user.Users", "tool.Tools").forall(result.graph.nodes.contains(_)), result.graph.nodes.keySet.toString)
     }
   }
 

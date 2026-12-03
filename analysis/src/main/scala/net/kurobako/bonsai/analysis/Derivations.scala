@@ -21,6 +21,15 @@ private[analysis] object Derivations {
   /** The case classes a type is built from. */
   def cases(tpe: Type)(using Context): Set[Symbol] = classes(tpe)(_.is(Flags.CaseClass))
 
+  /** Whether an annotation beyond the standard ones marks a field of `cls`, as one that spells the field for a format
+    * defined outside the build does.
+    */
+  def annotated(cls: Symbol)(using Context): Boolean =
+    cls.primaryConstructor.paramSymss.flatten.exists(_.annotations.exists { annotation =>
+      val name = annotation.symbol.fullName.toString
+      !name.startsWith("scala.") && !name.startsWith("java.")
+    })
+
   private def classes(tpe: Type)(accept: Symbol => Boolean)(using Context): Set[Symbol] = {
     val traverser = Classes(accept)
     traverser.traverse(tpe.widen)
@@ -85,13 +94,15 @@ private[analysis] class Derivations(symbols: Symbols, foreign: Set[Output]) {
   private val generics = mutable.Map.empty[Symbol, Boolean]
   private val spread   = mutable.ArrayBuffer.empty[Set[Symbol]]
 
+  private def mirroring(method: Symbol)(using Context): Boolean =
+    method.paramSymss.flatten.exists(_.info.widen.derivesFrom(Classes.required("scala.deriving.Mirror")))
+
   // Expansion is invisible after pickling, so a method derives only if its body can depend on a type argument beyond
   // what typing it shows: a macro, a mirror, or compile-time inspection.
   private def generic(method: Symbol)(using Context): Boolean =
     method.is(Flags.Inline) && generics.getOrElseUpdate(
       method,
-      method.is(Flags.Macro) ||
-        method.paramSymss.flatten.exists(_.info.widen.derivesFrom(Classes.required("scala.deriving.Mirror"))) ||
+      method.is(Flags.Macro) || mirroring(method) ||
         Inlines.hasBodyToInline(method) && Inlines.bodyToInline(method).existsSubTree {
           case tpd.Splice(_)                  => true
           case tree: (tpd.Ident | tpd.Select) =>
@@ -127,6 +138,31 @@ private[analysis] class Derivations(symbols: Symbols, foreign: Set[Output]) {
     val found = visited.toSet
     spread += found
     found
+  }
+
+  private val relating = mutable.Map.empty[Symbol, Boolean]
+
+  // a type class with a member that takes two values of its parameter, as an ordering or an equality has
+  private def relates(typeclass: Symbol)(using Context): Boolean = typeclass.isClass &&
+    relating.getOrElseUpdate(
+      typeclass,
+      typeclass.asClass.baseClasses.exists(base =>
+        base.typeParams.headOption.exists(parameter =>
+          base.info.decls.toList.exists(member =>
+            member.is(Flags.Method) &&
+              member.info.paramInfoss.flatten.count(_.widenExpr.typeSymbol == parameter) > 1
+          )
+        )
+      )
+    )
+
+  /** The types a derivation gives a type class relating two values, whose fields its instance reads in the build. */
+  def compared(tree: tpd.Tree)(using Context): List[Type] = tree match {
+    case call: tpd.TypeApply
+        if call.fun.symbol.exists && (generic(call.fun.symbol) || mirroring(call.fun.symbol)) &&
+          relates(call.fun.symbol.info.finalResultType.classSymbol) =>
+      call.args.map(_.tpe)
+    case _ => Nil
   }
 
   /** Records what a tree derives: the type arguments of an inline or macro call, which survive pickling although the

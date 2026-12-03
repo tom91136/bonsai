@@ -1,7 +1,6 @@
 net.kurobako.bonsai.scalafix.BannedSyntax
 net.kurobako.bonsai.scalafix.CollectionIdioms
 net.kurobako.bonsai.scalafix.CompanionOrder
-net.kurobako.bonsai.scalafix.ExplicitEtaExpansion
 net.kurobako.bonsai.scalafix.FilenameConventions
 net.kurobako.bonsai.scalafix.FinalValPascalCase
 net.kurobako.bonsai.scalafix.ForbiddenAPIs
@@ -40,4 +39,3 @@ net.kurobako.bonsai.scalafix.DanglingDocComment
 net.kurobako.bonsai.scalafix.DuplicateAnnotation
 net.kurobako.bonsai.scalafix.DisjunctionTables
 net.kurobako.bonsai.scalafix.FoldIdentity
-net.kurobako.bonsai.scalafix.NoAsInstanceOf

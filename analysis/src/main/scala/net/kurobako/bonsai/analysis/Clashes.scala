@@ -60,7 +60,7 @@ private[analysis] object Clashes {
   private def tally(files: Vector[Vector[String]], directories: Vector[Vector[String]]): Holding = {
     val compiled = files.filter(file => mayBePackage(file.init) && Compiled.exists(file.last.endsWith(_)))
     val existing = (files.map(_.init) ++ directories).filter(mayBePackage(_)).distinct
-    val parents  = existing.flatMap(path => path.indices.drop(1).map(path.take))
+    val parents  = existing.flatMap(path => path.indices.drop(1).map(path.take(_)))
     val packages = (compiled.map(_.init) ++ parents).filter(_.nonEmpty).map(_.mkString(".")).toSet
     val classes  = compiled.flatMap { file =>
       val name = file.last.takeWhile(_ != '.').stripSuffix("$")
@@ -189,7 +189,7 @@ private[analysis] object Clashes {
     val first = if (fixed.nonEmpty) Vector(0) else Vector.empty
     val order = nodes.indices.drop(first.size).sortBy(node => (rivals(node).size, nodes(node).min))
     val runs  = order.foldLeft(first.map(_ -> 0).toMap) { (runs, node) =>
-      val taking = rivals(node).flatMap(runs.get)
+      val taking = rivals(node).flatMap(runs.get(_))
       runs.updated(node, Iterator.from(0).find(!taking(_)).getOrElse(0))
     }
     val groups = runs.toVector.groupMap(_._2)(entry => nodes(entry._1)).toVector.sortBy(_._1).map(_._2.flatten.toSet)
@@ -245,10 +245,10 @@ private[analysis] object Clashes {
           def seen(visible: String => Boolean) = parted.collect {
             case (part, contents) if visible(part._1) => Owned(part) -> contents
           }
-          mixed(seen(!manifest.platforms(_)), read.filterNot(owners.contains)) ++ twins.flatMap { twin =>
+          mixed(seen(!manifest.platforms(_)), read.filterNot(owners.contains(_))) ++ twins.flatMap { twin =>
             mixed(
               seen(module => !manifest.platforms(module) || seeing(twin)(module)),
-              readings.twin(twin, Vector.empty, read).filterNot(owners.contains)
+              readings.twin(twin, Vector.empty, read).filterNot(owners.contains(_))
             )
           }
         }
@@ -278,7 +278,7 @@ private[analysis] object Clashes {
         following(members.filter(part => readings.entries(Set(part)).contains(path))) & members
     }
     def movable(side: Set[Output.Part], members: Set[Output.Part]): Boolean =
-      !side.exists(fixed) && (members -- side).exists(holdings.contains)
+      !side.exists(fixed) && (members -- side).exists(holdings.contains(_))
     def separable(clash: Pair, members: Set[Output.Part]): Boolean = {
       val classed = holding(clash.classed, members)
       val against = holding(clash.against, members)

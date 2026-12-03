@@ -73,7 +73,7 @@ private object Lifecycle {
     }
 
   // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   private def assignments(trees: Trees, method: TreePath, field: Element): Vector[AssignmentTree] = {
     val found = Vector.newBuilder[AssignmentTree]
     new TreePathScanner[Unit, Unit] {

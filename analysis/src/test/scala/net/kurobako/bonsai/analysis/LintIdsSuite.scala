@@ -22,7 +22,7 @@ class LintIdsSuite extends FunSuite {
   }
 
   test("every rule of a lint has a lint of its own") {
-    assertEquals(ruleIds.count(lintIds.contains), lintIds.size)
+    assertEquals(ruleIds.count(lintIds.contains(_)), lintIds.size)
   }
 
   private def suppresses(name: String, rule: String): Boolean =

@@ -22,10 +22,7 @@ object ClassModifiers {
 }
 
 object ExplicitNew {
-  val rejected  = new StringBuilder() // assert: BannedSyntax.explicit-new
-  val anonymous = new Runnable {      // assert: BannedSyntax.anonymous-allocation
-    override def run(): Unit = ()
-  }
+  val rejected = new StringBuilder() // assert: BannedSyntax.explicit-new
   val accepted   = StringBuilder()
   val suppressed = new StringBuilder() // scalafix:ok BannedSyntax
 

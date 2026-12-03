@@ -137,7 +137,7 @@ object Texts {
   }
 
   def matchers(globs: Vector[String]): Vector[PathMatcher] =
-    globs.map(Globs.matcher)
+    globs.map(Globs.matcher(_))
 
   /** The findings of `rules` over the files git sees under `root`, leaving out those `excluded` matches, with the files
     * git could not list as a problem.
@@ -237,10 +237,12 @@ object Texts {
   }
 
   /** The lines of each licence notice: from the line holding its first phrase to the end of the comment around it. */
+  @SuppressWarnings(Array("bonsai:complexity")) // a licence rule names a handful of phrases
   private def licensed(lines: Vector[String], phrases: Vector[String]): Vector[Range] = {
     lazy val ends = commentEnds(lines)
-    lines.indices.filter(index => phrases.exists(lines(index).contains)).foldLeft(Vector.empty[Range]) { (found, start) =>
-      if (found.lastOption.exists(_.contains(start))) found else found :+ (start to ends(start))
+    lines.indices.filter(index => phrases.exists(lines(index).contains(_))).foldLeft(Vector.empty[Range]) {
+      (found, start) =>
+        if (found.lastOption.exists(_.contains(start))) found else found :+ (start to ends(start))
     }
   }
 
@@ -248,11 +250,14 @@ object Texts {
   private def commentEnds(lines: Vector[String]): Vector[Int] = {
     val last                   = lines.size - 1
     def latest(marker: String) = lines.indices.scanLeft(-1)((seen, i) => if (lines(i).contains(marker)) i else seen)
-    def comment(line: String)  = Comments.exists(line.trim.startsWith)
-    val opened                 = latest("/*")
-    val closed                 = latest("*/")
-    val closes                 = lines.indices.scanRight(last)((i, next) => if (lines(i).contains("*/")) i else next)
-    val runs                   = lines.indices.scanRight(last) { (i, next) =>
+    def comment(line: String)  = {
+      val trimmed = line.trim
+      Comments.exists(trimmed.startsWith(_))
+    }
+    val opened = latest("/*")
+    val closed = latest("*/")
+    val closes = lines.indices.scanRight(last)((i, next) => if (lines(i).contains("*/")) i else next)
+    val runs   = lines.indices.scanRight(last) { (i, next) =>
       if (comment(lines(i)) && i < last && comment(lines(i + 1))) next else i
     }
     lines.indices.map(start =>

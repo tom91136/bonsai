@@ -170,7 +170,7 @@ private[analysis] class Symbols(
     }
   }
 
-  def nodeOf(symbol: Symbol)(using Context): Option[Node] = key(symbol).flatMap(known.get)
+  def nodeOf(symbol: Symbol)(using Context): Option[Node] = key(symbol).flatMap(known.get(_))
 
   /** Whether other builds can use `symbol` as part of the public API of a library. */
   def exported(symbol: Symbol)(using Context): Boolean =
@@ -301,7 +301,7 @@ private[analysis] class Symbols(
 
   private def located(file: String): Option[Output] =
     Iterator.iterate(Option(Path.of(file).toAbsolutePath.normalize))(_.flatMap(path => Option(path.getParent)))
-      .takeWhile(_.isDefined).flatten.flatMap(rooted.get).minByOption(_._1).map(_._2)
+      .takeWhile(_.isDefined).flatten.flatMap(rooted.get(_)).minByOption(_._1).map(_._2)
 
   private def sourcePath(symbol: Symbol)(using Context): String =
     if (symbol.source.exists) symbol.source.path

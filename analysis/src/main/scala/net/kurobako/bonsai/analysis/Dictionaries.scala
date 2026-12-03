@@ -107,7 +107,7 @@ private[analysis] class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
   /** Notes the givens `application` passes, when it fills a `using` clause. */
   def observe(application: tpd.Apply, from: Option[String])(using Context): Unit =
     application.fun.tpe.widen match {
-      case filled: MethodType if filled.isContextualMethod && !from.flatMap(nodes.get).exists(_.test) =>
+      case filled: MethodType if filled.isContextualMethod && !from.flatMap(nodes.get(_)).exists(_.test) =>
         val callee = application.symbol
         val before = clause(application.fun)
         val offset = clauses(callee).take(before).map(_.size).sum

@@ -229,7 +229,7 @@ object Algebra {
     val byNode = model.products.map(product => product.node -> product).toMap
     // A builder returns the type it is nested in, so the two share their shape by design.
     def builder(product: Product): Boolean =
-      nodes.get(product.node).flatMap(_.outer).flatMap(byNode.get).exists(outer =>
+      nodes.get(product.node).flatMap(_.outer).flatMap(byNode.get(_)).exists(outer =>
         product.returns(Finding.simple(outer.name)) && product.shape.key == outer.shape.key
       )
 
@@ -348,7 +348,7 @@ object Algebra {
     // A factor is maximal when no larger factor is shared by exactly the same alternatives.
     val maximal = frequent.groupMap(_._2)(_._1).view.flatMap { (cases, candidates) =>
       candidates.collect { case fields if Itemsets.maximal(fields, candidates) => Factor(fields, cases) }
-    }.filterNot(factor => groups.exists(factor.cases.subsetOf)).toVector
+    }.filterNot(factor => groups.exists(factor.cases.subsetOf(_))).toVector
       .sortBy(factor => (-factor.fields.size * factor.cases.size, factor.fields.toVector.sorted.mkString))
     // Greedily keep factors over mostly different alternatives; overlapping ones describe the same refactoring. Factors
     // over every alternative come first, whatever outranks them, since hoisting those is never a judgement call.

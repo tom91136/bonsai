@@ -244,6 +244,7 @@ trait AnalysisSuite extends FunSuite {
   }
 
   /** Compiles Java files into `classes` with the class path `path`, and returns the model the javac plugin collects. */
+  @SuppressWarnings(Array("bonsai:as-instance-of")) // the compiler API returns the task as its base interface
   protected def javac(files: Seq[Path], classes: Path, path: Seq[Path]): JavaModel.Model = {
     val compiler    = ToolProvider.getSystemJavaCompiler
     val diagnostics = java.util.ArrayList[String]()

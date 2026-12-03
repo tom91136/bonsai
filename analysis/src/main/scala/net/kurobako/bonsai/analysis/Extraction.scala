@@ -50,7 +50,9 @@ object Extraction {
       reach: Reach = Reach.empty,
       notes: Vector[String] = Vector.empty,
       dictionaries: Vector[Dictionaries.Parameter] = Vector.empty,
-      status: Vector[String] = Vector.empty
+      status: Vector[String] = Vector.empty,
+      affixes: Affixes.Model = Affixes.Model.empty,
+      caseParameters: CaseParameters.Model = CaseParameters.Model.empty
   )
 
   private[analysis] case class Settings(
@@ -83,7 +85,7 @@ object Extraction {
       bounded: Vector[Complexity.Bounded] = Vector.empty,
       parallel: Parallel = Parallel.sequential
   ): Either[Vector[String], Result] =
-    readDivided(manifest, Settings(generated, concurrent, reflective, hot, bounded, parallel), Clashes.runs)
+    readDivided(manifest, Settings(generated, concurrent, reflective, hot, bounded, parallel), Clashes.runs(_, _, _))
 
   private[analysis] def readDivided(
       manifest: Manifest,
@@ -177,7 +179,7 @@ object Extraction {
       (manifest.outputs.filterNot(output => manifest.resourced(output.module))
         .flatMap(output => Outputs.entryPoints(output.path)) ++ Outputs.entryPoints(manifest.resources)).toSet
     val matchers        = Texts.matchers(generated) :+ manifest.generatedMatcher
-    val reflectiveGlobs = reflective.map(Globs.qualifiedNames)
+    val reflectiveGlobs = reflective.map(Globs.qualifiedNames(_))
     val java            = JavaConversion.collected(manifest, matchers, parallel, reflectiveGlobs)
     val moduleUses      = Modules.uses(manifest, java.nodes, java.reflections)
     val javaCosts       = JavaCosts(java.costs, Complexity.Declared(bounded))
@@ -217,7 +219,7 @@ object Extraction {
     } else {
       // The class files are read beside the compiler, and joined where the result needs them.
       val bytecode = Bytecode.reading(primary.map(_.path), parallel)
-      val lines    = Lines(manifest.relative)
+      val lines    = Lines(manifest.relative(_))
       def collector(
           costs: Vector[JavaModel.Cost],
           entry: Set[Root],
@@ -470,7 +472,9 @@ object Extraction {
           reach,
           notes,
           owned.foldLeft(head.dictionaries)(_ ++ _.collector.dictionaries),
-          status
+          status,
+          joined(head.affixes, _.affixes, _.joined(_)),
+          joined(head.caseParameters, _.caseParameters, _.joined(_))
         ))
       }
     }

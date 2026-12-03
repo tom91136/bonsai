@@ -168,7 +168,7 @@ object CostTrees {
   private case class Frame(nodes: mutable.ArrayBuffer[Node], exit: Boolean)
 
   // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("scalafix:BannedSyntax.anonymous-allocation"))
+  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   private class Walk(compilation: CompilationUnitTree, method: TreePath, element: ExecutableElement)(using trees: Trees)
       extends TreePathScanner[Unit, Unit] {
     private val owner      = element.getEnclosingElement.asInstanceOf[TypeElement]

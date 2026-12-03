@@ -524,11 +524,11 @@ private[analysis] class StructureObserver(
         from.foreach(spelled.getOrElseUpdate(constant.stringValue, mutable.Set.empty) += _)
       constant.stringValue match {
         case Reference(path, owner, member, _) if !Extensions(member) =>
-          from.flatMap(nodes.get).foreach(info =>
+          from.flatMap(nodes.get(_)).foreach(info =>
             named += ((constant.stringValue, path, owner, member, info))
           )
         case QualifiedType(_, _) =>
-          from.flatMap(nodes.get).foreach(info => typed += ((constant.stringValue, info)))
+          from.flatMap(nodes.get(_)).foreach(info => typed += ((constant.stringValue, info)))
         case _ => ()
       }
     case _ => ()

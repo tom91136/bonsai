@@ -241,7 +241,7 @@ private[analysis] object BytecodeEffects {
       )
 
     private def tracing(wanted: Iterable[Int]): Unit =
-      wanted.view.filterNot(traced.contains).toVector.groupBy(id => methods(id)._1.name).foreach {
+      wanted.view.filterNot(traced.contains(_)).toVector.groupBy(id => methods(id)._1.name).foreach {
         (owner, group) =>
           val found = world.trace(owner, group.map(methods(_)._2))
           group.foreach { id =>
@@ -265,7 +265,7 @@ private[analysis] object BytecodeEffects {
       )
 
     private def lineage(owner: String): Set[String] =
-      lineages.getOrElseUpdate(owner, (owner +: world.ancestors(owner)).map(Keys.dotted).toSet)
+      lineages.getOrElseUpdate(owner, (owner +: world.ancestors(owner)).map(Keys.dotted(_)).toSet)
 
     private def short(owner: String, name: String): String =
       shorts.getOrElseUpdate((owner, name), Finding.short(s"${Keys.dotted(owner)}.${NameTransformer.decode(name)}"))

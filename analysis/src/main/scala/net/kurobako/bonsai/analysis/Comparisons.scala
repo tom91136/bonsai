@@ -149,7 +149,7 @@ private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Sy
     store(trees.flatMap(tree => elements(tree.tpe)).toSet, how, at, from)
 
   private def store(types: Set[Symbol], how: String, at: tpd.Tree, from: Option[String])(using Context): Unit =
-    if (types.nonEmpty) from.flatMap(nodes.get).foreach(info =>
+    if (types.nonEmpty) from.flatMap(nodes.get(_)).foreach(info =>
       comparisons.getOrElseUpdate((types, how, info.name), (lines.line(at.sourcePos), info)): Unit
     )
 

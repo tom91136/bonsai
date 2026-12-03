@@ -39,7 +39,7 @@ private[analysis] object CallGraph {
   } yield reference
 
   private def classes(name: String, world: ClassWorld): Vector[ClassFile] = {
-    val parts = name.split('.').toVector.map(NameTransformer.encode)
+    val parts = name.split('.').toVector.map(NameTransformer.encode(_))
     parts.indices.view.map { nested =>
       val (packages, types) = parts.splitAt(parts.size - nested - 1)
       val binary            = (packages :+ types.mkString("$")).mkString("/")

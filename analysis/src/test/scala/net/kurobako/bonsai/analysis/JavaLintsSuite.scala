@@ -196,7 +196,7 @@ class JavaLintsSuite extends AnalysisSuite {
     val lints = LintId.ids
     val rules = Finding.Rule.values.map(_.id)
     // Every lint has a rule of its own, and no other rule carries the id of a lint.
-    assertEquals(rules.count(lints.contains), lints.size)
+    assertEquals(rules.count(lints.contains(_)), lints.size)
     assertEquals(rules.distinct.size, rules.size)
   }
   test("a lint of generated code is reported, and labelled as generated") {

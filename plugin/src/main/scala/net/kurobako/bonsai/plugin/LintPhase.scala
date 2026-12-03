@@ -196,6 +196,8 @@ private class LintPhase(
     pass(Bindings.Checks)(Bindings(_).run(tree))
     pass(Lazies.Checks)(Lazies(_).run(tree))
     pass(RoundTrips.Checks)(RoundTrips(_).run(tree))
+    pass(MethodValues.Checks)(MethodValues(_).run(tree))
+    pass(Bans.Checks)(Bans(_).run(tree))
     tree
   }
 

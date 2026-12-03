@@ -346,7 +346,12 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   def invoke(reference: tpd.Tree, from: Option[String])(using Context): Unit = {
     val method = reference.symbol
     if (method.is(Flags.Method) && method.info.isInstanceOf[ExprType] && !called(reference) && result(method).isDefined)
-      count(method, from.flatMap(nodes.get).exists(_.test), negations.contains(reference), unwraps.contains(reference))
+      count(
+        method,
+        from.flatMap(nodes.get(_)).exists(_.test),
+        negations.contains(reference),
+        unwraps.contains(reference)
+      )
   }
 
   private def count(method: Symbol, test: Boolean, negated: Boolean, unwrap: Boolean): Unit = {
@@ -394,7 +399,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
           generic,
           (qualifiedName(generic), node, clauses.flatten.map(_.name.toString).toVector)
         ): Unit
-        val test   = owner.flatMap(nodes.get).exists(_.test)
+        val test   = owner.flatMap(nodes.get(_)).exists(_.test)
         val offset = clauses.take(clause).map(_.size).sum
         types.zipWithIndex.foreach { (argument, index) =>
           val slot = generic -> (offset + index)
@@ -435,7 +440,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       case _               =>
         val method      = application.symbol
         val constructed = constructs(method)
-        val test        = owner.flatMap(nodes.get).exists(_.test)
+        val test        = owner.flatMap(nodes.get(_)).exists(_.test)
         called += application.fun
         if (!constructed.exists && result(method).isDefined)
           count(method, test, negations.contains(application), unwraps.contains(application))
@@ -464,7 +469,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
 
   // A named argument reaches the call through a binding whose value may itself be the default getter, and a quote
   // reaches a getter it cannot access through an inline accessor named after it.
-  private def omitted(argument: tpd.Tree)(using Context): Boolean = {
+  def omitted(argument: tpd.Tree)(using Context): Boolean = {
     val symbol = Calls.peel(argument).symbol
     @annotation.tailrec
     def getter(name: TermName): Boolean = name.is(DefaultGetterName) ||
@@ -501,7 +506,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   }
 
   /** The case class a primary constructor, synthetic `apply` or `copy` builds. */
-  private def constructs(method: Symbol)(using Context): Symbol =
+  def constructs(method: Symbol)(using Context): Symbol =
     if (method.isPrimaryConstructor || method.is(Flags.Synthetic) && method.name == nme.copy) method.owner
     else if (method.is(Flags.Synthetic) && method.name == nme.apply && method.owner.is(Flags.ModuleClass))
       method.owner.companionClass
@@ -545,8 +550,8 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   private def resolved(tree: tpd.Tree, depth: Int = 4)(using Context): tpd.Tree =
     binding(tree).filter(_ => depth > 0).fold(tree)(resolved(_, depth - 1))
 
-  // The tree a local value or a named argument's binding stands for.
-  private def origin(tree: tpd.Tree, depth: Int = 3)(using Context): tpd.Tree = {
+  /** The tree a local value or a named argument's binding stands for. */
+  def origin(tree: tpd.Tree, depth: Int = 3)(using Context): tpd.Tree = {
     val bare = Calls.peel(tree)
     locals.get(bare.symbol).orElse(bindings.get(bare.symbol)).filter(_ => depth > 0).fold(bare)(origin(_, depth - 1))
   }

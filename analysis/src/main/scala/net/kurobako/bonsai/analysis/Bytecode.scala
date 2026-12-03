@@ -86,7 +86,7 @@ object Bytecode {
     // the compiler groups it into.
     val owner = if (topLevel) (name.split('.').dropRight(2) :+ plain).mkString(".") else name
     val node  =
-      Iterator.iterate(owner)(_.split('.').dropRight(1).mkString(".")).takeWhile(_.nonEmpty).find(nodes.contains)
+      Iterator.iterate(owner)(_.split('.').dropRight(1).mkString(".")).takeWhile(_.nonEmpty).find(nodes.contains(_))
     val label = node.fold(shown)(key => if (topLevel) shown else s"${Finding.simple(key)}.$shown")
     (node, label)
   }

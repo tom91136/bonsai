@@ -152,7 +152,7 @@ object Words {
       val expected           = methods.flatMap(method => Keys.of(method.symbol))
       val actual             = keyed(directory).map(_._2).toSet
       assert(expected.nonEmpty)
-      assertEquals(expected.filterNot(actual.contains).toSet, TastyOnly)
+      assertEquals(expected.filterNot(actual.contains(_)).toSet, TastyOnly)
     }
   }
 
@@ -194,8 +194,8 @@ object Words {
       val (methods, context) = capture(directory, nested)
       given Context          = context
       val owner = methods.collectFirst { case method if method.name.toString == "twice" => method.symbol.owner }
-      assertEquals(owner.map(Keys.binary), Some("fixture.$bslash$amp$div$This"))
-      assertEquals(owner.map(Keys.binary).map(Keys.dotted), Some("fixture.\\&/.This"))
+      assertEquals(owner.map(Keys.binary(_)), Some("fixture.$bslash$amp$div$This"))
+      assertEquals(owner.map(Keys.binary(_)).map(Keys.dotted(_)), Some("fixture.\\&/.This"))
     }
   }
 

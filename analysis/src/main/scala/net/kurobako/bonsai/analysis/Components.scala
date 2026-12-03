@@ -11,5 +11,7 @@ private[analysis] case class Components(
     comparisons: Comparisons,
     library: Library,
     dictionaries: Dictionaries,
+    affixes: AffixObserver,
+    cases: CaseArguments,
     recorder: Recorder
 )

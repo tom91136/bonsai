@@ -11,7 +11,7 @@ object Members {
     * nothing else of the object; `field` when it is a parameter of a case class; `unlisted` when it is of the kind a
     * collection of its siblings registers and no such collection lists it; `alias` when it is a type alias, `key` is
     * the key `Keys` gives the method that stands for it, and `line` is where it is declared, or 0 when unknown; `bases`
-    * are the members it overrides.
+    * are the members it overrides, and `derived` when it is a field of a class whose derived instances read it.
     */
   case class Member(
       name: String,
@@ -31,7 +31,8 @@ object Members {
       alias: Boolean = false,
       key: Option[String] = None,
       line: Int = 0,
-      bases: Vector[String] = Vector.empty
+      bases: Vector[String] = Vector.empty,
+      derived: Boolean = false
   ) {
     def short: String = Finding.short(name)
   }
@@ -108,18 +109,20 @@ object Members {
       model: Model,
       nodes: Map[String, Node],
       reach: Reach,
-      support: Set[String] = Set.empty
+      support: Set[String] = Set.empty,
+      edges: Map[String, Set[String]] = Map.empty
   ): Vector[Finding] = {
     val written = model.members.filterNot(member => nodes.get(member.node).exists(_.generated)).map(member =>
       member.copy(
-        users = member.users ++ member.key.flatMap(model.calls.get).getOrElse(Set.empty),
+        users = member.users ++ member.key.flatMap(model.calls.get(_)).getOrElse(Set.empty),
         inherited = member.inherited || reach.reflected(member.node)
       )
     )
-    val live = reach.live(_)
+    val live             = reach.live(_)
+    val (derived, plain) = written.partition(_.derived)
     anonymous(model.givens, nodes, live) ++ hidden(model.nested, nodes, live) ++
-      grouped(visibility(written, nodes, reach, support)) ++ misplaced(written, nodes, live) ++
-      drifted(written, nodes, live)
+      grouped(visibility(plain, nodes, reach, support)) ++ unselected(derived, nodes, live, support, edges) ++
+      misplaced(plain, nodes, live) ++ drifted(plain, nodes, live)
   }
 
   private val Shown = 6
@@ -172,13 +175,14 @@ object Members {
     def tests(use: Use) = nodes.get(use.node).exists(_.test) || !reach.mainUse(use)
     members.view.filter(member => !member.test && reach.live(member.node)).flatMap {
       member =>
-        val running = member.users.filter(reach.liveUse)
-        val used    = running.nonEmpty || member.inherited
+        val running = member.users.filter(reach.liveUse(_))
+        val used    = running.exists(!_.feeding) || member.inherited
         val access  =
           if (!used)
             Option.unless(member.rooted || drifting(member))(
-              if (member.field) s"${member.short} is a field nothing reads; remove it, or read it"
-              else unreferenced(member, values)
+              if (!member.field) unreferenced(member, values)
+              else if (running.isEmpty) s"${member.short} is a field nothing reads; remove it, or read it"
+              else s"${member.short} is a field read only to compute its own next value; remove it, or read it"
             ).flatMap(
               at(nodes, member, if (member.field) Finding.Rule.UnreadField else Finding.Rule.UnusedMember, _)
             )
@@ -194,6 +198,42 @@ object Members {
         val mutability = Option.when(used && member.constant)(s"${member.short} is never reassigned; it can be a val")
           .flatMap(at(nodes, member, Finding.Rule.VarCouldBeVal, _))
         (access ++ mutability).filterNot(_.suppressedBy(member.suppressed))
+    }.toVector
+  }
+
+  /** Fields of derived shapes that no code but tests selects. Their instances read them whatever the build does, so
+    * only a reason outside the build keeps them. A shape that no main code selects a field of, and that no other module
+    * refers to, is left out: the build writes it as a whole for a reader outside.
+    */
+  private def unselected(
+      fields: Vector[Member],
+      nodes: Map[String, Node],
+      live: String => Boolean,
+      support: Set[String],
+      edges: Map[String, Set[String]]
+  ): Vector[Finding] = {
+    def main(node: String)      = !nodes.get(node).exists(_.test)
+    def selected(field: Member) = field.inherited || field.users.exists(use => !use.feeding && main(use.node))
+    val read                    = fields.view.filter(selected(_)).map(_.node).toSet
+    lazy val shared             = (for {
+      (from, targets) <- edges.view
+      source          <- nodes.get(from).filterNot(_.test).view
+      target          <- targets if nodes.get(target).exists(_.module != source.module)
+    } yield target).toSet
+    fields.view.filter(field =>
+      !field.test && !field.rooted && !selected(field) && live(field.node) &&
+        (read(field.node) || shared(field.node))
+    ).flatMap { field =>
+      val (feeding, selects) = field.users.partition(_.feeding)
+      val supporting         = selects.nonEmpty && nodes.get(field.node).exists(node => support(node.module))
+      val selecting          =
+        if (selects.nonEmpty) "only test code selects"
+        else if (feeding.nonEmpty) "is selected only to compute its own next value"
+        else "nothing selects"
+      Option.unless(supporting)(
+        s"${field.short} is a field of a derived shape that $selecting; a client outside the build may read it, so " +
+          "keeping it needs a reason"
+      ).flatMap(at(nodes, field, Finding.Rule.UnselectedField, _)).filterNot(_.suppressedBy(field.suppressed))
     }.toVector
   }
 

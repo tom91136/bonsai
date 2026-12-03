@@ -65,7 +65,7 @@ object Reach {
     )
     val testRoots = tests.toSet ++
       CallGraph.roots(graph.copy(roots = twinned(graph, manifest.platforms, Output.Scope.Test)), world)
-    val walk = CallGraph.Walk(world, classes.contains)
+    val walk = CallGraph.Walk(world, classes.contains(_))
     @annotation.tailrec
     def settle(mains: Set[Reference], testing: Set[Reference]): CallGraph = {
       walk.extend(mains, testing)
@@ -217,14 +217,14 @@ object Reach {
     def ofClass(binary: String): Option[String] =
       Option.unless(wrapper(binary)) {
         val segments = binary.drop(binary.lastIndexOf('/') + 1).split('$').filter(_.nonEmpty).toVector
-        segments.inits.filter(_.nonEmpty).map(prefix => packaged(binary) + prefix.mkString(".")).find(nodes.contains)
+        segments.inits.filter(_.nonEmpty).map(prefix => packaged(binary) + prefix.mkString(".")).find(nodes.contains(_))
       }.flatten
 
     /** The node of the top-level definition that a method of the wrapper class of its file stands for. */
     def ofMethod(binary: String, method: String): Option[String] =
       Option.when(wrapper(binary)) {
         Vector(method, method.takeWhile(_ != '$')).map(name => packaged(binary) + NameTransformer.decode(name))
-          .find(nodes.contains)
+          .find(nodes.contains(_))
       }.flatten
   }
 }
