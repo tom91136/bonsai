@@ -94,6 +94,9 @@ private object Check {
   val SlidingPair: Check             = check("sliding-pair")
   val ImpureDefault: Check           = check("impure-default")
   val MissingPublicType: Check       = check("missing-public-type", fatal = true)
+  val UntypedJson: Check             = check("untyped-json")
+  val EmbeddedDocument: Check        = check("embedded-document")
+  val BuildOutputPath: Check         = check("build-output-path")
 
   private lazy val byLaw: Map[String, Check] =
     Laws.ids.map(id => id -> Check(id, true, Severity.Warning)).toMap

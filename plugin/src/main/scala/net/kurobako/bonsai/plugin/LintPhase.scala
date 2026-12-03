@@ -201,6 +201,7 @@ private class LintPhase(
     pass(Collections.Checks)(Collections(_).run(tree))
     pass(Defaults.Checks)(Defaults(_).run(tree))
     pass(PublicTypes.Checks)(PublicTypes(_).run(tree))
+    pass(Literals.Checks)(Literals(_).run(tree))
     tree
   }
 

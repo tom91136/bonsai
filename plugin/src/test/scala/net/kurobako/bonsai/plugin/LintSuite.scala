@@ -3733,6 +3733,140 @@ class LintSuite extends FunSuite {
     assertEquals(found, List(1, 2, 3, 10, 12, 18, 31), found.mkString("\n"))
   }
 
+  test("untyped JSON manipulation and JSON document literals are reported in main sources") {
+    val withUpickle =
+      ("""package upickle {
+        |  trait Api
+        |}
+        |package ujson {
+        |  import scala.collection.mutable.LinkedHashMap
+        |  sealed trait Value {
+        |    def objOpt: Option[LinkedHashMap[String, Value]] = None
+        |    def strOpt: Option[String] = None
+        |    def apply(s: Value.Selector): Value = this
+        |    def update(s: Value.Selector, v: Value): Unit = ()
+        |  }
+        |  object Value {
+        |    sealed trait Selector
+        |    object Selector {
+        |      implicit class StringSelector(val key: String) extends Selector
+        |    }
+        |    implicit def str(s: String): Value = Str(s)
+        |  }
+        |  case class Str(value: String) extends Value
+        |  case class Obj(value: LinkedHashMap[String, Value]) extends Value
+        |  object Obj {
+        |    def apply[V](item: (String, V), items: (String, Value)*)(implicit conv: V => Value): Obj =
+        |      Obj(LinkedHashMap.empty)
+        |  }
+        |  object Arr {
+        |    def from(items: IterableOnce[Value]): Value = Str("")
+        |  }
+        |  def read(s: String): Value = Str(s)
+        |}
+        |package app {
+        |  import scala.util.Try
+        |  object Wire {
+        |    val Request: String = """ +
+        "\"\"\"{\"id\":1,\"method\":\"account/read\",\"params\":{\"refresh\":false}}\"\"\"" + """
+        |    val Batch: String = """ + "\"\"\"[{\"id\":1},{\"id\":2}]\"\"\"" + """
+        |    val EmptyObj: String = "{}"
+        |    val EmptyArr: String = "[]"
+        |    val Numbers: String = "[1, 2, 3]"
+        |    val Prose: String = "{not json}"
+        |    def email(reply: String, dynamic: String): Option[String] =
+        |      Try(ujson.read(reply)).toOption
+        |        .flatMap(_.objOpt)
+        |        .flatMap(_.get("result"))
+        |        .flatMap(_.objOpt)
+        |        .flatMap(_.get("email"))
+        |        .flatMap(_.objOpt)
+        |        .flatMap(_.get(dynamic))
+        |        .flatMap(_.strOpt)
+        |    def document(title: String, tags: List[String]): ujson.Obj = {
+        |      val info = ujson.Obj("title" -> title)
+        |      if (tags.nonEmpty) info("tags") = ujson.Arr.from(tags.map(ujson.Str(_)))
+        |      ujson.Obj("info" -> info)
+        |    }
+        |  }
+        |}""").stripMargin
+    val raw   = warningsAt("src/main/scala/app/Wire.scala", withUpickle).filter(_.endsWith("[bonsai:untyped-json]"))
+    val found = tagged(raw, "untyped-json")
+    assertEquals(found.size, 7, found.mkString("\n"))
+    assert(raw.forall(_.contains("derives ReadWriter")), raw.mkString("\n"))
+    assert(raw.forall(_.contains("@key")), raw.mkString("\n"))
+    assert(found.exists(_.contains("JSON document written as a string literal")), found.mkString("\n"))
+    assert(found.exists(_.contains("\"result\"")), found.mkString("\n"))
+    assert(found.exists(_.contains("\"email\"")), found.mkString("\n"))
+    assert(found.exists(_.contains("\"title\"")), found.mkString("\n"))
+    assert(found.exists(_.contains("\"tags\"")), found.mkString("\n"))
+    assert(found.exists(_.contains("\"info\"")), found.mkString("\n"))
+    assertEquals(tagged(warningsAt("src/test/scala/app/WireSuite.scala", withUpickle), "untyped-json"), Nil)
+
+    val withoutDerivation = withUpickle.replace("trait Api", "trait Marker")
+    val withoutFound      = tagged(warningsAt("src/main/scala/app/Wire.scala", withoutDerivation), "untyped-json")
+    assertEquals(withoutFound.size, 2, withoutFound.mkString("\n"))
+    assert(withoutFound.forall(_.contains("JSON document written as a string literal")), withoutFound.mkString("\n"))
+
+    val withCirce =
+      """package io.circe {
+        |  trait Codec[A]
+        |  trait Json
+        |  object Json {
+        |    def obj(fields: (String, Json)*): Json = new Json {}
+        |    def fromString(s: String): Json = new Json {}
+        |  }
+        |  trait ACursor {
+        |    def downField(k: String): ACursor = this
+        |  }
+        |}
+        |package app {
+        |  import io.circe.{ACursor, Json}
+        |  object CirceWire {
+        |    def read(c: ACursor): ACursor = c.downField("token")
+        |    def build(v: String): Json = Json.obj("token" -> Json.fromString(v))
+        |  }
+        |}""".stripMargin
+    val circeRaw =
+      warningsAt("src/main/scala/app/CirceWire.scala", withCirce).filter(_.endsWith("[bonsai:untyped-json]"))
+    assertEquals(circeRaw.size, 2, circeRaw.mkString("\n"))
+    assert(circeRaw.forall(_.contains("derives Codec")), circeRaw.mkString("\n"))
+  }
+
+  test("multi-line embedded documents and build output paths are reported in main sources only") {
+    val q      = "\"\"\""
+    val source =
+      """object Server {
+        |  def page: String =
+        |    """.stripMargin + q +
+        """<!DOCTYPE html>
+        |      |<html lang="en">
+        |      |<head><title>App</title></head>
+        |      |<body></body>
+        |      |</html>""".stripMargin + q +
+        """.stripMargin
+        |  def xml: String = "<?xml version=\"1.0\"?>\n<root/>"
+        |  def svg: String = "<svg viewBox=\"0 0 10 10\">\n<circle/>\n</svg>"
+        |  def snippet: String = "<div>\n  <span>hi</span>\n</div>"
+        |  def oneLine: String = "<!DOCTYPE html><html></html>"
+        |  val candidates: List[String] =
+        |    List(
+        |      "target/out/jvm/classes/static/main.js",
+        |      "../target/scala-3.3.1/classes",
+        |      ".bloop/root",
+        |      "out/app/compile.dest/classes",
+        |      "static/main.js",
+        |      "target/user"
+        |    )
+        |}""".stripMargin
+    val docs  = tagged(warningsAt("src/main/scala/Server.scala", source), "embedded-document")
+    val paths = tagged(warningsAt("src/main/scala/Server.scala", source), "build-output-path")
+    assertEquals(docs.size, 3, docs.mkString("\n"))
+    assertEquals(paths.size, 4, paths.mkString("\n"))
+    assertEquals(tagged(warningsAt("src/test/scala/ServerSuite.scala", source), "embedded-document"), Nil)
+    assertEquals(tagged(warningsAt("src/test/scala/ServerSuite.scala", source), "build-output-path"), Nil)
+  }
+
   test("every check is suppressed by @nowarn or @SuppressWarnings naming its id on an enclosing definition") {
     val bodies = Map(
       "unbounded-wait"       -> "def wait(future: java.util.concurrent.CompletableFuture[Int]): Int = future.join()",
@@ -3816,7 +3950,10 @@ class LintSuite extends FunSuite {
         "def diffs(xs: List[Int]): Unit = xs.sliding(2).foreach { case List(a, b) => println(b - a); case _ => () }",
       "impure-default" ->
         "class Clocked(started: Long = System.currentTimeMillis())",
-      "missing-public-type" -> "val inferred = 1"
+      "missing-public-type" -> "val inferred = 1",
+      "untyped-json"        -> "val payload: String = \"{\\\"id\\\":1}\"",
+      "embedded-document"   -> "val page: String = \"<!DOCTYPE html>\\n<html></html>\"",
+      "build-output-path"   -> "val asset: String = \"target/out/jvm/classes/app.js\""
     )
     val heated = Set("regex-in-def", "tuple-destructure-in-loop")
     bodies.filter((id, _) => id != "unused-private-param" || Compilations.minor >= 7).foreach { (id, body) =>
