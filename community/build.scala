@@ -10,6 +10,8 @@
 // runs once on each manifest, on JDK 25, with the heap the plugin sets unless ANALYSIS_HEAP names another.
 // TIMEOUT_SECONDS bounds sbt and the analyses together.
 
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.charset.StandardCharsets.ISO_8859_1
 import java.nio.file.Files
 import java.nio.file.Path
@@ -17,6 +19,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.time.Instant
 import java.util.Locale
+import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.atomic.AtomicBoolean
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
@@ -149,6 +152,46 @@ def statusOf(code: Int, oom: Long): String = code match {
 
 def readOr(file: String, default: String): String = Try(Files.readString(Path.of(file), ISO_8859_1)).getOrElse(default)
 
+def launcherDownloadFailed(log: Path, offset: Long): Boolean = Try {
+  val channel = FileChannel.open(log, StandardOpenOption.READ)
+  try {
+    val size = (channel.size() - offset).max(0L).min(Int.MaxValue.toLong).toInt
+    val buf  = ByteBuffer.allocate(size)
+    channel.position(offset)
+    while (buf.hasRemaining && channel.read(buf) > 0) ()
+    val text = new String(buf.array(), 0, buf.position(), ISO_8859_1)
+    text.contains("[launcher] xsbt.boot.internal.shaded.coursier.error.ResolutionError$CantDownloadModule") ||
+    text.contains("[launcher] could not retrieve sbt")
+  } finally channel.close()
+}.getOrElse(false)
+
+def runSbt(sbt: Seq[String], log: Path, deadline: Double): Int = {
+  val pauses  = Seq(15, 30, 60)
+  var attempt = 0
+  var code    = 0
+  var done    = false
+  while (!done) {
+    val offset    = Files.size(log)
+    val remaining = (deadline - now()).toInt.max(1)
+    code = exec(
+      Seq("timeout", "-k", "30", remaining.toString, "sbt", "--server", "--batch") ++ sbt ++ Seq(task, s"show $heapKey"),
+      appendTo(log),
+      appendTo(log)
+    )
+    if (code == 0 || attempt >= pauses.size || !launcherDownloadFailed(log, offset)) done = true
+    else {
+      val pause = pauses(attempt) + ThreadLocalRandom.current().nextInt(15)
+      if (deadline - now() <= pause + 60) done = true
+      else {
+        append(log, s"[bonsai] sbt launcher download failed; retrying in ${pause}s\n")
+        Thread.sleep(pause * 1000L)
+        attempt += 1
+      }
+    }
+  }
+  code
+}
+
 @main def build(sbt: String*): Unit = {
   Files.createDirectories(out)
   val timings = out.resolve("timings.tsv")
@@ -187,11 +230,7 @@ def readOr(file: String, default: String): String = Try(Files.readString(Path.of
   val stamper = new Thread(() => stamp(log, out.resolve("build.ts.log"), stop))
   stamper.start()
   val deadline = t1 + limit.toDouble
-  val code     = exec(
-    Seq("timeout", "-k", "30", limit, "sbt", "--server", "--batch") ++ sbt ++ Seq(task, s"show $heapKey"),
-    appendTo(log),
-    appendTo(log)
-  )
+  val code     = runSbt(sbt, log, deadline)
   val t2 = now()
   stop.set(true)
   stamper.join()
