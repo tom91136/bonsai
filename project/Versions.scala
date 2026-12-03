@@ -2,7 +2,7 @@
 object Versions {
 
   /** The version of the sbt-scalafix plugin, which the scalafix rules run with. */
-  val scalafix: String = "0.14.9"
+  val scalafix: String = "0.14.10"
 
   /** The newest release of sbt-scalafix also published under the name sbt before 1.9 asks for, and the oldest the rules
     * run on, so the one they build against.
