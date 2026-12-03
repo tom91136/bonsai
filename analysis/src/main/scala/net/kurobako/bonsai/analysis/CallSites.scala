@@ -287,6 +287,16 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       !callee.companionModule.moduleClass.info.decls.toList.exists(_.isOneOf(Flags.Given | Flags.Implicit))
     else plain(callee)
 
+  private def factoryTuning(callee: Symbol, parameter: Symbol)(using Context): Boolean =
+    !callee.isClass && callee.owner.is(Flags.ModuleClass) && {
+      val companion = callee.owner.companionClass
+      companion.exists && callee.info.finalResultType.widen.dealias.typeSymbol == companion && {
+        val tpe = parameter.info.widen.dealias
+        defn.ScalaNumericValueClasses().contains(tpe.typeSymbol) ||
+        Classes.derives(tpe, "scala.concurrent.duration.Duration", "java.time.Duration")
+      }
+    }
+
   private def fixed(callee: Symbol, calls: Vector[Call], subject: Callee)(using Context): Vector[Smells.Spare] =
     if (calls.exists(!_.site.own) && fixable(callee)) {
       val clause = (if (callee.isClass) callee.primaryConstructor else callee).paramSymss.find(_.forall(_.isTerm))
@@ -303,7 +313,8 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
             sites,
             subject.suppressed,
             lines.line(callee.sourcePos),
-            fixed = true
+            fixed = true,
+            tuning = factoryTuning(callee, parameter)
           )
       }
     } else Vector.empty

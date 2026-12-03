@@ -94,7 +94,8 @@ object Smells {
       sites: Vector[Algebra.Site],
       suppressed: Set[String],
       line: Int = 0,
-      fixed: Boolean = false
+      fixed: Boolean = false,
+      tuning: Boolean = false
   )
 
   /** The instantiations that several runs record of one type parameter, as one. */
@@ -168,12 +169,15 @@ object Smells {
     lazy val files     = fileEdges(nodes, edges)
     lazy val referrers = edges.toVector.flatMap((from, targets) => targets.map(_ -> from)).groupMap(_._1)(_._2)
     val reviewed       = model.methods.filterNot(_.overriding)
+    val fixedDefaults  = model.spares.collect {
+      case spare if spare.fixed => (spare.node, spare.owner, spare.parameter)
+    }.toSet
     // The callers in this build do not settle the API of a library, which other builds call.
     val checked = reviewed.view.filterNot(_.exported).flatMap { method =>
       // Parameters of recursive methods carry state, so callers fixing their initial value is the usual idiom.
       model.sites.get(method.key).filter(sites => !sites.exists(_.own) && sites.size >= MinimumCalls).toVector.flatMap {
         sites =>
-          parameters(method, sites).map((rule, detail, parameter, level) =>
+          parameters(method, sites, fixedDefaults).map((rule, detail, parameter, level) =>
             (method, sites, rule, detail, parameter, level)
           )
       }
@@ -298,12 +302,14 @@ object Smells {
       )
     }
     val spare = model.spares.flatMap { spare =>
-      if (spare.fixed && constant.exists((node, _, parameter) => node == spare.node && parameter == spare.parameter))
-        None
+      if (spare.fixed && spare.tuning) None
       else {
         val calls  = s"${spare.sites.size} ${if (spare.sites.sizeIs == 1) "call" else "calls"}"
         val detail =
-          if (spare.fixed) s"${spare.owner}.${spare.parameter} is never set, as its default is the value at all $calls"
+          if (spare.fixed)
+            s"${spare.owner}.${spare.parameter} is never set, as its default is the value at all $calls; " +
+              "require the argument where the method is general (grouping several required parameters of the same " +
+              "type into a case class), or drop the parameter"
           else s"${spare.owner}.${spare.parameter} has a default that none of its $calls relies on; remove the default"
         Finding.at(
           nodes,
@@ -408,7 +414,8 @@ object Smells {
     */
   private def parameters(
       method: Method,
-      sites: Vector[Algebra.Site]
+      sites: Vector[Algebra.Site],
+      fixedDefaults: Set[(String, String, String)]
   ): Vector[(Finding.Rule, String, Option[String], Finding.Level)] = {
     // Java calls are kept at every arity, so a varargs call with another count is not a call of these parameters.
     val calls = sites.filter(_.arguments.size == method.fields.size)
@@ -439,7 +446,8 @@ object Smells {
       states ++ method.fields.zipWithIndex.view.flatMap { (field, index) =>
         val values = columns(index)
         val absent = values.count(_ == Argument.Absent)
-        if (
+        if (fixedDefaults((method.node, method.short, field.name))) None
+        else if (
           (field.kind == Kind.Other || field.kind == Kind.Text) && !untyped(field.shape) && !method.shared &&
           absent >= MinimumNulls && absent < values.size
         )

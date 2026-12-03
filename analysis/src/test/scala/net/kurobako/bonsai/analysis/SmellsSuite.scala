@@ -717,9 +717,45 @@ class SmellsSuite extends AnalysisSuite {
           |object Use { val one = Config(1, jobs = 8) }""".stripMargin
     )
     assertFinding(found, "fixed-default", "Tools.run(name, floor).floor")(using Finding.Level.Info)
+    assertFinding(found, "fixed-default", "Twice.run(name, floor).floor")(using Finding.Level.Info)
     assertFinding(found, "fixed-default", "Config.ffmpeg")(using Finding.Level.Info)
     assertNoFinding(found)(finding => finding.rule.id == "fixed-default" && finding.detail.contains("jobs"))
-    assertNoFinding(found)(finding => finding.rule.id == "fixed-default" && finding.detail.contains("Twice"))
+    assertNoFinding(found)(finding => finding.rule.id == "constant-argument" && finding.detail.contains("Twice"))
+  }
+
+  test("all-defaulted calls report fixed-default with both remedies, and factory tuning defaults are exempt") {
+    val found = findings(
+      "Spec.scala" ->
+        """object Spec {
+          |  def render(
+          |      paths: List[String],
+          |      title: String = "Acme Billing API",
+          |      version: String = "1.0.0"
+          |  ): String = s"$title $version: ${paths.mkString(", ")}"
+          |}""".stripMargin,
+      "Queue.scala" ->
+        """class Queue(history: Int, retries: Int) {
+          |  def describe: String = s"keeps $history, retries $retries"
+          |}
+          |object Queue {
+          |  def create(history: Int = 50, retries: Int = 3): Queue = new Queue(history, retries)
+          |}""".stripMargin,
+      "Main.scala" ->
+        """object Main {
+          |  def run: List[String] = List(
+          |    Spec.render(List("/accounts")),
+          |    Spec.render(List("/invoices")),
+          |    Spec.render(List("/payments")),
+          |    Queue.create().describe,
+          |    Queue.create().describe,
+          |    Queue.create().describe
+          |  )
+          |}""".stripMargin
+    )
+    assertFinding(found, "fixed-default", "Spec.render(paths, title, version).title")(using Finding.Level.Info)
+    assertFinding(found, "fixed-default", "require the argument where the method is general")(using Finding.Level.Info)
+    assertNoFinding(found)(finding => finding.rule.id == "constant-argument" && finding.detail.contains("Spec.render"))
+    assertNoFinding(found)(finding => finding.detail.contains("Queue.create"))
   }
 
   test("a default that a call, a copy, or a derived instance may set is not fixed") {
@@ -2047,16 +2083,16 @@ class SmellsSuite extends AnalysisSuite {
         "Pager.scala" ->
           """object Pager {
             |  @SuppressWarnings(Array("bonsai:constant-argument"))
-            |  def quiet(items: List[String], size: Int = 20): List[String] = items.take(size)
-            |  def loud(items: List[String], size: Int = 20): List[String]  = items.take(size)
+            |  def quiet(items: List[String], size: Int): List[String] = items.take(size)
+            |  def loud(items: List[String], size: Int): List[String]  = items.take(size)
             |  def main(args: Array[String]): Unit = {
             |    val xs = args.toList
-            |    println(quiet(xs))
-            |    println(quiet(xs.reverse))
-            |    println(quiet(xs.sorted))
-            |    println(loud(xs))
-            |    println(loud(xs.reverse))
-            |    println(loud(xs.sorted))
+            |    println(quiet(xs, 20))
+            |    println(quiet(xs.reverse, 20))
+            |    println(quiet(xs.sorted, 20))
+            |    println(loud(xs, 20))
+            |    println(loud(xs.reverse, 20))
+            |    println(loud(xs.sorted, 20))
             |  }
             |}""".stripMargin
       )
