@@ -520,7 +520,9 @@ class LoopsSuite extends FunSuite {
     assertEquals(tagged(found, "invariant-in-loop"), Nil, found.mkString("\n"))
   }
 
-  test("a table or tuple of at most four literals in a loop is hoisted only where the build says code runs hot") {
+  test(
+    "a table of at most four literals in a loop is hoisted only where the build says code runs hot, and constant tuples are skipped"
+  ) {
     val source =
       """object Lints {
         |  def registered(collectors: Vector[String]): Vector[String] =
@@ -534,8 +536,8 @@ class LoopsSuite extends FunSuite {
         |    cpp + suffix
         |  }
         |}""".stripMargin
-    assertEquals(tagged(warnings(source), "invariant-in-loop").size, 4)
-    assertEquals(tagged(warnings(source, "hot=Lints"), "invariant-in-loop").size, 4)
+    assertEquals(tagged(warnings(source), "invariant-in-loop").size, 2)
+    assertEquals(tagged(warnings(source, "hot=Lints"), "invariant-in-loop").size, 2)
     assertEquals(tagged(warnings(source, "hot=!Lints"), "invariant-in-loop"), Nil)
     assertEquals(tagged(warnings(source, "hot=Other"), "invariant-in-loop"), Nil)
     assertEquals(tagged(warnings(source, "hot=!Lints"), "literal-table-in-def").size, 1)

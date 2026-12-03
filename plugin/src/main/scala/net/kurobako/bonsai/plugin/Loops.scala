@@ -890,7 +890,7 @@ private class Loops(
 
   // Building a few constants costs less than naming them outside the code the build says runs hot.
   private def tiny(tree: tpd.Tree)(using Context): Boolean =
-    Trees.built(tree).orElse(tupled(tree))
+    Trees.built(tree)
       .exists(elements => elements.sizeIs <= MaximumTiny && elements.forall(Trees.constant(_)))
 
   private def constantTuple(tree: tpd.Tree)(using Context): Boolean =
