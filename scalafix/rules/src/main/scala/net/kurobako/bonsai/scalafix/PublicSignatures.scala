@@ -46,7 +46,9 @@ class PublicSignatures extends SemanticRule("PublicSignatures") {
                 !axes.containsSlice(List(leading, middle, last).map(_.name.value)) =>
             lint(
               "primitive-run",
-              s"three or more ${first.split('/').last.stripSuffix("#")} parameters in a row are easy to swap",
+              s"three or more ${first.split('/').last.stripSuffix("#")} parameters in a row " +
+                s"(${leading.name.value}, ${middle.name.value}, ${last.name.value}, line ${last.pos.startLine + 1}) " +
+                "are easy to swap",
               last.pos
             )
         }
