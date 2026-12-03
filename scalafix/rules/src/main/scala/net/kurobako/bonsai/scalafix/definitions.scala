@@ -77,16 +77,36 @@ private object definitions {
       }
     )
 
-  /** Whether a parent of `template`, or any supertype of it, declares a member called `name`, or has members that
-    * cannot be read, as for classes compiled by Scala 3, which the symbol table does not read.
-    */
-  def mayInherit(template: Template, name: String)(using SemanticDocument): Boolean =
-    lineage(template.inits.map(init => symbol(init.tpe))).exists(parent =>
+  private def mayDeclare(roots: List[Symbol], name: String)(using SemanticDocument): Boolean =
+    lineage(roots).exists(parent =>
       info(parent).map(_.signature) match {
         case Some(ClassSignature(_, _, _, declarations)) => declarations.exists(_.displayName == name)
         case _                                           => true
       }
     )
+
+  /** Whether a parent of `template`, or any supertype of it, declares a member called `name`, or has members that
+    * cannot be read, as for classes compiled by Scala 3, which the symbol table does not read.
+    */
+  def mayInherit(template: Template, name: String)(using SemanticDocument): Boolean =
+    mayDeclare(template.inits.map(init => symbol(init.tpe)), name)
+
+  /** Whether a wildcard import from `ref` may bring a member named `name` into scope. */
+  def mayImport(ref: Term.Ref, name: String)(using SemanticDocument): Boolean = {
+    val owner = ref.symbol
+    if (owner.isNone) true
+    else if (owner.value.endsWith("/"))
+      info(Symbol(s"${owner.value}$name#")).isDefined || info(Symbol(s"${owner.value}$name.")).isDefined
+    else {
+      val roots = info(owner).map(_.signature) match {
+        case Some(_: ClassSignature)            => List(owner)
+        case Some(ValueSignature(tpe))          => resolve(tpe, Set.empty).toList
+        case Some(MethodSignature(_, Nil, tpe)) => resolve(tpe, Set.empty).toList
+        case _                                  => Nil
+      }
+      roots.isEmpty || mayDeclare(roots, name)
+    }
+  }
 
   /** Whether the term names a method that takes arguments, which the compiler eta expands where a function is wanted.
     */

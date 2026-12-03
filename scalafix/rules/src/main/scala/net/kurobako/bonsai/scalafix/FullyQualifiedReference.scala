@@ -34,7 +34,10 @@ class FullyQualifiedReference(namespaces: List[QualifiedCollectionNamespaces.Nam
         ancestry.ancestors(c.tree).exists {
           case template: Template => definitions.mayInherit(template, c.name)
           case _                  => false
-        }
+        } ||
+        wildcardRefs(c.tree, c.name).exists(ref =>
+          ref.symbol.value != c.prefix && definitions.mayImport(ref, c.name)
+        )
     )
     val needed = rewritable.map(c => (c.pkg, c.name)).distinct.filterNot {
       case (pkg, name) => references.imported(pkg, name)
@@ -44,9 +47,28 @@ class FullyQualifiedReference(namespaces: List[QualifiedCollectionNamespaces.Nam
     ) ++ references.placements(needed.map((pkg, name) => (pkg, references.render(name))))).asPatch
   }
 
-  private case class Candidate(tree: Tree, pkg: String, name: String, entity: String) {
+  private case class Candidate(tree: Tree, pkg: String, prefix: String, name: String, entity: String) {
     def written: String = references.render(name)
   }
+
+  private def wildcardRefs(tree: Tree, name: String): List[Term.Ref] =
+    ancestry.ancestors(tree).flatMap {
+      case source: Source     => source.stats
+      case pkg: Pkg           => pkg.body.stats
+      case template: Template => definitions.members(template)
+      case block: Term.Block  => block.stats
+      case _                  => Nil
+    }.collect {
+      case statement: Import if statement.pos.start < tree.pos.start =>
+        statement.importers.collect {
+          case Importer(ref, importees)
+              if importees.exists(_.isInstanceOf[Importee.Wildcard]) &&
+                !importees.exists {
+                  case Importee.Unimport(unimported) => unimported.value == name
+                  case _                             => false
+                } => ref
+        }
+    }.flatten
 
   private def candidate(tree: Tree)(using SemanticDocument): Option[Candidate] = selection(tree).flatMap {
     case (qualifier, name) =>
@@ -59,7 +81,7 @@ class FullyQualifiedReference(namespaces: List[QualifiedCollectionNamespaces.Nam
               case clause: Pkg => clause.ref eq tree
               case _           => false
             }
-        )(Candidate(tree, path.map(references.render).mkString("."), name.value, entity(symbol)))
+        )(Candidate(tree, path.map(references.render).mkString("."), prefix, name.value, entity(symbol)))
       }
   }
 
