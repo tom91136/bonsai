@@ -304,25 +304,52 @@ private class Costs(
       case _ => subtrees.of(tree).foreach(visit(_, scope))
     }
 
-    private def block(statements: List[tpd.Tree], expression: tpd.Tree, scope: Scope): Scope =
-      block(statements, expression, scope, Assigned(expression :: statements))
+    private def drainedBy(tree: tpd.Tree, scope: Scope): Option[Symbol] = (tree match {
+      case tpd.Assign(target, value)
+          if target.symbol.exists && !sizes.exists(value)(_.symbol == target.symbol) &&
+            sizes.size(value, scope).exists(_.terms.keys.forall(_.isEmpty)) => Some(target.symbol)
+      case tpd.Apply(tpd.Select(target, method), Nil) if method.toString == "clear" => Some(sizes.peeled(target).symbol)
+      case _                                                                        => None
+    }).filter(_.exists)
+
+    private def amortizedScope(receiver: tpd.Tree, scope: Scope): Scope = {
+      val symbol = sizes.peeled(receiver).symbol
+      if (!scope.drained(symbol)) scope
+      else
+        scope.variables.get(symbol)
+          .filter(v => scope.loops.size > v.level && v.growth.terms.keys.forall(_.isEmpty))
+          .fold(scope)(v => scope.atLevel(v.level))
+    }
+
+    private def block(statements: List[tpd.Tree], expression: tpd.Tree, scope: Scope): Scope = {
+      val after = statements.scanRight(drainedBy(expression, scope).toSet)((statement, acc) =>
+        acc ++ drainedBy(statement, scope)
+      ).drop(1)
+      block(statements, after, scope, Assigned(expression :: statements))
+    }
 
     @annotation.tailrec
-    private def block(statements: List[tpd.Tree], expression: tpd.Tree, scope: Scope, assigned: Assigned): Scope =
-      statements match {
-        case Nil                         => scope
-        case (value: tpd.ValDef) :: rest =>
-          visit(value.rhs, scope)
+    private def block(
+        statements: List[tpd.Tree],
+        after: List[Set[Symbol]],
+        scope: Scope,
+        assigned: Assigned
+    ): Scope =
+      (statements, after) match {
+        case (Nil, _)                                 => scope
+        case ((value: tpd.ValDef) :: rest, d :: tail) =>
+          visit(value.rhs, scope.copy(drained = scope.drained ++ d))
           block(
             rest,
-            expression,
+            tail,
             bind(value, assigned, scope.copy(levels = scope.levels.updated(value.symbol, scope.loops.size))),
             assigned
           )
-        case tpd.DefDef(_, _, _, _) :: rest => block(rest, expression, scope, assigned)
-        case statement :: rest              =>
-          visit(statement, scope)
-          block(rest, expression, scope, assigned)
+        case (tpd.DefDef(_, _, _, _) :: rest, _ :: tail) => block(rest, tail, scope, assigned)
+        case (statement :: rest, d :: tail)              =>
+          visit(statement, scope.copy(drained = scope.drained ++ d))
+          block(rest, tail, scope, assigned)
+        case _ => scope
       }
 
     private def bind(value: tpd.ValDef, assigned: Assigned, scope: Scope): Scope = {
@@ -470,14 +497,15 @@ private class Costs(
         if (SingleKey(name) && library.fastMap(select.qualifier.tpe))
           functions.foreach(function => visit(function.rhs, scope))
         else {
-          val count =
+          val counted = amortizedScope(select.qualifier, scope)
+          val count   =
             if (name == "takeWhile" && sizes.seeked(select.qualifier)) Some(Polynomial.One)
             else sizes.size(select.qualifier, scope)
           val extent = count.getOrElse(Atoms.Unknown)
           val what   = label(application, name, count)
           if (!functions.exists(dropsOne(name, _)))
-            charge(application, Work(what, extent, Polynomial.Zero, linear = false), scope, scope)
-          val inner = scope.pushed(Scope.Loop(extent, what)).copy(callback = true)
+            charge(application, Work(what, extent, Polynomial.Zero, linear = false), scope, counted)
+          val inner = counted.pushed(Scope.Loop(extent, what)).copy(callback = true)
           functions.foreach(function =>
             visit(function.rhs, accumulating(name, function, arguments, scope, entered(inner, function.rhs)))
           )
@@ -572,8 +600,9 @@ private class Costs(
       val count                                         = sizes.size(receiver, scope)
       val extent                                        = count.getOrElse(Atoms.Unknown)
       val linear                                        = growsWith(count)
+      val counted                                       = amortizedScope(receiver, scope)
       def emit(kind: Operation, size: Polynomial): Unit =
-        charge(tree, kind.work(label(tree, name, count), size, linear), scope, scope)
+        charge(tree, kind.work(label(tree, name, count), size, linear), scope, counted)
       if ((Methods.Walks(name) && library.linked(tpe)) || (name == "apply" && library.listBuffer(tpe)))
         emit(Operation.Search, extent)
       else if (Sorts(name) && library.traversal(tpe)) emit(Operation.Sort, extent)

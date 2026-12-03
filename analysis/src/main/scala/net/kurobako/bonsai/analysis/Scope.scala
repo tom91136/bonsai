@@ -33,6 +33,7 @@ private case class Scope(
     built: Map[Symbol, tpd.Apply] = Map.empty,
     levels: Map[Symbol, Int] = Map.empty,
     resets: Set[Symbol] = Set.empty,
+    drained: Set[Symbol] = Set.empty,
     loops: Vector[Scope.Loop] = Vector.empty,
     visible: Vector[Int] = Vector.empty,
     callback: Boolean = false,
@@ -55,11 +56,20 @@ private case class Scope(
   /** The scope with no loops around it, for work that is done once however many turns reach it. */
   def outside: Scope = copy(loops = Vector.empty, visible = Vector.empty)
 
+  /** The loops enclosing the `level`-th visible loop, for work whose total across inner loops is bounded once. */
+  def atLevel(level: Int): Scope =
+    if (level <= 0) outside
+    else {
+      val keep = visible.lift(level).getOrElse(loops.size)
+      copy(loops = loops.take(keep), visible = visible.take(level))
+    }
+
   def tracking(symbol: Symbol, variable: Scope.Variable): Scope = copy(variables = variables.updated(symbol, variable))
 
   def pushed(loop: Scope.Loop): Scope =
     copy(
       loops = loops :+ (if (amortized.contains(loops.size)) loop.copy(trips = Polynomial.One) else loop),
-      visible = if (loop.hidden) visible else visible :+ loops.size
+      visible = if (loop.hidden) visible else visible :+ loops.size,
+      drained = Set.empty
     )
 }

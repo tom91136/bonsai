@@ -395,4 +395,38 @@ class ComplexityPatternsSuite extends AnalysisSuite {
     assertEquals(reported.filter(_.detail.startsWith("Index.group ")).map(_.detail), Vector.empty)
     assertFinding(reported, "complexity", "Eta.licensed is O(|lines| * |phrases|)")
   }
+
+  test("traversing a boundedly grown local var right before resetting it in the same branch is linear") {
+    val result = extract(
+      Seq(
+        "Main.scala" -> "object Main { def main(args: Array[String]): Unit = println(Runs) }",
+        "Runs.scala" ->
+          """object Runs {
+            |  def split(values: List[Option[Int]]): List[List[Int]] = {
+            |    val runs = List.newBuilder[List[Int]]
+            |    var run  = List.empty[Int]
+            |    values.foreach {
+            |      case Some(value) => run = value :: run
+            |      case None        =>
+            |        runs += run.reverse
+            |        run = Nil
+            |    }
+            |    runs.result()
+            |  }
+            |  def unreset(values: List[Option[Int]]): List[List[Int]] = {
+            |    val runs = List.newBuilder[List[Int]]
+            |    var run  = List.empty[Int]
+            |    values.foreach {
+            |      case Some(value) => run = value :: run
+            |      case None        => runs += run.reverse
+            |    }
+            |    runs.result()
+            |  }
+            |}""".stripMargin
+      )
+    )
+    val reported = Complexity.findings(result.complexities, result.graph.nodes, result.hot)
+    assertEquals(reported.filter(_.detail.startsWith("Runs.split ")).map(_.detail), Vector.empty)
+    assertFinding(reported, "complexity", "Runs.unreset is O(|values|^2)")
+  }
 }
