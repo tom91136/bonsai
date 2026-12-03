@@ -69,10 +69,11 @@ private class Exceptions(
 
   // The handlers around the current tree, innermost first, and the result type of the enclosing function; a named
   // method, class or a function not run at once starts afresh.
-  private val handlers = mutable.Stack(List.empty[Handler])
-  private val results  = mutable.Stack(Option.empty[Type])
-  private val reported = mutable.Set.empty[tpd.Tree]
-  private val quiet    = mutable.Set.empty[tpd.Tree]
+  private val handlers   = mutable.Stack(List.empty[Handler])
+  private val results    = mutable.Stack(Option.empty[Type])
+  private val finalizing = mutable.Stack(false)
+  private val reported   = mutable.Set.empty[tpd.Tree]
+  private val quiet      = mutable.Set.empty[tpd.Tree]
 
   private val helpers  = mutable.Map.empty[Symbol, (tpd.DefDef, Set[Type])]
   private val calls    = mutable.Map.empty[Symbol, mutable.ArrayBuffer[(Set[Type], List[Handler])]]
@@ -151,12 +152,15 @@ private class Exceptions(
       bindMatchLambda(function, arguments)
       traverse(function)
       val parameters = Trees.parameters(application)
+      val releaseAt  = finalizerIndex(application)
       arguments.zipWithIndex.foreach { (argument, index) =>
-        if (Calls.lambda(argument).isDefined || parameters.lift(index).exists(Trees.byName(_))) {
-          if (Trees.eager(function))
-            Calls.lambda(argument).fold(traverse(argument))(definition => traverse(definition.rhs))
-          else within(Calls.lambda(argument).map(_.tpt.tpe))(traverse(argument))
-        } else traverse(argument)
+        def visit(): Unit =
+          if (Calls.lambda(argument).isDefined || parameters.lift(index).exists(Trees.byName(_))) {
+            if (Trees.eager(function))
+              Calls.lambda(argument).fold(traverse(argument))(definition => traverse(definition.rhs))
+            else within(Calls.lambda(argument).map(_.tpt.tpe))(traverse(argument))
+          } else traverse(argument)
+        if (releaseAt.contains(index)) inFinalizer(visit()) else visit()
       }
     case matched @ tpd.Match(selector, cases) =>
       bindMatchCases(selector, cases)
@@ -172,6 +176,26 @@ private class Exceptions(
       helperCall(reference.symbol)
       throwsCall(reference)
     case _ => traverseChildren(tree)
+  }
+
+  private def inFinalizer(body: => Unit): Unit = {
+    finalizing.push(true)
+    try body
+    finally finalizing.pop(): Unit
+  }
+
+  private val Finalizers     = Set("guarantee", "guaranteeCase", "onFinalize", "onFinalizeCase", "onCancel")
+  private val ResourceMakers = Set("make", "makeCase", "makeFull")
+
+  private def finalizerIndex(application: tpd.Apply)(using Context): Option[Int] = {
+    val method = application.symbol
+    if (!cats(method)) None
+    else if (Finalizers(method.name.toString)) Some(0)
+    else if (ResourceMakers(method.name.toString) && Calls.qualified(method.owner).contains("Resource")) {
+      if (application.args.size == 2) Some(1)
+      else if (application.args.size == 1 && application.fun.isInstanceOf[tpd.Apply]) Some(0)
+      else None
+    } else None
   }
 
   private def within(result: Option[Type])(body: => Unit): Unit = {
@@ -679,7 +703,7 @@ private class Exceptions(
   private def cats(symbol: Symbol)(using Context): Boolean = symbol.exists &&
     Calls.qualified(symbol).startsWith("cats.")
 
-  private def swallowed(application: tpd.Apply)(using Context): Unit = {
+  private def swallowed(application: tpd.Apply)(using Context): Unit = if (!finalizing.top) {
     val method = application.symbol
     if (cats(method) && Handlers(method.name.toString))
       application.args.headOption.flatMap(Calls.lambda(_)).filter(ignoring(_)).foreach(_ =>
@@ -690,12 +714,24 @@ private class Exceptions(
   }
 
   private def voided(select: tpd.Select)(using Context): Unit =
-    if (cats(select.symbol) && select.name.toString == "void" && attempt(select.qualifier))
+    if (!finalizing.top && cats(select.symbol) && select.name.toString == "void" && attempt(select.qualifier))
       checks(Check.DiscardedEffectError, discarding("attempt.void"), select.srcPos)
 
   private def attempt(tree: tpd.Tree)(using Context): Boolean = {
-    val symbol = Calls.unconverted(tree).symbol
-    cats(symbol) && symbol.name.toString == "attempt"
+    val bare   = Calls.unconverted(tree)
+    val symbol = bare.symbol
+    cats(symbol) && symbol.name.toString == "attempt" && !deferredComplete(bare)
+  }
+
+  private def deferredComplete(tree: tpd.Tree)(using Context): Boolean = {
+    val receiver = tree match {
+      case tpd.Select(qualifier, _)     => Some(qualifier)
+      case tpd.Apply(_, List(argument)) => Some(argument)
+      case _                            => None
+    }
+    receiver.map(Calls.unconverted(_).symbol).exists(symbol =>
+      cats(symbol) && symbol.name.toString == "complete" && Calls.qualified(symbol.owner).contains("Deferred")
+    )
   }
 
   private def discarding(call: String): String =

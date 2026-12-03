@@ -452,6 +452,47 @@ class LintSuite extends FunSuite {
     assert(swallowed.forall(_.contains("@SuppressWarnings(Array(\"bonsai:discarded-effect-error\"))")), swallowed)
   }
 
+  test("best-effort cleanup in Resource release, guarantee, onFinalize, and Deferred.complete is accepted") {
+    val found = warnings(
+      """package cats.effect {
+        |  class IO[+A] {
+        |    def handleErrorWith[B >: A](f: Throwable => IO[B]): IO[B] = this
+        |    def attempt: IO[Either[Throwable, A]]                     = new IO[Either[Throwable, A]]
+        |    def void: IO[Unit]                                        = new IO[Unit]
+        |    def guarantee(finalizer: IO[Unit]): IO[A]                 = this
+        |    def onCancel(finalizer: IO[Unit]): IO[A]                  = this
+        |  }
+        |  object IO { val unit: IO[Unit] = new IO[Unit] }
+        |  class Resource[A] {
+        |    def onFinalize(finalizer: IO[Unit]): Resource[A] = this
+        |  }
+        |  object Resource {
+        |    def make[A](acquire: IO[A])(release: A => IO[Unit]): Resource[A] = new Resource[A]
+        |  }
+        |  package kernel {
+        |    trait Deferred[F[_], A] { def complete(a: A): F[Boolean] }
+        |  }
+        |}
+        |package demo {
+        |  import cats.effect.{IO, Resource}
+        |  import cats.effect.kernel.Deferred
+        |  object Cleanup {
+        |    def acquired(open: IO[Int], close: Int => IO[Unit]): Resource[Int] =
+        |      Resource.make(open)(handle => close(handle).handleErrorWith(_ => IO.unit))
+        |    def guarded(run: IO[Int], close: IO[Unit]): IO[Int] =
+        |      run.guarantee(close.attempt.void).onCancel(close.handleErrorWith(_ => IO.unit))
+        |    def finalized(res: Resource[Int], close: IO[Unit]): Resource[Int] =
+        |      res.onFinalize(close.attempt.void)
+        |    def completed(done: Deferred[IO, Int]): IO[Unit] =
+        |      done.complete(1).attempt.void
+        |    def leaked(open: IO[Int], close: Int => IO[Unit]): Resource[Unit] =
+        |      Resource.make(open.attempt.void)(_ => close(0))
+        |  }
+        |}""".stripMargin
+    )
+    assertEquals(tagged(found, "discarded-effect-error").size, 1, found.mkString("\n"))
+  }
+
   test("boundaries where an exception is the expected outcome are left alone") {
     val found = warnings(
       """import java.net.URI
