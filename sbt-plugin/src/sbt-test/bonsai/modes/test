@@ -26,6 +26,7 @@
 -> bonsaiAnalyse
 > clean
 > bonsaiAnalyse
+> bonsaiAnalyseInfo
 # in strict mode a pending rewrite fails the check, even when its lint is a warning
 > set ThisBuild / bonsaiMode := BonsaiMode.Strict
 > set bonsaiDisabled += "acyclic"
@@ -34,3 +35,4 @@
 > set bonsaiNonfatal += "unused-member"
 > set bonsaiNonfatal += "unread-field"
 -> bonsaiCheck
+> bonsaiCheck relaxed

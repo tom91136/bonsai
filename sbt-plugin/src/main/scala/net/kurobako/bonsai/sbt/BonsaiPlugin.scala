@@ -169,6 +169,8 @@ object BonsaiPlugin extends AutoPlugin {
     val bonsaiManifest: TaskKey[File] =
       taskKey[File]("Compile this project and the projects it aggregates and write the manifest the analysis reads")
     val bonsaiAnalyse: TaskKey[Unit] = taskKey[Unit]("Analyse this project and the projects it aggregates as one build")
+    val bonsaiAnalyseInfo: TaskKey[Unit] =
+      taskKey[Unit]("Analyse this project and the projects it aggregates as one build, including info findings")
     val bonsaiBaselineWrite: TaskKey[File] = taskKey[File]("Record the current analysis warnings in bonsaiBaseline")
     val bonsaiPurityWrite: TaskKey[File]   =
       taskKey[File]("Record the methods of main code that are pure in bonsaiPurity")
@@ -222,17 +224,47 @@ object BonsaiPlugin extends AutoPlugin {
 
   private def modeId(mode: BonsaiMode): String = mode.toString.toLowerCase(java.util.Locale.ROOT)
 
+  private def modeOf(id: String): BonsaiMode = id match {
+    case "strict" => BonsaiMode.Strict
+    case "audit"  => BonsaiMode.Audit
+    case _        => BonsaiMode.Relaxed
+  }
+
   override def globalSettings: Seq[Setting[?]] = Seq(
     bonsaiMode :=
-      (sys.env.get("BONSAI_MODE") match {
-        case Some(mode) =>
-          BonsaiMode.values.find(_.toString.equalsIgnoreCase(mode)).getOrElse(
-            sys.error(s"BONSAI_MODE must be one of ${BonsaiMode.values.map(modeId(_)).mkString(", ")}, not $mode")
+      ModeResolution.fromEnvironment(
+        sys.props.get("bonsai.mode"),
+        sys.env.get("BONSAI_MODE"),
+        sys.env.contains("CI")
+      ).fold(sys.error, { case (id, _) => modeOf(id) }),
+    commands += Command.args("bonsaiCheck", "[relaxed|strict|audit]") { (state, args) =>
+      val extracted = Project.extract(state)
+      val active    = modeId(extracted.get(extracted.currentRef / bonsaiMode))
+      val steps     = List("Test/compile", "bonsaiScalafixCheck", "bonsaiAnalyse")
+      args.toList match {
+        case Nil =>
+          ModeResolution.mismatch(active, sys.props.get("bonsai.mode")).foreach(Compat.fail)
+          state.log.info(
+            ModeResolution.describe(
+              active,
+              sys.props.get("bonsai.mode"),
+              sys.env.get("BONSAI_MODE"),
+              sys.env.contains("CI")
+            )
           )
-        case None => if (sys.env.contains("CI")) BonsaiMode.Strict else BonsaiMode.Relaxed
-      }),
-    commands += Command.command("bonsaiCheck") { state =>
-      List("Test/compile", "bonsaiScalafixCheck", "bonsaiAnalyse") ::: state
+          steps ::: state
+        case List(raw) =>
+          val requested = ModeResolution.parse(raw, "bonsaiCheck").fold(Compat.fail, identity)
+          if (requested != active) {
+            state.log.info(s"bonsai: switching from $active mode to $requested mode")
+            (s"set ThisBuild / bonsaiMode := BonsaiMode.${ModeResolution.title(requested)}" :: steps) ::: state
+          } else {
+            state.log.info(s"bonsai: $active mode")
+            steps ::: state
+          }
+        case _ =>
+          Compat.fail("bonsaiCheck takes at most one mode argument: relaxed, strict, or audit")
+      }
     }
   )
 
@@ -395,11 +427,18 @@ object BonsaiPlugin extends AutoPlugin {
     },
     bonsaiManifest / aggregate := false,
     bonsaiAnalyse              := Compat.uncached {
+      ModeResolution.mismatch(bonsaiModeId.value, sys.props.get("bonsai.mode")).foreach(Compat.fail)
       val code = analyse((_, _) => Nil).value
       if (code != 0) Compat.fail("bonsai analysis failed")
     },
     bonsaiAnalyse / aggregate := false,
-    bonsaiScalafixCheck       := Compat.uncached {
+    bonsaiAnalyseInfo         := Compat.uncached {
+      ModeResolution.mismatch(bonsaiModeId.value, sys.props.get("bonsai.mode")).foreach(Compat.fail)
+      val code = analyse((_, _) => Seq("--info")).value
+      if (code != 0) Compat.fail("bonsai analysis failed")
+    },
+    bonsaiAnalyseInfo / aggregate := false,
+    bonsaiScalafixCheck           := Compat.uncached {
       scalafixAll.toTask(" --check").result.value.toEither match {
         case Right(_)                                         => ()
         case Left(_) if bonsaiMode.value != BonsaiMode.Strict =>
