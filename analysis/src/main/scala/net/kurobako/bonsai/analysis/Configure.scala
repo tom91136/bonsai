@@ -12,7 +12,7 @@ import net.kurobako.bonsai.configuration.BonsaiConfiguration.*
   * as they are.
   */
 object Configure {
-  private val usage = "usage: bonsai-configure --config <file> --module <id> --out <file>"
+  private val Usage = "Usage: bonsai-configure --config <file> --module <id> --out <file>"
 
   /** The lines of the module's configuration, whose paths are relative to the directory of the `file`. */
   def lines(file: Path, module: String): Either[String, Vector[String]] =
@@ -49,7 +49,7 @@ object Configure {
         lines(Path.of(file), module).map(entries =>
           Files.writeString(Path.of(out), entries.map(_ + "\n").mkString): Unit
         )
-      case _ => Left(usage)
+      case _ => Left(Usage)
     }
     result match {
       case Left(error) =>

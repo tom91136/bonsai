@@ -16,7 +16,7 @@ object Laws {
   private def byFirstMethod(laws: Vector[(Law, Int)]): Index =
     laws.flatMap((law, order) => law.pattern.head.toVector.map(_ -> (law, order))).groupMap(_._1)(_._2)
 
-  private val passes: Map[OptionFold, Vector[Index]] = OptionFold.values.map { fold =>
+  private val Passes: Map[OptionFold, Vector[Index]] = OptionFold.values.map { fold =>
     val (adviceLaws, exactLaws) =
       Catalogue.laws.zipWithIndex.filter(_._1.spelling.forall(_ == fold)).partition(_._1.advice)
     fold -> Vector(byFirstMethod(exactLaws), byFirstMethod(adviceLaws))
@@ -26,7 +26,7 @@ object Laws {
     * option spelled as `fold` says.
     */
   def outcomes(chain: Chain, fold: OptionFold = OptionFold.Default): Vector[Outcome] = {
-    val (_, chosen) = passes(fold).foldLeft((Set.empty[Int], Vector.empty[Found])) { case ((taken, chosen), index) =>
+    val (_, chosen) = Passes(fold).foldLeft((Set.empty[Int], Vector.empty[Found])) { case ((taken, chosen), index) =>
       val picked = choose(find(chain, index, !taken(_)))
       (taken ++ picked.flatMap(found => found.hit.from until found.hit.until), chosen ++ picked)
     }

@@ -283,20 +283,20 @@ object Constructed {
   )
 
   /** Classes whose constructors assign the field once and which other code writes as well. */
-  val written: Vector[(String, String)] = Vector(
+  val Written: Vector[(String, String)] = Vector(
     "an initialiser block" -> "ACCESS int value; { value = 1; } Case(int v) { value = v; }",
     "a method"             -> "ACCESS int value; Case(int v) { value = v; } void set(int v) { value = v; }",
     "a nested class"       ->
       "ACCESS int value; Case(int v) { value = v; } static class Inner { void set(Case c) { c.value = 1; } }"
   )
 
-  val excluded: Vector[(String, String)] = Vector(
+  val Excluded: Vector[(String, String)] = Vector(
     "a static field"   -> "ACCESS static int value; Case(int v) { value = v; }",
     "a final field"    -> "ACCESS final int value; Case(int v) { value = v; }",
     "a volatile field" -> "ACCESS volatile int value; Case(int v) { value = v; }"
   )
 
-  val annotated: (String, String) = "an annotated field" -> "@Deprecated ACCESS int value; Case(int v) { value = v; }"
+  val Annotated: (String, String) = "an annotated field" -> "@Deprecated ACCESS int value; Case(int v) { value = v; }"
 
   /** The source of the class around the members, with the access of the field. */
   def source(members: String, access: String): String =

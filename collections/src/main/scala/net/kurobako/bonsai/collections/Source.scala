@@ -6,9 +6,9 @@ import scala.collection.mutable
 /** Small facts about source text that rewrites need, without parsing it. */
 object Source {
 
-  private val looserThanOr =
+  private val LooserThanOr =
     """=>|\bif\b|\bmatch\b|\belse\b|\btry\b|\bthrow\b|\bwhile\b|\byield\b|\bfor\b|(?<![=!<>])=(?![=>])""".r
-  private val looserThanAnd = ("""\|\|""" + "|" + looserThanOr.regex).r
+  private val looserThanAnd = ("""\|\|""" + "|" + LooserThanOr.regex).r
 
   /** `text` with everything inside brackets and string literals replaced by underscores. */
   def outline(text: String): String = {
@@ -33,7 +33,7 @@ object Source {
 
   /** `text` as an operand of `&&` or `||`, parenthesised when it binds looser than the operator. */
   def operand(text: String, operator: String): String = {
-    val loose = if (operator == "&&") looserThanAnd else looserThanOr
+    val loose = if (operator == "&&") looserThanAnd else LooserThanOr
     if (loose.findFirstIn(outline(text)).isEmpty) text else s"($text)"
   }
 

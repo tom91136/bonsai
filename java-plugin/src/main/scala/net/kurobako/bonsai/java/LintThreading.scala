@@ -17,7 +17,7 @@ import net.kurobako.bonsai.java.Javac.*
 object LintThreading {
 
   /** The lints of the threading. */
-  val lints: Vector[Lint] = Vector(SynchronizedOnNonFinal, WaitNotInLoop, BusyWait, VolatileReread)
+  val All: Vector[Lint] = Vector(SynchronizedOnNonFinal, WaitNotInLoop, BusyWait, VolatileReread)
 
   /** A lock of a field that may be replaced while the code waits for it. */
   private object SynchronizedOnNonFinal extends Lint {

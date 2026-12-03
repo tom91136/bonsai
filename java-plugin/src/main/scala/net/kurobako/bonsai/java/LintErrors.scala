@@ -21,7 +21,7 @@ import scala.jdk.CollectionConverters.*
 object LintErrors {
 
   /** The lints of the error handling. */
-  val lints: Vector[Lint] =
+  val All: Vector[Lint] =
     Vector(SwallowedException, CatchThrowable, PrintStackTrace, CatchMayIgnoreException, RedundantThrows)
 
   /** An exception that is caught and never looked at. */

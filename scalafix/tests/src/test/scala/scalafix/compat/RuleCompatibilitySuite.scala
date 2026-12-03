@@ -119,10 +119,10 @@ object RuleCompatibilitySuite {
     )
   ).map { case (name, rule, text) => (name, rule, Conf.parseString(name, text).get) }
 
-  private val reconfigured =
-    "the expected output was written under the default list, so the reconfigured rule rejects it"
-  private val followsConfig =
-    "FullyQualifiedReference reads the reconfigured list and now wants the form the default list forbade"
+  private val Reconfigured =
+    "the expected output was written under the default list, so the Reconfigured rule rejects it"
+  private val FollowsConfig =
+    "FullyQualifiedReference reads the Reconfigured list and now wants the form the default list forbade"
 
   private def configured(name: String, fixture: String, id: String): Key =
     Key(Stage.Configured(name), s"scala/fix/$fixture.scala", id)
@@ -142,9 +142,9 @@ object RuleCompatibilitySuite {
     )
   )
 
-  val outputArtefacts: Map[Key, String] = Map.empty
+  val OutputArtefacts: Map[Key, String] = Map.empty
 
-  val outputPending: Map[Key, String] = Map.empty
+  val OutputPending: Map[Key, String] = Map.empty
 
   val inputArtefacts: Map[Key, String] = Map(
     Key(Stage.Input, "scala/fix/EmptyCollectionQualified.scala", "QualifiedCollectionNamespaces.unqualified") ->
@@ -156,124 +156,124 @@ object RuleCompatibilitySuite {
     ) ->
       "the fixture's namespace for scala.collection asks for collection.mutable, which FullyQualifiedReference's import avoids"
   )
-  val inputPending: Map[Key, String] = Map.empty
+  val InputPending: Map[Key, String] = Map.empty
 
   val configuredArtefacts: Map[Key, String] = Map(
     configured(
       "qualified-collection-namespaces",
       "FullyQualifiedReference",
       "FullyQualifiedReference.fully-qualified-reference"
-    ) -> followsConfig,
+    ) -> FollowsConfig,
     configured(
       "qualified-collection-namespaces",
       "FullyQualifiedReference",
       "QualifiedCollectionNamespaces.member-import"
-    ) -> reconfigured,
+    ) -> Reconfigured,
     configured(
       "qualified-collection-namespaces",
       "FullyQualifiedReference",
       "QualifiedCollectionNamespaces.unqualified"
-    ) -> reconfigured,
+    ) -> Reconfigured,
     configured(
       "qualified-collection-namespaces",
       "FullyQualifiedReferenceClash",
       "QualifiedCollectionNamespaces.member-import"
-    ) -> reconfigured,
+    ) -> Reconfigured,
     configured(
       "qualified-collection-namespaces",
       "FullyQualifiedReferenceClash",
       "QualifiedCollectionNamespaces.unqualified"
-    ) -> reconfigured,
+    ) -> Reconfigured,
     configured(
       "qualified-collection-namespaces",
       "FullyQualifiedReferenceNoImport",
       "QualifiedCollectionNamespaces.member-import"
-    ) -> reconfigured,
+    ) -> Reconfigured,
     configured(
       "qualified-collection-namespaces",
       "FullyQualifiedReferenceNoImport",
       "QualifiedCollectionNamespaces.unqualified"
-    ) -> reconfigured,
+    ) -> Reconfigured,
     configured(
       "qualified-collection-namespaces",
       "QualifiedCollectionNamespaces",
       "FullyQualifiedReference.fully-qualified-reference"
-    ) -> followsConfig,
+    ) -> FollowsConfig,
     configured(
       "qualified-collection-namespaces",
       "FullyQualifiedReferenceSubpackages",
       "FullyQualifiedReference.fully-qualified-reference"
-    ) -> followsConfig,
+    ) -> FollowsConfig,
     configured(
       "qualified-collection-namespaces",
       "QualifiedCollectionNamespacesJavaOnly",
       "FullyQualifiedReference.fully-qualified-reference"
-    ) -> followsConfig,
+    ) -> FollowsConfig,
     configured(
       "qualified-collection-namespaces",
       "QualifiedCollectionNamespacesPackageImport",
       "FullyQualifiedReference.fully-qualified-reference"
-    ) -> followsConfig,
+    ) -> FollowsConfig,
     configured(
       "qualified-collection-namespaces",
       "QualifiedCollectionNamespacesPackageImportGrouped",
       "FullyQualifiedReference.fully-qualified-reference"
-    ) -> followsConfig,
+    ) -> FollowsConfig,
     configured(
       "qualified-collection-namespaces",
       "QualifiedCollectionNamespacesGroupedMemberImport",
       "FullyQualifiedReference.fully-qualified-reference"
-    ) -> followsConfig,
+    ) -> FollowsConfig,
     configured(
       "qualified-collection-namespaces",
       "QualifiedCollectionNamespacesImportBlock",
       "FullyQualifiedReference.fully-qualified-reference"
-    ) -> followsConfig,
+    ) -> FollowsConfig,
     configured(
       "qualified-collection-namespaces",
       "QualifiedCollectionNamespacesLoneImport",
       "FullyQualifiedReference.fully-qualified-reference"
-    )                                                                                               -> followsConfig,
-    configured("namespace-imports", "FullyQualifiedReference", "NamespaceImports.namespace-import") -> reconfigured,
+    )                                                                                               -> FollowsConfig,
+    configured("namespace-imports", "FullyQualifiedReference", "NamespaceImports.namespace-import") -> Reconfigured,
     configured(
       "namespace-imports",
       "QualifiedCollectionNamespacesGroupedMemberImport",
       "NamespaceImports.qualified-reference"
-    ) -> reconfigured,
+    ) -> Reconfigured,
     configured(
       "namespace-imports",
       "QualifiedCollectionNamespacesImportBlock",
       "NamespaceImports.qualified-reference"
-    ) -> reconfigured,
+    ) -> Reconfigured,
     configured(
       "namespace-imports",
       "QualifiedCollectionNamespacesLoneImport",
       "NamespaceImports.qualified-reference"
-    ) -> reconfigured,
+    ) -> Reconfigured,
     configured("namespace-imports", "QualifiedCollectionNamespacesJavaOnly", "NamespaceImports.qualified-reference") ->
-      reconfigured,
+      Reconfigured,
     configured("namespace-imports", "FullyQualifiedReferenceClash", "NamespaceImports.namespace-import") ->
-      reconfigured,
+      Reconfigured,
     configured("namespace-imports", "FullyQualifiedReferenceConfigured", "NamespaceImports.namespace-import") ->
-      reconfigured,
+      Reconfigured,
     configured("namespace-imports", "FullyQualifiedReferenceNoImport", "NamespaceImports.namespace-import") ->
-      reconfigured,
+      Reconfigured,
     configured("namespace-imports", "FullyQualifiedReferenceSubpackages", "NamespaceImports.namespace-import") ->
-      reconfigured,
+      Reconfigured,
     configured(
       "namespace-imports",
       "QualifiedCollectionNamespacesPackageImport",
       "NamespaceImports.qualified-reference"
     ) ->
-      reconfigured,
+      Reconfigured,
     configured(
       "namespace-imports",
       "QualifiedCollectionNamespacesPackageImportGrouped",
       "NamespaceImports.qualified-reference"
-    ) -> reconfigured
+    ) -> Reconfigured
   )
 
-  val configuredPending: Map[Key, String] = Map.empty
+  val ConfiguredPending: Map[Key, String] = Map.empty
 }
 
 /** Runs every registered rule over the fixtures to find rules that reject or rewrite each other's results. */
@@ -491,7 +491,7 @@ class RuleCompatibilitySuite extends AnyFunSuite {
   test("every registered rule accepts the expected output of every fixture") {
     stats.clear()
     val found = outputCandidates()
-    check(found, outputArtefacts, outputPending)
+    check(found, OutputArtefacts, OutputPending)
   }
 
   test("a removed import keeps the line structure beside a rule that rewrites the import block") {
@@ -528,12 +528,12 @@ class RuleCompatibilitySuite extends AnyFunSuite {
 
   test("findings on input lines rewritten by another rule are accounted for") {
     stats.clear()
-    check(inputCandidates(), inputArtefacts, inputPending)
+    check(inputCandidates(), inputArtefacts, InputPending)
   }
 
   test("extra configurations leave the expected outputs accepted") {
     stats.clear()
     val base = baseline()
-    check(configuredCandidates(base), configuredArtefacts, configuredPending)
+    check(configuredCandidates(base), configuredArtefacts, ConfiguredPending)
   }
 }

@@ -22,7 +22,7 @@ import scala.jdk.CollectionConverters.*
 object LintBugs {
 
   /** The lints of the probable bugs. */
-  val lints: Vector[Lint] =
+  val All: Vector[Lint] =
     Vector(
       RedundantCast,
       SelfAssignment,

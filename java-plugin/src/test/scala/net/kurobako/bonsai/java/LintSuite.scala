@@ -2759,12 +2759,12 @@ class LintSuite extends munit.FunSuite {
       case lint if lint.id == "can-be-final" && lint.detail.startsWith("the field") => lint.detail
     }
 
-  for (name, members) <- Constructed.assigned :+ Constructed.annotated do
+  for (name, members) <- Constructed.assigned :+ Constructed.Annotated do
     test(s"a private field that every constructor assigns once can be final: $name") {
       assertEquals(finalisable(members, "private"), Vector("the field value can be final"))
     }
 
-  for (name, members) <- Constructed.rejected ++ Constructed.repeated ++ Constructed.written ++ Constructed.excluded do
+  for (name, members) <- Constructed.rejected ++ Constructed.repeated ++ Constructed.Written ++ Constructed.Excluded do
     test(s"a private field that some constructor leaves open or assigns again cannot be final: $name") {
       assertEquals(finalisable(members, "private"), Vector.empty)
     }

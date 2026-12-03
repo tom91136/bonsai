@@ -33,7 +33,7 @@ object Fixtures {
 
   def projection(n: Int): Fn = Fn.Projected(n)
 
-  val pair: String = "(_, _)"
+  val Pair: String = "(_, _)"
 
   def reading(shape: String): Fn  = Fn.Facts("_._1 > 0", inspects = Some(shape))
   def matching(shape: String): Fn = Fn.Facts(s"{ case $shape => }", Some(shape), Some(shape))

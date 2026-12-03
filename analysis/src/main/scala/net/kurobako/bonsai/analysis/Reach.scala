@@ -10,11 +10,11 @@ object Reach {
   /** Nothing is known to be dead. */
   val empty: Reach = Reach(Set.empty, Set.empty, Set.empty, Set.empty)
 
-  private val missingJdk =
+  private val MissingJdk =
     "the manifest names no jdk; regenerate it with the build plugin of this release (sbt: bonsaiAnalyse, maven: " +
       "bonsai:analyse), which writes a jdk line"
 
-  private val topLevel = "$package"
+  private val TopLevel = "$package"
 
   /** The reach of a build and the class files that could not be read. */
   case class Reached(reach: Reach, unread: Vector[String])
@@ -27,7 +27,7 @@ object Reach {
 
   /** The classes of the build, read from its outputs, its classpath and its JDK. */
   def source(manifest: Manifest): Either[String, ClassSource] =
-    manifest.jdk.toRight(missingJdk).flatMap(jdk =>
+    manifest.jdk.toRight(MissingJdk).flatMap(jdk =>
       ClassSource.of(outputsOf(manifest).map(_.path), librariesOf(manifest), Some(jdk))
     )
 
@@ -206,7 +206,7 @@ object Reach {
 
   private class Naming(nodes: Map[String, Node]) {
 
-    private def wrapper(binary: String): Boolean = binary.stripSuffix("$").endsWith(topLevel)
+    private def wrapper(binary: String): Boolean = binary.stripSuffix("$").endsWith(TopLevel)
 
     private def packaged(binary: String): String = {
       val slash = binary.lastIndexOf('/')

@@ -23,7 +23,7 @@ import scala.jdk.CollectionConverters.*
 object LintControlFlow {
 
   /** The lints of the control flow. */
-  val lints: Vector[Lint] =
+  val All: Vector[Lint] =
     Vector(
       MissingDefaultInSwitch,
       FallthroughInSwitch,

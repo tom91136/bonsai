@@ -12,9 +12,9 @@ import scala.jdk.CollectionConverters.*
   */
 object LintInternals {
 
-  val lints: Vector[Lint] = Vector(JdkInternalApi)
+  val All: Vector[Lint] = Vector(JdkInternalApi)
 
-  val fileLints: Vector[Lint] = Vector(JdkImports)
+  val FileLints: Vector[Lint] = Vector(JdkImports)
 
   private val Advice = "a suppression should name the supported alternative or the JDK versions it is keyed on"
 

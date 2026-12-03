@@ -376,8 +376,8 @@ class IdiomLawsSuite extends munit.FunSuite {
   }
 
   test("a guard then a yield of a for-comprehension is not a collect") {
-    val guard   = Step("filter", Vector(reading(pair)), Strict, Strict.copy(strict = false), desugared = true)
-    val yielded = Step("map", Vector(matching(pair)), Strict.copy(strict = false), Strict, desugared = true)
+    val guard   = Step("filter", Vector(reading(Pair)), Strict, Strict.copy(strict = false), desugared = true)
+    val yielded = Step("map", Vector(matching(Pair)), Strict.copy(strict = false), Strict, desugared = true)
     silent(chain("list", guard, yielded))
     silent(Chain(fn("list"), Vector(guard, yielded), hot = true))
   }
@@ -386,7 +386,7 @@ class IdiomLawsSuite extends munit.FunSuite {
     val message = "filter then map is a collect; a partial function with a guard filters and maps in one pass"
     val tested  = Fn.Facts("_.isInstanceOf[Foo]", inspects = Some("_: Foo"))
     for (
-      (filter, map) <- List(reading(pair) -> matching(pair), matching(pair) -> matching(pair), tested -> casting("Foo"))
+      (filter, map) <- List(reading(Pair) -> matching(Pair), matching(Pair) -> matching(Pair), tested -> casting("Foo"))
     )
       report(chain("list", step("filter", filter), step("map", map)), "filter-map-to-collect", message)
   }
@@ -394,14 +394,14 @@ class IdiomLawsSuite extends munit.FunSuite {
   test("a filter then a map that take different shapes apart is a collect only in a hot class") {
     val steps = Vector(step("filter", fn("_.nonEmpty")), step("map", fn("parseLong")))
     silent(Chain(fn("list"), steps))
-    silent(chain("list", step("filter", reading(pair)), step("map", matching("(_, _, _)"))))
-    silent(chain("list", step("filter", reading(pair)), step("map", fn("_._2"))))
+    silent(chain("list", step("filter", reading(Pair)), step("map", matching("(_, _, _)"))))
+    silent(chain("list", step("filter", reading(Pair)), step("map", fn("_._2"))))
     assertEquals(Laws.outcomes(Chain(fn("list"), steps, hot = true)).map(_.law), Vector("filter-map-to-collect"))
   }
 
   test("a filter then a map on an option, a view or an iterator is not a collect, even in a hot class") {
     for (kind <- Seq(OptionOf, Opt, Lazy)) {
-      val steps = Vector(on(kind, "filter", reading(pair)), on(kind, "map", matching(pair)))
+      val steps = Vector(on(kind, "filter", reading(Pair)), on(kind, "map", matching(Pair)))
       silent(Chain(fn("value"), steps))
       silent(Chain(fn("value"), steps, hot = true))
     }
@@ -745,7 +745,7 @@ class IdiomLawsSuite extends munit.FunSuite {
     assertEquals(pure.map(outcome => (outcome.lint, outcome.analysis)), Vector((true, true)))
     val effects = Laws.outcomes(chain("list", step("map", effect("f")), step("map", fn("_ * 2"))))
     assertEquals(effects.map(outcome => (outcome.lint, outcome.analysis)), Vector((false, true)))
-    val collect = Laws.outcomes(chain("list", step("filter", reading(pair)), step("map", matching(pair))))
+    val collect = Laws.outcomes(chain("list", step("filter", reading(Pair)), step("map", matching(Pair))))
     assertEquals(collect.map(outcome => (outcome.lint, outcome.analysis)), Vector((true, true)))
   }
 

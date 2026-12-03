@@ -16,7 +16,7 @@ import scala.jdk.CollectionConverters.*
   */
 object LintOptionals {
 
-  val lints: Vector[Lint] = Vector(Get, IsPresent)
+  val All: Vector[Lint] = Vector(Get, IsPresent)
 
   private[java] val Optionals = Set(
     "java.util.Optional",

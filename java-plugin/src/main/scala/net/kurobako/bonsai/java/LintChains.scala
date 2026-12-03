@@ -12,7 +12,7 @@ import net.kurobako.bonsai.java.Javac.*
   */
 object LintChains {
 
-  val lints: Vector[Lint] = Vector(Chains)
+  val All: Vector[Lint] = Vector(Chains)
 
   private object Chains extends Lint {
     val id               = "collection-chains"

@@ -78,7 +78,7 @@ class Context(
     siblings.flatMap((statements, index) => statements.lift(index + offset))
 
   /** Whether the code is in a loop, which the lints that care of the turns of a loop read. */
-  def inLoop: Boolean = enclosing(Lints.loops).isDefined
+  def inLoop: Boolean = enclosing(Lints.Loops).isDefined
 
   /** A finding of the lint, of the code it was asked about. */
   def found(detail: String): Found = Found(detail, tree)

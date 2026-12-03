@@ -322,10 +322,10 @@ object Model {
         " @" + (if (sink.level == Int.MaxValue) "-" else sink.level.toString) + (if (sink.returned) "r" else "") +
           (if (sink.stored) "s" else "")
 
-    private val sinkToken = "@(-|\\d+)(r?)(s?)".r
+    private val SinkToken = "@(-|\\d+)(r?)(s?)".r
 
     def parseSink(token: String): Option[Sink] = token match {
-      case sinkToken(level, returned, stored) =>
+      case SinkToken(level, returned, stored) =>
         val depth = if (level == "-") Some(Int.MaxValue) else level.toIntOption
         depth.map(Sink(_, returned.nonEmpty, stored.nonEmpty))
       case _ => None
@@ -353,7 +353,7 @@ object Model {
 
     def render(nodes: Vector[Node]): String = nodes.map(_.render).mkString(" ")
 
-    private val loopHead = "(loop|each)(:\\d+)?".r
+    private val LoopHead = "(loop|each)(:\\d+)?".r
 
     private def marked(marks: List[String]): Option[Sink] = marks match {
       case Nil          => Some(Sink.Returned)
@@ -370,7 +370,7 @@ object Model {
         case _ => Some((acc, rest))
       }
       def node(rest: List[String]): Option[(Node, List[String])] = rest match {
-        case head :: line :: extent :: tail if loopHead.matches(head) =>
+        case head :: line :: extent :: tail if LoopHead.matches(head) =>
           for {
             number        <- line.toIntOption
             (body, after) <- nodes(tail, Vector.empty)

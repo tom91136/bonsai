@@ -1999,14 +1999,14 @@ class BonsaiPluginSuite extends munit.FunSuite {
     assertEquals(model.reassignables.map(_.owner).toSet, Set("demo.Fields"))
   }
 
-  for (name, members) <- Constructed.assigned ++ Constructed.written do
+  for (name, members) <- Constructed.assigned ++ Constructed.Written do
     test(s"a field without an initialiser that every constructor assigns once can be reassigned: $name") {
       val model = Fixtures.collect("Case" -> Constructed.source(members, ""))
 
       assertEquals(model.reassignables.map(field => field.name -> field.initialised), Vector("value" -> false))
     }
 
-  for (name, members) <- Constructed.rejected ++ Constructed.repeated ++ Constructed.excluded :+ Constructed.annotated
+  for (name, members) <- Constructed.rejected ++ Constructed.repeated ++ Constructed.Excluded :+ Constructed.Annotated
   do
     test(
       s"a field without an initialiser that some constructor leaves open or assigns again is not reassignable: $name"

@@ -16,7 +16,7 @@ import scala.jdk.CollectionConverters.*
   */
 object LintFlow {
 
-  val lints: Vector[Lint] = Vector(NullableUse, ConstantValue, DataFlowNull, NullableProblem, NullableReturn)
+  val All: Vector[Lint] = Vector(NullableUse, ConstantValue, DataFlowNull, NullableProblem, NullableReturn)
 
   private def facts(context: Context, tree: Tree): Option[(MethodTree, DataFlow.Facts)] = tree match {
     case method: MethodTree if method.body.isDefined => Some(method -> DataFlow.of(context, method))

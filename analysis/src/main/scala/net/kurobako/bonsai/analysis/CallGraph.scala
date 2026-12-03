@@ -11,19 +11,19 @@ private[analysis] object CallGraph {
   /** The `position`th lambda of the method `holder`; each such site is one class of its own. */
   case class LambdaSite(holder: Reference, position: Int)
 
-  private val objectClass = "java/lang/Object"
+  private val ObjectClass = "java/lang/Object"
 
   // The JVM creates strings for literals and classes for class literals without a `new`.
-  private val created = Vector("java/lang/String", "java/lang/Class")
+  private val Created = Vector("java/lang/String", "java/lang/Class")
 
   // The JVM runs `Thread.run` on the thread it starts, with no call in any method. The `Runnable` of a thread is
   // reached through the body of that method.
   private val upcalls = Vector(Reference("java/lang/Thread", "run", "()V"))
 
-  private val concatenation = "java/lang/invoke/StringConcatFactory"
-  private val stringified   = Reference(objectClass, "toString", "()Ljava/lang/String;")
+  private val Concatenation = "java/lang/invoke/StringConcatFactory"
+  private val stringified   = Reference(ObjectClass, "toString", "()Ljava/lang/String;")
 
-  private val mainDescriptor = "([Ljava/lang/String;)V"
+  private val MainDescriptor = "([Ljava/lang/String;)V"
 
   /** The methods the roots of `graph` enter the program at, by the kind of each root. */
   def roots(graph: Graph, world: ClassWorld): Set[Reference] =
@@ -50,8 +50,8 @@ private[analysis] object CallGraph {
   private def isPublic(method: Method): Boolean = (method.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) != 0
 
   private def mainOf(file: ClassFile, world: ClassWorld): Option[Reference] =
-    world.resolve(Reference(file.name, "main", mainDescriptor)).filter(_.method.isStatic)
-      .map(target => Reference(target.owner, "main", mainDescriptor))
+    world.resolve(Reference(file.name, "main", MainDescriptor)).filter(_.method.isStatic)
+      .map(target => Reference(target.owner, "main", MainDescriptor))
 
   private def entered(file: ClassFile, kind: Root.Kind, world: ClassWorld): Vector[Reference] = {
     def reference(method: Method): Reference = Reference(file.name, method.name, method.descriptor)
@@ -117,7 +117,7 @@ private[analysis] object CallGraph {
     def extend(roots: Set[Reference], tests: Set[Reference]): Unit = {
       if (!started) {
         started = true
-        created.foreach(instantiate(_))
+        Created.foreach(instantiate(_))
         upcalls.foreach(site(_))
       }
       testing = false
@@ -185,7 +185,7 @@ private[analysis] object CallGraph {
       method.fields.filter(_.static).foreach { access =>
         world.fieldHolder(access).foreach(initialise(_))
       }
-      if (method.dynamics.exists(_.owner == concatenation)) site(stringified)
+      if (method.dynamics.exists(_.owner == Concatenation)) site(stringified)
     }
 
     private def direct(callee: Reference, initialising: Boolean): Unit =
@@ -235,7 +235,7 @@ private[analysis] object CallGraph {
       closures(at) = lambda
       if (lambda.tag == Opcodes.H_NEWINVOKESPECIAL) instantiate(lambda.owner)
       val types = (lambda.interface +: lambda.markers).flatMap(name => name +: world.ancestors(name))
-      receive(Receiver.Closure(at), (types :+ objectClass).distinct)
+      receive(Receiver.Closure(at), (types :+ ObjectClass).distinct)
     }
 
     private def instantiate(name: String): Unit = {
@@ -315,7 +315,7 @@ private[analysis] case class CallGraph(
       conforms(name, owner, world) && world.select(name, callee).isDefined
     ).sorted.map(Receiver.Instance(_))
     val closures = lambdas.toVector.filter { (_, lambda) =>
-      owner == objectClass || (lambda.interface +: lambda.markers).exists(conforms(_, owner, world))
+      owner == ObjectClass || (lambda.interface +: lambda.markers).exists(conforms(_, owner, world))
     }.filter((_, lambda) =>
       runs(callee, lambda) ||
         (lambda.interface +: lambda.markers).view.flatMap(world.select(_, callee)).exists(!_.method.isAbstract)

@@ -18,7 +18,7 @@ object Lints {
   /** The kinds of tree that hold a loop, which the lints that care of the turns of a loop read; the loop of a
     * collection is a loop as well.
     */
-  val loops: Set[Tree.Kind] =
+  val Loops: Set[Tree.Kind] =
     Set(Tree.Kind.WHILE_LOOP, Tree.Kind.FOR_LOOP, Tree.Kind.DO_WHILE_LOOP, Tree.Kind.ENHANCED_FOR_LOOP)
 
   /** The path of a tree under the path of the tree that holds it. */

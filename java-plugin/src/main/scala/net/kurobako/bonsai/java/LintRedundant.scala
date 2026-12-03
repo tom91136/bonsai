@@ -27,7 +27,7 @@ import scala.jdk.CollectionConverters.*
 object LintRedundant {
 
   /** The lints of the verbose and redundant code of a type. */
-  val lints: Vector[Lint] = Vector(
+  val All: Vector[Lint] = Vector(
     RedundantModifier,
     RedundantThis,
     UnnecessaryBoxing,
@@ -41,7 +41,7 @@ object LintRedundant {
   )
 
   /** The lints of the verbose and redundant code of the file as a whole. */
-  val fileLints: Vector[Lint] = Vector(UnusedImport, UnnecessaryUnicodeEscape, DanglingDocComment)
+  val FileLints: Vector[Lint] = Vector(UnusedImport, UnnecessaryUnicodeEscape, DanglingDocComment)
 
   /** A modifier that the code around it already implies. */
   private object RedundantModifier extends Lint {
@@ -203,15 +203,15 @@ object LintRedundant {
   /** Whether the type is a number or a flag, which the code holds without a box. */
   private def number(tpe: TypeMirror): Boolean = tpe.getKind.isPrimitive
 
-  /** The types whose values are boxes, which the lints that care of the boxing of a value read. */
-  private val boxes: Set[String] = Set("Integer", "Long", "Short", "Byte", "Character", "Boolean", "Double", "Float")
+  /** The types whose values are Boxes, which the lints that care of the boxing of a value read. */
+  private val Boxes: Set[String] = Set("Integer", "Long", "Short", "Byte", "Character", "Boolean", "Double", "Float")
 
-  /** Whether the call is `valueOf` of one of the boxes. */
+  /** Whether the call is `valueOf` of one of the Boxes. */
   def boxing(context: Context, method: ExpressionTree): Boolean =
     Call.named(method, "valueOf") &&
-      boxes.contains(context.namedElement.flatMap(_.enclosing).map(_.getSimpleName.toString).getOrElse(""))
+      Boxes.contains(context.namedElement.flatMap(_.enclosing).map(_.getSimpleName.toString).getOrElse(""))
 
-  val qualifiedBoxes: Set[String] = boxes.map(name => s"java.lang.$name")
+  val qualifiedBoxes: Set[String] = Boxes.map(name => s"java.lang.$name")
 
   /** A method that overrides a method of a supertype and does not say so. */
   private object MissingOverride extends Lint {

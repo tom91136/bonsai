@@ -109,7 +109,7 @@ object Linter {
         if (tree ne null) {
           val path       = TreePath(paths.headOption.getOrElse(root), tree)
           val kind       = tree.getKind
-          val isType     = owners.contains(kind)
+          val isType     = Owners.contains(kind)
           val isMethod   = kind == Tree.Kind.METHOD
           val isVariable = kind == Tree.Kind.VARIABLE
           val typeName   = if (isType) Collector.qualified(trees, path) else ""
@@ -175,31 +175,31 @@ object Linter {
   }
 
   /** The lints of the code of a type, which the compiler attributes one type at a time. */
-  private val classLints: Vector[Lint] =
-    LintBugs.lints ++
-      LintRedundant.lints ++
-      LintControlFlow.lints ++
-      LintErrors.lints ++
-      LintThreading.lints ++
-      LintPerformance.lints ++
-      LintLoops.lints ++
-      LintSerialization.lints ++
-      LintOptionals.lints ++
-      LintChains.lints ++
-      LintFlow.lints ++
-      LintScopes.lints ++
-      LintReflection.lints ++
-      LintInternals.lints
+  private val ClassLints: Vector[Lint] =
+    LintBugs.All ++
+      LintRedundant.All ++
+      LintControlFlow.All ++
+      LintErrors.All ++
+      LintThreading.All ++
+      LintPerformance.All ++
+      LintLoops.All ++
+      LintSerialization.All ++
+      LintOptionals.All ++
+      LintChains.All ++
+      LintFlow.All ++
+      LintScopes.All ++
+      LintReflection.All ++
+      LintInternals.All
 
   /** The lints of each kind of tree, so that the walk asks only the lints that read the tree. */
   private val byKind: Map[Tree.Kind, Vector[Lint]] =
-    classLints.flatMap(lint => lint.kinds.map(kind => kind -> lint)).groupBy(_._1).view.mapValues(_.map(_._2)).toMap
+    ClassLints.flatMap(lint => lint.kinds.map(kind => kind -> lint)).groupBy(_._1).view.mapValues(_.map(_._2)).toMap
 
   /** The lints of the file as a whole, which the compiler reads once. */
-  private val fileLints: Vector[Lint] = LintRedundant.fileLints ++ LintLogging.lints ++ LintInternals.fileLints
+  private val FileLints: Vector[Lint] = LintRedundant.FileLints ++ LintLogging.All ++ LintInternals.FileLints
 
   /** The kinds of tree that hold a type, which the finding of a lint is placed on. */
-  private val owners: Set[Tree.Kind] =
+  private val Owners: Set[Tree.Kind] =
     Set(Tree.Kind.CLASS, Tree.Kind.INTERFACE, Tree.Kind.ENUM, Tree.Kind.RECORD, Tree.Kind.ANNOTATION_TYPE)
 
   /** The finding of a lint, which the model holds. */
@@ -262,7 +262,7 @@ class Linter(trees: Trees, elements: Elements, types: Types, enabled: Set[String
       val imports       = compilation.getImports.asScala.toSet[Tree]
       val declared      = declarations(compilation)
       val context       = Context(trees, elements, types, compilation, root, "", None, List.empty, registry)
-      Linter.fileLints.view.filter(lint => lint.enabledByDefault || enabled(lint.id)).flatMap { lint =>
+      Linter.FileLints.view.filter(lint => lint.enabledByDefault || enabled(lint.id)).flatMap { lint =>
         lint.check(context, compilation).view.filterNot { finding =>
           val lines = noinspections.getOrElse(Linter.line(trees, compilation, finding), Set.empty[String])
           val id    = finding.reportedAs(lint)

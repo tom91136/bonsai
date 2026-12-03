@@ -10,7 +10,7 @@ import scala.collection.mutable
 /** Lints of the log messages of a file. */
 object LintLogging {
 
-  val lints: Vector[Lint] = Vector(SimilarMessages)
+  val All: Vector[Lint] = Vector(SimilarMessages)
 
   /** Two log calls whose messages say nearly the same thing. */
   private object SimilarMessages extends Lint {

@@ -1,5 +1,5 @@
 package demo
 
 object Dollar {
-  val home: String = s"$$HOME"
+  val Home: String = s"$$HOME"
 }

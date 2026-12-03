@@ -15,7 +15,7 @@ import scala.jdk.CollectionConverters.*
 object LintSerialization {
 
   /** The lints of the serialization. */
-  val lints: Vector[Lint] = Vector(MissingSerialVersionUid, MissingSerialAnnotation)
+  val All: Vector[Lint] = Vector(MissingSerialVersionUid, MissingSerialAnnotation)
 
   /** A serial version field that can carry the `@Serial` annotation. */
   private object MissingSerialAnnotation extends Lint {

@@ -10,7 +10,7 @@ object Methods {
   val Appends: Set[String] = Set(":+", "appended", "++", "concat", "appendedAll", ":++")
 
   /** The methods that convert a collection to another standard collection. */
-  val Conversions: Set[String] = Catalogue.identities.keySet
+  val Conversions: Set[String] = Catalogue.Identities.keySet
 
   /** The methods that look through a collection for an element. */
   val Searches: Set[String] = Set("contains", "indexOf", "lastIndexOf", "containsSlice", "indexOfSlice", "sameElements")

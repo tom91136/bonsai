@@ -8,19 +8,19 @@ import javax.lang.model.element.*
 import net.kurobako.bonsai.java.Javac.*
 import scala.jdk.CollectionConverters.*
 
-/** The setup and teardown methods of the JUnit tests, which run around the code of a test and so see its fields before
-  * the setup has filled them and after a failed setup has left them empty.
+/** The Setup and Teardown methods of the JUnit tests, which run around the code of a test and so see its fields before
+  * the Setup has filled them and after a failed Setup has left them empty.
   */
 private object Lifecycle {
 
-  private val setup = Set(
+  private val Setup = Set(
     "org.junit.jupiter.api.BeforeAll",
     "org.junit.jupiter.api.BeforeEach",
     "org.junit.BeforeClass",
     "org.junit.Before"
   )
 
-  private val teardown = Set(
+  private val Teardown = Set(
     "org.junit.jupiter.api.AfterAll",
     "org.junit.jupiter.api.AfterEach",
     "org.junit.AfterClass",
@@ -29,10 +29,10 @@ private object Lifecycle {
 
   private val cache = java.util.Collections.synchronizedMap(java.util.WeakHashMap[Element, Boolean]())
 
-  def isTeardown(method: Element): Boolean = teardown.exists(Nullness.hasAnnotation(method, _))
+  def isTeardown(method: Element): Boolean = Teardown.exists(Nullness.hasAnnotation(method, _))
 
-  /** Whether the code at the point, a lambda or a local class, is created where the setup has not yet filled the field:
-    * in an initialiser or a constructor, or in a setup method before it assigns the field.
+  /** Whether the code at the point, a lambda or a local class, is created where the Setup has not yet filled the field:
+    * in an initialiser or a constructor, or in a Setup method before it assigns the field.
     */
   def createdBeforeSetup(trees: Trees, unit: CompilationUnitTree, point: TreePath, field: Element): Boolean = {
     val member = point.withParents
@@ -52,9 +52,9 @@ private object Lifecycle {
     }
   }
 
-  private def isSetup(method: Element): Boolean = setup.exists(Nullness.hasAnnotation(method, _))
+  private def isSetup(method: Element): Boolean = Setup.exists(Nullness.hasAnnotation(method, _))
 
-  /** Whether a setup method of the class that declares the field assigns it. */
+  /** Whether a Setup method of the class that declares the field assigns it. */
   def assignedInSetup(trees: Trees, field: Element): Boolean =
     Memo(cache, field)(compute(trees, field))
 

@@ -1,5 +1,5 @@
 package demo
 
 object Inferred {
-  val names = List("a", "b")
+  val Names = List("a", "b")
 }

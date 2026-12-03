@@ -59,8 +59,8 @@ private[analysis] object ReceiverFlow {
     case Unknown
   }
 
-  private val unknown = Set[Source](Source.Unknown)
-  private val nothing = Set.empty[Source]
+  private val Unknown      = Set[Source](Source.Unknown)
+  private val EmptySources = Set.empty[Source]
 
   private case class Slot(size: Int, sources: Set[Source]) extends Value {
     override def getSize: Int = size
@@ -83,12 +83,12 @@ private[analysis] object ReceiverFlow {
 
     private def lift(value: BasicValue, sources: => Set[Source]): Slot =
       if (value == null) null
-      else Slot(value.getSize, if (value.isReference) sources else nothing)
+      else Slot(value.getSize, if (value.isReference) sources else EmptySources)
 
-    override def newValue(tpe: Type): Slot = lift(basic.newValue(tpe), unknown)
+    override def newValue(tpe: Type): Slot = lift(basic.newValue(tpe), Unknown)
 
     override def newParameterValue(instance: Boolean, local: Int, tpe: Type): Slot =
-      lift(basic.newValue(tpe), operands.get(local).fold(unknown)(index => Set(Source.Argument(index))))
+      lift(basic.newValue(tpe), operands.get(local).fold(Unknown)(index => Set(Source.Argument(index))))
 
     override def newOperation(insn: AbstractInsnNode): Slot =
       lift(
@@ -99,22 +99,22 @@ private[analysis] object ReceiverFlow {
             constant.cst match {
               case _: String => Set(Source.Made("java/lang/String"))
               case _: Type   => Set(Source.Made("java/lang/Class"))
-              case _         => unknown
+              case _         => Unknown
             }
           case field: FieldInsnNode if field.name == "MODULE$" && field.desc == s"L${field.owner};" =>
             Set(Source.Made(field.owner))
-          case _ if insn.getOpcode == Opcodes.ACONST_NULL => nothing
-          case _                                          => unknown
+          case _ if insn.getOpcode == Opcodes.ACONST_NULL => EmptySources
+          case _                                          => Unknown
         }
       )
 
     override def copyOperation(insn: AbstractInsnNode, value: Slot): Slot = value
 
     override def unaryOperation(insn: AbstractInsnNode, value: Slot): Slot =
-      lift(basic.unaryOperation(insn, null), if (insn.getOpcode == Opcodes.CHECKCAST) value.sources else unknown)
+      lift(basic.unaryOperation(insn, null), if (insn.getOpcode == Opcodes.CHECKCAST) value.sources else Unknown)
 
     override def binaryOperation(insn: AbstractInsnNode, left: Slot, right: Slot): Slot =
-      lift(basic.binaryOperation(insn, null, null), unknown)
+      lift(basic.binaryOperation(insn, null, null), Unknown)
 
     override def ternaryOperation(insn: AbstractInsnNode, a: Slot, b: Slot, c: Slot): Slot = null
 
@@ -122,8 +122,8 @@ private[analysis] object ReceiverFlow {
       lift(
         basic.naryOperation(insn, null),
         insn match {
-          case indy: InvokeDynamicInsnNode => lambdas.get(indy).fold(unknown)(position => Set(Source.Closure(position)))
-          case _                           => unknown
+          case indy: InvokeDynamicInsnNode => lambdas.get(indy).fold(Unknown)(position => Set(Source.Closure(position)))
+          case _                           => Unknown
         }
       )
 
@@ -155,7 +155,7 @@ private[analysis] object ReceiverFlow {
     } catch {
       case _: AnalyzerException =>
         code.asScala.view.collect { case call: MethodInsnNode =>
-          Call(invocationOf(call), Vector.fill(width(call))(unknown))
+          Call(invocationOf(call), Vector.fill(width(call))(Unknown))
         }.toVector
     }
   }

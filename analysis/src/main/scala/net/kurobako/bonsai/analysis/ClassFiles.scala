@@ -151,7 +151,7 @@ private[analysis] object ClassFiles {
   /** Marks the class files of Scala 3 code, which TASTy describes better than the bytecode does. */
   private object TastyAttribute extends Attribute("TASTY")
 
-  private val lambdaMetafactory = "java/lang/invoke/LambdaMetafactory"
+  private val LambdaMetafactoryOwner = "java/lang/invoke/LambdaMetafactory"
 
   private def extras(arguments: Vector[Any], bootstrap: String): (Vector[String], Vector[String]) =
     arguments.lift(3) match {
@@ -172,7 +172,7 @@ private[analysis] object ClassFiles {
   /** The erased functional interface method and the implementation of a `LambdaMetafactory` call site. */
   def lambdaSite(bootstrap: Handle, arguments: Seq[AnyRef]): Option[(Type, Handle)] =
     arguments match {
-      case Seq(sam: Type, implementation: Handle, _*) if bootstrap.getOwner == lambdaMetafactory =>
+      case Seq(sam: Type, implementation: Handle, _*) if bootstrap.getOwner == LambdaMetafactoryOwner =>
         Some((sam, implementation))
       case _ => None
     }

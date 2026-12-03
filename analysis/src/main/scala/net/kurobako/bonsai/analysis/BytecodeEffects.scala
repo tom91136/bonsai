@@ -18,7 +18,7 @@ import scala.reflect.NameTransformer
   *     following values through locals and the stack. A constructor's writes to `this` are not effects on others.
   *   - Entering a monitor writes the monitor's object, as the axioms treat `lock` and `acquire` calls.
   *   - A `native` method, a call to a class the world lacks, a call to Scala code with TASTy, a virtual call no class
-  *     implements and an `invokedynamic` besides lambdas and string concatenation are unknown.
+  *     implements and an `invokedynamic` besides lambdas and string Concatenation are unknown.
   *   - A call takes its callee's axiom when one covers it, and otherwise the union of the callee's possible bodies.
   *     Constructors are never covered, as their effects are in their bodies. An effect that only some of several
   *     possible bodies perform is `assumed`, and `Behaviour.certain` reports it as unknown.
@@ -88,7 +88,7 @@ private[analysis] object BytecodeEffects {
   /** The summaries of the methods of `graph` that have bytecode and no TASTy. */
   def summarise(world: ClassWorld, graph: CallGraph): Summaries = Inference(world, graph).discovered()
 
-  private val concatenation = "java/lang/invoke/StringConcatFactory"
+  private val Concatenation = "java/lang/invoke/StringConcatFactory"
 
   private val Comparisons = Set("java.util.Comparator", "java.lang.Comparable")
   private val Comparing   = Set("compare", "compareTo")
@@ -312,7 +312,7 @@ private[analysis] object BytecodeEffects {
             found += Fact(EffectKind.Input, cause)
         }
       }
-      method.dynamics.filterNot(_.owner == concatenation).foreach { dynamic =>
+      method.dynamics.filterNot(_.owner == Concatenation).foreach { dynamic =>
         found += Fact(EffectKind.Unknown, s"runs dynamic code of ${short(dynamic.owner, dynamic.name)}")
       }
       found.toSet

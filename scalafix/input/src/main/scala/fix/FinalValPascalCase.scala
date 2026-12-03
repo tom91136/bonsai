@@ -14,11 +14,30 @@ object FinalValPascalCase {
   final val MaximumBytes            = 8
   final val HTTP2Port               = 9
   final val M0                      = 10
-  val ordinaryValue                 = 11
+  val ordinaryValue                 = 11 // assert: FinalValPascalCase.final-val-name
+  val computedValue                 = math.max(1, 2)
+  val empty                         = List.empty[Int]
   final def ordinaryMethod: Int     = ordinaryValue
 
   @SuppressWarnings(Array("scalafix:FinalValPascalCase"))
   final val external_name = 12
+}
+
+trait FinalValInterface {
+  def kind: String
+  def title: String
+}
+
+object FinalValImpl extends FinalValInterface {
+  override val kind: String = "dog"
+  val title: String         = "dog"
+  val helper: String        = "breed" // assert: FinalValPascalCase.final-val-name
+}
+
+enum FinalValKind { case Dog, Hen }
+
+object FinalValRegistry {
+  val all: List[FinalValKind] = FinalValKind.values.toList.map(identity) // assert: FinalValPascalCase.final-val-name
 }
 
 class FinalParameter(final val badName: Int) // assert: FinalValPascalCase.final-val-name

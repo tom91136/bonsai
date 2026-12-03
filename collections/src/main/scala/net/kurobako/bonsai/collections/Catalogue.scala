@@ -16,23 +16,23 @@ private[collections] object Catalogue {
 
   private def pure(hit: Hit): Boolean = hit.steps.forall(_.args.forall(_.pure))
 
-  private val strictSequences =
+  private val StrictSequences =
     Set("immutable.List", "immutable.Vector", "immutable.ArraySeq", "immutable.Range", "immutable.Range.Inclusive")
 
-  private val strictMaps = Set("immutable.Map", "immutable.HashMap", "immutable.TreeMap")
+  private val StrictMaps = Set("immutable.Map", "immutable.HashMap", "immutable.TreeMap")
 
-  private val linear = Set("immutable.List", "immutable.Seq", "Seq")
+  private val Linear = Set("immutable.List", "immutable.Seq", "Seq")
 
-  private val sequences = strictSequences ++ Set("immutable.Seq", "Seq", "IndexedSeq", "immutable.IndexedSeq", "Array")
+  private val Sequences = StrictSequences ++ Set("immutable.Seq", "Seq", "IndexedSeq", "immutable.IndexedSeq", "Array")
 
-  private val primitiveKeyed = Set("immutable.LongMap", "immutable.IntMap")
+  private val PrimitiveKeyed = Set("immutable.LongMap", "immutable.IntMap")
 
-  val identities: Map[String, Set[String]] = Map(
+  val Identities: Map[String, Set[String]] = Map(
     "toSeq"        -> Set("immutable.Seq"),
     "toList"       -> Set("immutable.List"),
     "toVector"     -> Set("immutable.Vector"),
     "toIndexedSeq" -> Set("immutable.IndexedSeq"),
-    "toMap"        -> strictMaps,
+    "toMap"        -> StrictMaps,
     "toSet"        -> Set("immutable.Set")
   )
 
@@ -43,7 +43,7 @@ private[collections] object Catalogue {
     bound  <- map.destructures
   } yield taken == bound).contains(true)
 
-  private def strictReceiver(hit: Hit): Boolean = strictSequences(hit.receiver.name)
+  private def strictReceiver(hit: Hit): Boolean = StrictSequences(hit.receiver.name)
 
   private def notString(hit: Hit): Boolean = hit.steps.forall(_.receiver.name != "String")
 
@@ -51,8 +51,8 @@ private[collections] object Catalogue {
 
   private def negation(negated: Boolean): String = if (negated) "!" else ""
 
-  private val everyElement = "exists and forall stop at the first deciding one"
-  private val sortedTails  = Set("head", "last", "headOption", "lastOption")
+  private val EveryElement = "exists and forall stop at the first deciding one"
+  private val SortedTails  = Set("head", "last", "headOption", "lastOption")
 
   private def oneMinMax(tail: String): String =
     if (tail.startsWith("last"))
@@ -117,9 +117,9 @@ private[collections] object Catalogue {
   private def composed(name: String, functions: Vector[Arg]): String =
     functions.foldLeft(name)((value, function) => function.applied(Source.argument(value)))
 
-  private val hashedSets = Set("immutable.Set", "immutable.HashSet", "mutable.Set", "mutable.HashSet", "Set")
+  private val HashedSets = Set("immutable.Set", "immutable.HashSet", "mutable.Set", "mutable.HashSet", "Set")
 
-  private val hashedMaps = Set("immutable.Map", "immutable.HashMap", "mutable.Map", "mutable.HashMap", "Map")
+  private val HashedMaps = Set("immutable.Map", "immutable.HashMap", "mutable.Map", "mutable.HashMap", "Map")
 
   private def single(hit: Hit, at: Int): Option[Arg] = Option.when(hit.args(at).sizeIs == 1)(hit.args(at).head)
 
@@ -129,11 +129,11 @@ private[collections] object Catalogue {
   }
 
   // fold widens numbers to the type it infers, which map and getOrElse do not
-  private val widening =
+  private val Widening =
     Set("scala.Byte", "scala.Short", "scala.Char", "scala.Long", "scala.Float", "scala.Double")
 
   private def sameType(default: Arg, function: Arg): Boolean =
-    default.valueType.exists(tpe => !widening(tpe) && function.resultType.contains(tpe))
+    default.valueType.exists(tpe => !Widening(tpe) && function.resultType.contains(tpe))
 
   private def comparison(hit: Hit, at: Int, equal: Boolean): Option[Comparison] =
     single(hit, at).flatMap(_.comparison).filter(_.equal == equal)
@@ -143,10 +143,10 @@ private[collections] object Catalogue {
     */
   private def tested(hit: Hit, equal: Boolean): Option[String] =
     comparison(hit, 0, equal).filter(found =>
-      strictSequences(hit.receiver.name) || hashedSets(hit.receiver.name) && found.assignable
+      StrictSequences(hit.receiver.name) || HashedSets(hit.receiver.name) && found.assignable
     ).map(_.constant)
 
-  private val containsMessage = "use contains for equality with a constant"
+  private val ContainsMessage = "use contains for equality with a constant"
 
   private def constantLaw(
       id: String,
@@ -161,14 +161,14 @@ private[collections] object Catalogue {
       idiom = true,
       applies = hit => found(hit).isDefined,
       rewrite = Some((hit, receiver) => render(receiver, found(hit).get)),
-      message = _ => containsMessage
+      message = _ => ContainsMessage
     )
 
   private def constantTest(id: String, method: String, render: (String, String) => String): Law =
     constantLaw(id, method, render, hit => tested(hit, method != "forall"))
 
   private def constantFind(id: String, render: (String, String) => String): Law =
-    constantLaw(id, "find", render, hit => tested(hit, equal = true).filter(_ => hashedSets(hit.receiver.name)))
+    constantLaw(id, "find", render, hit => tested(hit, equal = true).filter(_ => HashedSets(hit.receiver.name)))
       .copy(idiom = false)
 
   /** The keys of a hashed map searched for a constant, which `contains` of the map looks up. */
@@ -180,9 +180,9 @@ private[collections] object Catalogue {
       Vector(Set("keys"), Set(method)),
       into = "contains",
       idiom = true,
-      applies = hit => hit.receiver.keyed && hashedMaps(hit.receiver.name) && constant(hit).isDefined,
+      applies = hit => hit.receiver.keyed && HashedMaps(hit.receiver.name) && constant(hit).isDefined,
       rewrite = Some((hit, receiver) => wrap(s"$receiver.contains(${constant(hit).get})")),
-      message = _ => containsMessage
+      message = _ => ContainsMessage
     )
   }
 
@@ -288,9 +288,9 @@ private[collections] object Catalogue {
       "use String.join instead of reducing a stream by concatenation, which returns an empty text where orElseThrow fails"
     else "use String.join instead of reducing a stream by concatenation"
 
-  private val factories = Map("unmodifiableList" -> "List", "unmodifiableSet" -> "Set", "unmodifiableMap" -> "Map")
+  private val Factories = Map("unmodifiableList" -> "List", "unmodifiableSet" -> "Set", "unmodifiableMap" -> "Map")
 
-  private def copied(hit: Hit): String = s"${factories(hit.method(0))}.copyOf"
+  private def copied(hit: Hit): String = s"${Factories(hit.method(0))}.copyOf"
 
   private def separator(hit: Hit): String = hit.args(1).headOption.fold("\"\"")(_.text)
 
@@ -346,7 +346,7 @@ private[collections] object Catalogue {
       Vector(Set("filter", "filterNot"), Set("isEmpty", "nonEmpty")),
       into = "exists",
       idiom = true,
-      message = hit => s"filtering then ${hit.method(1)} traverses every element; $everyElement"
+      message = hit => s"filtering then ${hit.method(1)} traverses every element; $EveryElement"
     ),
     firstMatch("filter-head-option", "filter", "find"),
     firstMatch("collect-head-option", "collect", "collectFirst"),
@@ -414,7 +414,7 @@ private[collections] object Catalogue {
     ),
     Law(
       "sorted-min-max",
-      Vector(Set("sorted", "sortBy", "sortWith"), sortedTails),
+      Vector(Set("sorted", "sortBy", "sortWith"), SortedTails),
       into = "min",
       applies = hit => (hit.method(0) == "sorted") == hit.args(0).isEmpty,
       message = hit => s"${hit.method(0)} then ${hit.method(1)} sorts every element; ${oneMinMax(hit.method(1))}",
@@ -472,7 +472,7 @@ private[collections] object Catalogue {
       into = "exists",
       idiom = true,
       applies = hit => single(hit, 1).exists(_.literal.exists(_.isInstanceOf[Boolean])),
-      message = _ => s"map then contains traverses every element; $everyElement"
+      message = _ => s"map then contains traverses every element; $EveryElement"
     ),
     Law(
       "fold-true-and-to-forall",
@@ -506,7 +506,7 @@ private[collections] object Catalogue {
       "get-get-or-else",
       Vector(Set("get"), Set("getOrElse")),
       into = "getOrElse",
-      applies = hit => strictMaps(hit.receiver.name) && hit.args(0).sizeIs == 1 && hit.args(1).sizeIs == 1,
+      applies = hit => StrictMaps(hit.receiver.name) && hit.args(0).sizeIs == 1 && hit.args(1).sizeIs == 1,
       rewrite = Some((hit, receiver) => s"$receiver.getOrElse(${hit.args(0).head.text}, ${hit.args(1).head.text})"),
       message = _ => "use getOrElse(key, default)"
     ),
@@ -560,11 +560,11 @@ private[collections] object Catalogue {
     ),
     Law(
       "redundant-collection-conversion",
-      Vector(identities.keySet),
+      Vector(Identities.keySet),
       into = "self",
       applies = hit =>
         !hit.steps.head.retyped &&
-          (identities(hit.method(0))(hit.receiver.name) ||
+          (Identities(hit.method(0))(hit.receiver.name) ||
             (hit.method(0) == "toSeq" && strictReceiver(hit) && hit.chain.asserted &&
               hit.until == hit.chain.steps.size)),
       rewrite = Some((_, receiver) => receiver),
@@ -582,7 +582,7 @@ private[collections] object Catalogue {
       "map-get-emptiness",
       Vector(Set("get"), Set("isEmpty", "nonEmpty", "isDefined")),
       into = "contains",
-      applies = hit => hit.receiver.keyed && !primitiveKeyed(hit.receiver.name) && hit.args(0).sizeIs == 1,
+      applies = hit => hit.receiver.keyed && !PrimitiveKeyed(hit.receiver.name) && hit.args(0).sizeIs == 1,
       rewrite = Some(containsOf(1, "isEmpty")),
       message = _ => "use contains instead of get and an emptiness check"
     ),
@@ -643,7 +643,7 @@ private[collections] object Catalogue {
       Vector(Set("lift", "liftLast")),
       into = "lastOption",
       idiom = true,
-      applies = hit => sequences(hit.receiver.name) && lifted(hit).isDefined,
+      applies = hit => Sequences(hit.receiver.name) && lifted(hit).isDefined,
       rewrite = Some((hit, receiver) => s"$receiver.${lifted(hit).get}Option"),
       message = hit => {
         val method = lifted(hit).get
@@ -655,7 +655,7 @@ private[collections] object Catalogue {
       Vector(Set("apply")),
       into = "head",
       idiom = true,
-      applies = hit => linear(hit.receiver.name) && single(hit, 0).exists(_.literal.contains(0)),
+      applies = hit => Linear(hit.receiver.name) && single(hit, 0).exists(_.literal.contains(0)),
       rewrite = Some((_, receiver) => s"$receiver.head"),
       message = _ => "use head for the first element"
     ),
@@ -664,7 +664,7 @@ private[collections] object Catalogue {
       Vector(Set("applyLast")),
       into = "last",
       idiom = true,
-      applies = hit => linear(hit.receiver.name),
+      applies = hit => Linear(hit.receiver.name),
       rewrite = Some((_, receiver) => s"$receiver.last"),
       message = _ => "use last for the last element"
     ),
@@ -743,7 +743,7 @@ private[collections] object Catalogue {
     ),
     javaOnly(
       "java9-collection-factory",
-      Vector(factories.keySet),
+      Vector(Factories.keySet),
       "copyOf",
       idiom = false,
       hit => s"use ${copied(hit)} instead of ${hit.method(0)} of a copy",

@@ -8,8 +8,8 @@ import java.util.concurrent.TimeUnit
 import scala.util.Using
 
 object CLI {
-  private val usage =
-    "usage: bonsai-analysis --manifest <file> [--generated <glob>]... [--info] [--purity] " +
+  private val Usage =
+    "Usage: bonsai-analysis --manifest <file> [--generated <glob>]... [--info] [--purity] " +
       "[--mode relaxed|strict|audit] " +
       "[--disable <rule>]... [--generated-disable <rule>|*]... [--error <rule>]... [--warn <rule>]... " +
       "[--baseline <file>] [--write-baseline <file>] " +
@@ -65,13 +65,13 @@ object CLI {
     def failing: Set[String] = {
       val fatal = if (mode.strict) Finding.Rule.values.view.collect { case rule if rule.fatal => rule.id }.toSet
       else Set.empty
-      (if (errors("*")) rules else errors) ++ fatal -- nonfatal
+      (if (errors("*")) KnownRules else errors) ++ fatal -- nonfatal
     }
   }
 
-  private val rules         = Finding.Rule.values.map(_.id).toSet
-  private val ruleFlags     = Set("--disable", "--generated-disable", "--warn", "--error")
-  private val wildcardFlags = Set("--generated-disable", "--error")
+  private val KnownRules    = Finding.Rule.values.map(_.id).toSet
+  private val RuleFlags     = Set("--disable", "--generated-disable", "--warn", "--error")
+  private val WildcardFlags = Set("--generated-disable", "--error")
 
   private def disable(rule: String, scope: Report.Scope): Report.Disable =
     Report.Disable(if (rule == "*") Report.Selector.All else Report.Selector.Named(rule), scope)
@@ -116,7 +116,7 @@ object CLI {
 
   private def analyse(args: List[String], options: Options, parallel: Parallel): Either[String, Outcome] =
     for {
-      path     <- options.manifest.toRight(usage)
+      path     <- options.manifest.toRight(Usage)
       manifest <- Manifest.read(path)
       scanned = scanning(manifest)
       keyed   = Option.when(options.record.isEmpty && options.relock.isEmpty)(
@@ -233,7 +233,7 @@ object CLI {
   def parse(args: List[String]): Either[String, Options] = parse(args, Options())
 
   private def positive(name: String, text: String, least: Int): Either[String, Int] =
-    text.toIntOption.filter(_ >= least).toRight(s"a $name is an integer of at least $least, not $text\n$usage")
+    text.toIntOption.filter(_ >= least).toRight(s"a $name is an integer of at least $least, not $text\n$Usage")
 
   /** A pair as written, `<glob>=<glob>`. */
   private def intended(text: String): Either[String, (String, String)] = text.split("=", -1) match {
@@ -243,8 +243,8 @@ object CLI {
 
   private def bounded(options: Options, member: String, max: String, reason: String): Either[String, Options] =
     max.toIntOption.filter(_ > 0) match {
-      case None                           => Left(s"a bounded max is a positive integer, not $max\n$usage")
-      case Some(_) if reason.trim.isEmpty => Left(s"a bounded entry for $member needs a reason\n$usage")
+      case None                           => Left(s"a bounded max is a positive integer, not $max\n$Usage")
+      case Some(_) if reason.trim.isEmpty => Left(s"a bounded entry for $member needs a reason\n$Usage")
       case Some(limit) => Right(options.copy(bounded = options.bounded :+ Complexity.Bounded(member, limit, reason)))
     }
 
@@ -272,12 +272,12 @@ object CLI {
       }
     case "--intended" :: pair :: rest =>
       intended(pair) match {
-        case Left(error)   => Left(s"$error\n$usage")
+        case Left(error)   => Left(s"$error\n$Usage")
         case Right(parsed) => Right(rest -> options.copy(intended = options.intended :+ parsed))
       }
     case "--effects" :: policy :: rest =>
       Purity.Policy.parse(policy) match {
-        case Left(error)   => Left(s"$error\n$usage")
+        case Left(error)   => Left(s"$error\n$Usage")
         case Right(parsed) => Right(rest -> options.copy(policies = options.policies :+ parsed))
       }
   }
@@ -307,10 +307,10 @@ object CLI {
   }
 
   private def ruleArgs(options: Options): PartialFunction[List[String], Step] = {
-    case "--mode" :: mode :: _ if !Mode.values.exists(_.id == mode) => Left(s"unknown mode: $mode\n$usage")
+    case "--mode" :: mode :: _ if !Mode.values.exists(_.id == mode) => Left(s"unknown mode: $mode\n$Usage")
     case "--mode" :: mode :: rest => Right(rest -> options.copy(mode = Mode.values.find(_.id == mode).get))
-    case flag :: rule :: _ if ruleFlags(flag) && !(wildcardFlags(flag) && rule == "*") && !rules(rule) =>
-      Left(s"unknown rule: $rule\n$usage")
+    case flag :: rule :: _ if RuleFlags(flag) && !(WildcardFlags(flag) && rule == "*") && !KnownRules(rule) =>
+      Left(s"unknown rule: $rule\n$Usage")
     case "--disable" :: rule :: rest =>
       Right(rest -> options.copy(disabled = options.disabled + disable(rule, Report.Scope.Everywhere)))
     case "--generated-disable" :: rule :: rest =>
@@ -328,7 +328,7 @@ object CLI {
         .orElse(tuningArgs(options))
         .orElse(ruleArgs(options))
         .lift(args)
-        .getOrElse(Left(s"unknown argument: $other\n$usage"))
+        .getOrElse(Left(s"unknown argument: $other\n$Usage"))
       step match {
         case Left(error)         => Left(error)
         case Right((rest, next)) => parse(rest, next)

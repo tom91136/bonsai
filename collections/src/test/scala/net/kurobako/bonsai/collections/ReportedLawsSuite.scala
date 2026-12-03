@@ -48,7 +48,7 @@ class ReportedLawsSuite extends munit.FunSuite {
 
   for (filter <- List("filter", "filterNot"))
     report(s"$filter then map", "filter-map-to-collect", s"$filter then map is a collect; $guard") {
-      chain("list", step(filter, reading(pair)), step("map", matching(pair)))
+      chain("list", step(filter, reading(Pair)), step("map", matching(Pair)))
     }
 
   for (value <- List(true, false))

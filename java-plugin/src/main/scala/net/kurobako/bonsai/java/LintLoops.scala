@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters.*
 object LintLoops {
 
   /** The lints of the loops. */
-  val lints: Vector[Lint] =
+  val All: Vector[Lint] =
     Vector(LoopToMatch, ConsecutiveIdenticalLoops, TemporaryListIteratedOnce, LoopInvariantCondition)
 
   /** A loop that returns on the first element that matches and a literal otherwise, which a stream match states. */
@@ -262,7 +262,7 @@ object LintLoops {
       val guard     = tree.asInstanceOf[IfTree]
       val condition = guard.getCondition
       (for {
-        loop <- context.ancestors.takeWhile(ancestor => !boundaries(ancestor.getKind)).find(a => Lints.loops(a.getKind))
+        loop <- context.ancestors.takeWhile(ancestor => !boundaries(ancestor.getKind)).find(a => Lints.Loops(a.getKind))
         if guard.elseStatement.isEmpty && body(loop).map(single(_)).exists(_ eq guard)
         reads <- Effects.reads(context, condition)
         if reads.variables.nonEmpty && reads.variables.forall(Effects.local) &&

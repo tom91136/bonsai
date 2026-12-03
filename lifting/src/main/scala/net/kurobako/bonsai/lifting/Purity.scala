@@ -21,13 +21,13 @@ object Purity {
   def stateful(tpe: Type)(using Context): Boolean =
     tpe.derivesFrom(defn.ArrayClass) || Classes.derives(tpe, Stateful*)
 
-  /** Purity from the syntax alone: literals, references to values, operators of the standard library on those, field
+  /** Purity from the syntax alone: literals, references to values, Operators of the standard library on those, field
     * selections, tuples and matches that destructure a tuple or case class are pure, and any other call is not.
     */
   object Syntactic extends Purity {
-    private val operators =
+    private val Operators =
       Set("+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=", "&&", "||", "&", "|", "^", "<<", ">>", ">>>")
-    private val unary = Set("unary_!", "unary_-", "unary_+", "unary_~")
+    private val Unary = Set("unary_!", "unary_-", "unary_+", "unary_~")
     private val Tuple = "_[1-9][0-9]*".r
 
     def lambda(owner: Symbol, definition: tpd.DefDef)(using Context): Boolean =
@@ -39,11 +39,11 @@ object Purity {
       case _: (tpd.Literal | tpd.This)          => true
       case reference: tpd.Ident                 => bound(reference.symbol) || value(reference.symbol)
       case select @ tpd.Select(qualifier, name) =>
-        if (unary(name.toString) && standard(select.symbol)) body(qualifier, bound)
+        if (Unary(name.toString) && standard(select.symbol)) body(qualifier, bound)
         else
           (Tuple.matches(name.toString) || value(select.symbol)) && body(qualifier, bound)
       case tpd.Apply(select @ tpd.Select(left, name), List(right)) =>
-        operators(name.toString) && standard(select.symbol) && body(left, bound) && body(right, bound) &&
+        Operators(name.toString) && standard(select.symbol) && body(left, bound) && body(right, bound) &&
         safeDivision(name.toString, right)
       case tpd.Match(selector, List(tpd.CaseDef(pattern, tpd.EmptyTree, result))) =>
         PatternShapes.irrefutable(pattern, selector.tpe) && body(selector, bound) && body(result, bound)

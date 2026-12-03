@@ -347,7 +347,7 @@ object Smells {
     bare.nonEmpty && Negations(s"${bare.head.toLower}${bare.tail.takeWhile(!_.isUpper)}")
   }
 
-  private val platformRoot = "(?:^|/)(jvm-native|jvm|js|native)/src/(?:main|test)/".r
+  private val PlatformRoot = "(?:^|/)(jvm-native|jvm|js|native)/src/(?:main|test)/".r
 
   // a cross build compiles each platform alone, so one implementation can sit in another platform's sources
   private def platformSeam(abstraction: Abstraction, implementation: String, nodes: Map[String, Node]): Boolean =
@@ -355,7 +355,7 @@ object Smells {
       platform(node.source) != nodes.get(abstraction.node).flatMap(owner => platform(owner.source))
     )
 
-  private def platform(source: String): Option[String] = platformRoot.findFirstMatchIn(source).map(_.group(1))
+  private def platform(source: String): Option[String] = PlatformRoot.findFirstMatchIn(source).map(_.group(1))
 
   // Naming the implementation in a file that uses the abstraction adds a file edge back, which closes a cycle when the
   // implementation's file already reaches that file.

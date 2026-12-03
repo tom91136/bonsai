@@ -13,7 +13,7 @@ import net.kurobako.bonsai.java.Javac.*
 object LintPerformance {
 
   /** The lints of the performance. */
-  val lints: Vector[Lint] =
+  val All: Vector[Lint] =
     Vector(
       StringConcatenationInLoop,
       CollectionSizeInLoop,
@@ -84,7 +84,7 @@ object LintPerformance {
     val positions = context.trees.getSourcePositions
     val made      = for {
       identifier  <- receiver.collect { case identifier: IdentifierTree => identifier }
-      loop        <- context.enclosing(Lints.loops)
+      loop        <- context.enclosing(Lints.Loops)
       element     <- context.namedElement(identifier)
       declaration <- Option(context.trees.getTree(element))
     } yield {
@@ -140,7 +140,7 @@ object LintPerformance {
 
     def check(context: Context, tree: Tree): Vector[Found] =
       iterated(tree).filter(collection =>
-        context.ancestors.exists(outer => Lints.loops.contains(outer.getKind) && iterated(outer).contains(collection))
+        context.ancestors.exists(outer => Lints.Loops.contains(outer.getKind) && iterated(outer).contains(collection))
       ).map(collection =>
         context.found(s"the loop runs over $collection inside another loop over it, which takes quadratic time")
       ).toVector
@@ -228,7 +228,7 @@ object LintPerformance {
     case _                                => None
   }
 
-  private val lists =
+  private val ListTypes =
     Set(
       "java.util.List",
       "java.util.ArrayList",
@@ -239,7 +239,7 @@ object LintPerformance {
 
   /** Whether the type is a list that reads the elements it passes in order, as an array list does. */
   private def isList(tpe: javax.lang.model.`type`.TypeMirror): Boolean = tpe match {
-    case declared: DeclaredType => lists.contains(declared.asElement().toString)
+    case declared: DeclaredType => ListTypes.contains(declared.asElement().toString)
     case _                      => false
   }
 }

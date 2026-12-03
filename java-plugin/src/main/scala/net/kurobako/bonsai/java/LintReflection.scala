@@ -11,7 +11,7 @@ import scala.jdk.CollectionConverters.*
 /** Lints of reflective member access and of code shapes that a named method or constant states more directly. */
 object LintReflection {
 
-  val lints: Vector[Lint] = Vector(ExtractMethod, ReflectionMember, ReflectionInvocation, MagicConstant)
+  val All: Vector[Lint] = Vector(ExtractMethod, ReflectionMember, ReflectionInvocation, MagicConstant)
 
   private val Methods      = Set("getMethod", "getDeclaredMethod")
   private val Constructors = Set("getConstructor", "getDeclaredConstructor")

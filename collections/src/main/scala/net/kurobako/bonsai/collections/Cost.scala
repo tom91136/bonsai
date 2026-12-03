@@ -17,9 +17,9 @@ object Cost {
   def gain(before: Cost, after: Cost): String =
     s"${passes(before.passes)} and ${intermediates(before.allocations - after.allocations)} become ${passes(after.passes)}"
 
-  private val words = Vector("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+  private val Words = Vector("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
-  private def number(n: Int): String = words.applyOrElse(n, (_: Int).toString)
+  private def number(n: Int): String = Words.applyOrElse(n, (_: Int).toString)
 
   private def passes(n: Int): String = s"${number(n)} ${if (n == 1) "pass" else "passes"}"
 

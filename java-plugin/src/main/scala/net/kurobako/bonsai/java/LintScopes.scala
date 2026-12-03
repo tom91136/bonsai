@@ -12,7 +12,7 @@ import scala.jdk.CollectionConverters.*
 /** The lints of values whose nullness and lifetime the JSpecify scope and the code that owns them settle. */
 object LintScopes {
 
-  val lints: Vector[Lint] = Vector(
+  val All: Vector[Lint] = Vector(
     AutoCloseableResource,
     NotNullField
   )

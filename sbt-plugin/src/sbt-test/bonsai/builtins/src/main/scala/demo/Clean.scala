@@ -1,5 +1,5 @@
 package demo
 
 object Clean {
-  val answer: Int = 42
+  val Answer: Int = 42
 }
