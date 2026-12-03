@@ -137,8 +137,8 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
         fieldOrParam(selector, depth = 3).foreach { target =>
           cases.foreach(caseDef => patternStrings(caseDef.pat).foreach(recordComparison(target, _)))
         }
-      case tpd.UnApply(fun, _, pats) =>
-        val owner = fun.symbol.owner.companionClass
+      case tpd.UnApply(fun, _, pats) if fun.symbol.exists =>
+        val owner = Calls.owner(fun.symbol).companionClass
         if (owner.exists && owner.is(Flags.CaseClass)) {
           val params = Calls.termClauses(owner.primaryConstructor).headOption.getOrElse(Nil)
           val key    = calleeKey(owner)
@@ -161,19 +161,19 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
     Calls.peel(tree) match {
       case select: tpd.Select
           if select.symbol.exists && select.symbol.is(Flags.ParamAccessor) &&
-            select.symbol.owner.is(Flags.CaseClass) && !select.symbol.owner.is(Flags.ModuleClass) =>
-        Some((calleeKey(select.symbol.owner), select.symbol.name.toString))
+            Calls.owner(select.symbol).is(Flags.CaseClass) && !Calls.owner(select.symbol).is(Flags.ModuleClass) =>
+        Some((calleeKey(Calls.owner(select.symbol)), select.symbol.name.toString))
       case ident: tpd.Ident if ident.symbol.exists =>
-        val sym = ident.symbol
+        val sym   = ident.symbol
+        val owner = Calls.owner(sym)
         if (sym.is(Flags.Param)) {
-          val owner = sym.owner
-          if (owner.isConstructor && owner.owner.is(Flags.CaseClass))
-            Some((calleeKey(owner.owner), sym.name.toString))
+          if (owner.isConstructor && Calls.owner(owner).is(Flags.CaseClass))
+            Some((calleeKey(Calls.owner(owner)), sym.name.toString))
           else if (owner.is(Flags.Method) && !owner.isConstructor && !owner.is(Flags.Synthetic))
             Some((calleeKey(owner), sym.name.toString))
           else None
-        } else if (sym.is(Flags.ParamAccessor) && sym.owner.is(Flags.CaseClass) && !sym.owner.is(Flags.ModuleClass))
-          Some((calleeKey(sym.owner), sym.name.toString))
+        } else if (sym.is(Flags.ParamAccessor) && owner.is(Flags.CaseClass) && !owner.is(Flags.ModuleClass))
+          Some((calleeKey(owner), sym.name.toString))
         else if (depth > 0 && locals.get(sym).exists(!_.isEmpty)) fieldOrParam(locals(sym), depth - 1)
         else None
       case _ => None

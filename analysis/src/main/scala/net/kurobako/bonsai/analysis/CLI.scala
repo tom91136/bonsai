@@ -9,7 +9,7 @@ import scala.util.Using
 
 object CLI {
   private val Usage =
-    "Usage: bonsai-analysis --manifest <file> [--generated <glob>]... [--info] [--purity] " +
+    "usage: bonsai-analysis --manifest <file> [--generated <glob>]... [--info] [--purity] " +
       "[--mode relaxed|strict|audit] " +
       "[--disable <rule>]... [--generated-disable <rule>|*]... [--error <rule>]... [--warn <rule>]... " +
       "[--baseline <file>] [--write-baseline <file>] " +
