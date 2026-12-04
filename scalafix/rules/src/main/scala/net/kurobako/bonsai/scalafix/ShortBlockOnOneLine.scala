@@ -32,9 +32,9 @@ class ShortBlockOnOneLine extends SyntacticRule("ShortBlockOnOneLine") {
   private val UpdateOperators = Set("+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", ">>>=", "++=", "--=")
 
   private def update(term: Term): Boolean = term match {
-    case _: Term.Assign               => true
-    case Term.ApplyInfix(_, op, _, _) => UpdateOperators(op.value)
-    case _                            => false
+    case _: Term.Assign         => true
+    case infix: Term.ApplyInfix => UpdateOperators(infix.op.value)
+    case _                      => false
   }
 
   private def oneLine(block: Term.Block): Option[String] = block.stats match {
