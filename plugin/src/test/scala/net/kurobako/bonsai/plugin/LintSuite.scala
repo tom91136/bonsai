@@ -3833,6 +3833,20 @@ class LintSuite extends FunSuite {
     assert(circeRaw.forall(_.contains("derives Codec")), circeRaw.mkString("\n"))
   }
 
+  test("untyped-json skips applications whose selection has no symbol") {
+    val source =
+      """package io.circe { trait Codec[A] }
+        |package app {
+        |  object Poly {
+        |    def run(emit: [b] => (String, List[b]) => Ordering[b] ?=> Int): Int = {
+        |      given Ordering[Int] = Ordering.Int
+        |      emit[Int]("a", Nil)
+        |    }
+        |  }
+        |}""".stripMargin
+    assertEquals(tagged(warningsAt("src/main/scala/app/Poly.scala", source), "untyped-json"), Nil)
+  }
+
   test("multi-line embedded documents and build output paths are reported in main sources only") {
     val q      = "\"\"\""
     val source =

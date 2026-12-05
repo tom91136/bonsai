@@ -291,7 +291,7 @@ private class Literals(checks: Checks)(using Context) {
       )
 
   private def checkApplication(application: tpd.Apply): Unit =
-    directSelect(application.fun).foreach { select =>
+    directSelect(application.fun).filter(_.symbol.exists).foreach { select =>
       val owner    = Calls.qualified(select.symbol.owner)
       val name     = select.symbol.name.toString
       val receiver = select.qualifier.tpe.widenDealias
