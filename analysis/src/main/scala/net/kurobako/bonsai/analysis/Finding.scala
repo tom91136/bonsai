@@ -114,6 +114,7 @@ object Finding {
     val MisplacedMember: Rule         = rule("misplaced-member")
     val HiddenParameter: Rule         = rule("hidden-parameter")
     val SatelliteType: Rule           = rule("satellite-type")
+    val DownstreamOnly: Rule          = rule("downstream-only")
     val EnumDispatchFunction: Rule    = rule("enum-dispatch-function")
     val ParallelFamily: Rule          = rule("parallel-family")
     val MirroredCases: Rule           = rule("mirrored-cases")

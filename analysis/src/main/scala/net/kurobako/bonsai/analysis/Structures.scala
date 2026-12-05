@@ -232,14 +232,8 @@ object Structures {
     }
   }
 
-  @annotation.tailrec
-  private def outermost(nodes: Map[String, Node], key: String): String = nodes.get(key).flatMap(_.outer) match {
-    case Some(outer) => outermost(nodes, outer)
-    case None        => key
-  }
-
   private def pkg(name: String, nodes: Map[String, Node]): String =
-    outermost(nodes, name).split('.').init.mkString(".")
+    Node.outermost(nodes, name).split('.').init.mkString(".")
 
   private def bases(concretes: Vector[Concrete], nodes: Map[String, Node]): Vector[Finding] = {
     val subclasses        = concretes.flatMap(concrete => concrete.parents.map(_ -> concrete)).groupMap(_._1)(_._2)
@@ -305,18 +299,15 @@ object Structures {
   private def satellites(model: Model, graph: Graph): Vector[Finding] = {
     val nodes                   = graph.nodes
     def production(key: String) = nodes.get(key).isProduction
-    val links                   = graph.edges.toVector
-      .flatMap((from, targets) => targets.map(target => outermost(nodes, from) -> outermost(nodes, target)))
-      .distinct
-      .filter((from, to) => from != to && production(from) && production(to))
-    val linked = links.toSet
-    val users  = links.groupMap(_._2)(_._1)
-    val uses   = links.groupMap(_._1)(_._2)
-    val named  = model.signatures.flatMap(signature =>
+    val links                   = graph.units.filter((from, to) => production(from) && production(to))
+    val linked                  = links.toSet
+    val users                   = links.groupMap(_._2)(_._1)
+    val uses                    = links.groupMap(_._1)(_._2)
+    val named                   = model.signatures.flatMap(signature =>
       nodes.get(signature.named).map(node =>
         (
-          outermost(nodes, signature.owner),
-          outermost(nodes, signature.named),
+          Node.outermost(nodes, signature.owner),
+          Node.outermost(nodes, signature.named),
           node.outer.nonEmpty,
           signature.result
         )

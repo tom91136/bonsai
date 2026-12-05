@@ -69,6 +69,7 @@ object Report {
       () => Smells.findings(result.smells, result.algebra.products, nodes, result.hot, result.graph.edges),
       () => Designs.findings(result.designs, nodes, result.graph.edges),
       () => Structures.findings(result.structures, result.graph),
+      () => Downstream.findings(result.structures, result.members, result.graph),
       () => Equality.findings(result.equality, nodes),
       () => Clones.findings(result.clones, nodes, intended, result.graph.edges),
       () => {

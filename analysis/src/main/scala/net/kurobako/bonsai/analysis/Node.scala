@@ -11,6 +11,13 @@ object Node {
         case None            => false
       })
 
+  /** The type `key` is declared in, at any depth, or `key` itself when it is declared at the top level. */
+  @annotation.tailrec
+  def outermost(nodes: collection.Map[String, Node], key: String): String = nodes.get(key).flatMap(_.outer) match {
+    case Some(outer) => outermost(nodes, outer)
+    case None        => key
+  }
+
   extension (node: Option[Node]) {
     def isTest: Boolean       = node.exists(_.test)
     def isProduction: Boolean = node.exists(!_.test)

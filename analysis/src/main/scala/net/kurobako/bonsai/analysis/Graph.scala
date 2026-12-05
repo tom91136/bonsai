@@ -47,6 +47,13 @@ case class Graph(
 
   lazy val edges: Map[String, Set[String]] = Maps.join(declared, bodies.groupMapReduce(_._1.node)(_._2)(_ ++ _))(_ ++ _)
 
+  /** The references from one top-level type or definition to another, as pairs of the user and what it uses. */
+  lazy val units: Vector[(String, String)] =
+    edges.toVector
+      .flatMap((from, targets) => targets.map(target => Node.outermost(nodes, from) -> Node.outermost(nodes, target)))
+      .distinct
+      .filter((from, to) => from != to)
+
   /** The names of the types that are roots, whatever their kind. */
   lazy val rooted: Set[String] = roots.map(_.name)
 }
