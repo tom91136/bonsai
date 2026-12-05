@@ -35,7 +35,7 @@ class BannedSyntax extends SemanticRule("BannedSyntax") {
     else
       ancestry.ancestors(term).collectFirst {
         case owner: Defn.Object if owner.name.value == term.init.tpe.syntax =>
-          Symbol(owner.name.symbol.value.stripSuffix(".") + "#")
+          definitions.classOf(owner.name.symbol)
       }.getOrElse(symbol)
   }
 
@@ -66,7 +66,7 @@ class BannedSyntax extends SemanticRule("BannedSyntax") {
   // reaches the same code, while inside a companion with a custom apply only new reaches the constructor.
   private def constructs(term: Term.New)(using SemanticDocument): Boolean = {
     val created   = constructed(term)
-    val companion = Symbol(created.value.stripSuffix("#") + ".")
+    val companion = definitions.companion(created)
     val reachable = !definitions.info(created).exists(_.isCase) || ancestry.ancestors(term).exists {
       case owner: Defn.Object => owner.name.symbol == companion
       case _                  => false

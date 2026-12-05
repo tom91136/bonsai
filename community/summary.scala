@@ -1,6 +1,7 @@
 // Compares a run with the previous one and renders the job summary.
 
 import java.nio.charset.StandardCharsets.ISO_8859_1
+import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -19,11 +20,14 @@ case class Row(
     setAside: Vector[Failure] = Vector.empty
 ) {
   def name: String              = output.name
-  def fullyUnsupported: Boolean = output.modules.nonEmpty && unsupported.size == output.modules.size
+  def fullyUnsupported: Boolean = allUnsupported(output.modules, unsupported)
   def regressed: Boolean        = !fullyUnsupported && before.exists(_.status == "ok") && output.status != "ok" &&
     output.status != SbtDownloadFailed && !(output.build.contains(0) && failures.isEmpty && setAside.nonEmpty)
   def red: Boolean = !fullyUnsupported && (failures.nonEmpty || regressed)
 }
+
+def allUnsupported(modules: Vector[Scala3Module], unsupported: Vector[Scala3Module]): Boolean =
+  modules.nonEmpty && unsupported.size == modules.size
 
 case class Changes(name: String, added: Vector[String], removed: Vector[String]) {
   def size: Int = added.size + removed.size
@@ -64,9 +68,8 @@ def rows(
     val unsupported    = Scala3.unsupportedModules(output.modules, supported)
     val unsupportedIds = output.manifests.filter(m => m.modules.nonEmpty && m.modules.forall(unsupported.contains))
       .map(_.id).toSet
-    val fully                = output.modules.nonEmpty && unsupported.size == output.modules.size
     val (setAside, failures) =
-      if (fully) (Health.assess(output), Vector.empty)
+      if (allUnsupported(output.modules, unsupported)) (Health.assess(output), Vector.empty)
       else Health.assess(output).partition(failure => failure.source.exists(unsupportedIds.contains))
     Row(
       kept,
@@ -87,25 +90,19 @@ def findingChanges(all: Vector[Row]): Vector[Changes] =
   }.filter(_.size > 0).sortBy(c => (-c.size, c.name))
 
 def readPrevious(dir: Path): Map[String, Before] =
-  if (!Files.isDirectory(dir)) Map.empty
-  else {
-    val stream = Files.list(dir)
-    try
-      stream.iterator.asScala.filter(Files.isDirectory(_)).flatMap { project =>
-        val status   = project.resolve("status")
-        val findings = project.resolve("findings")
-        val version  = project.resolve("sbt-version")
-        Option.when(Files.isRegularFile(status))(
-          project.getFileName.toString -> Before(
-            Files.readString(status, ISO_8859_1).trim,
-            if (Files.isRegularFile(findings)) Files.readAllLines(findings, ISO_8859_1).asScala.toVector
-            else Vector.empty,
-            Option.when(Files.isRegularFile(version))(Files.readString(version, ISO_8859_1).trim)
-          )
-        )
-      }.toMap
-    finally stream.close()
-  }
+  listed(dir, Files.isDirectory(_)).flatMap { project =>
+    val status   = project.resolve("status")
+    val findings = project.resolve("findings")
+    val version  = project.resolve("sbt-version")
+    Option.when(Files.isRegularFile(status))(
+      project.getFileName.toString -> Before(
+        Files.readString(status, ISO_8859_1).trim,
+        if (Files.isRegularFile(findings)) Files.readAllLines(findings, ISO_8859_1).asScala.toVector
+        else Vector.empty,
+        Option.when(Files.isRegularFile(version))(readVersion(version))
+      )
+    )
+  }.toMap
 
 def writeBaseline(outputs: Vector[Output], from: Path, dir: Path, previous: Map[String, Before] = Map.empty): Unit =
   outputs.foreach { output =>
@@ -120,9 +117,9 @@ def writeBaseline(outputs: Vector[Output], from: Path, dir: Path, previous: Map[
     if (Files.isRegularFile(timings))
       Files.copy(timings, target.resolve("timings.tsv"), StandardCopyOption.REPLACE_EXISTING)
     val version = from.resolve(output.name).resolve("sbt-version")
-    Option.when(Files.isRegularFile(version))(Files.readString(version, ISO_8859_1).trim)
+    Option.when(Files.isRegularFile(version))(readVersion(version))
       .orElse(earlier.flatMap(_.sbtVersion))
-      .foreach(v => Files.writeString(target.resolve("sbt-version"), s"$v\n", ISO_8859_1))
+      .foreach(v => Files.writeString(target.resolve("sbt-version"), s"$v\n", UTF_8))
   }
 
 def latestBaseline(artifacts: String, branch: String, exclude: String): Option[String] =
@@ -218,8 +215,7 @@ def render(
   val absent = all.filter(_.missing.nonEmpty).sortBy(_.name)
   add(s"## Classes missing from the project's classpath (${absent.size} projects)\n\n")
   absent.foreach { row =>
-    val shown = row.missing.take(10) ++ Option.when(row.missing.size > 10)(s"... and ${row.missing.size - 10} more")
-    add(s"### ${row.name}\n\n${fenced(shown)}\n")
+    add(s"### ${row.name}\n\n${fenced(Health.limited(row.missing, 10))}\n")
   }
 
   add(s"## Regressions (${regressions.size})\n\n")

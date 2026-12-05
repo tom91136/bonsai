@@ -204,8 +204,9 @@ private class DataFlow(context: Context) {
     * elements that the type of its uses may not.
     */
   private def arrayType(tree: ExpressionTree): Option[ArrayType] = {
-    val declaredType = Lints.unparenthesised(tree) match {
-      case _: IdentifierTree | _: MemberSelectTree => element(Lints.unparenthesised(tree)).map(_.asType)
+    val inner        = Lints.unparenthesised(tree)
+    val declaredType = inner match {
+      case _: IdentifierTree | _: MemberSelectTree => element(inner).map(_.asType)
       case _                                       => None
     }
     declaredType.orElse(context.attributedType(tree)).collect { case array: ArrayType => array }
@@ -213,7 +214,7 @@ private class DataFlow(context: Context) {
 
   /** The type a variable declares for the array its initializer lists. */
   private def initialized(newArray: NewArrayTree): Option[TypeMirror] =
-    Option(context.trees.getPath(context.unit, newArray)).map(_.getParentPath).flatMap { parent =>
+    context.pathOf(newArray).map(_.getParentPath).flatMap { parent =>
       parent.getLeaf match {
         case variable: VariableTree => element(variable).map(_.asType)
         case _                      => None
@@ -268,9 +269,9 @@ private class DataFlow(context: Context) {
     */
   private def creation: Option[TreePath] =
     root
-      .flatMap(method => Option(context.trees.getPath(context.unit, method)))
+      .flatMap(context.pathOf(_))
       .flatMap(enclosingLocalClass(_))
-      .orElse(lambdas.lastOption.flatMap(lambda => Option(context.trees.getPath(context.unit, lambda))))
+      .orElse(lambdas.lastOption.flatMap(context.pathOf(_)))
 
   /** The class declaration of the outermost local or anonymous class that holds the path, if any. */
   private def enclosingLocalClass(path: TreePath): Option[TreePath] =
@@ -520,7 +521,7 @@ private class DataFlow(context: Context) {
   @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   private def assignedIn(tree: Tree): Set[Element] = {
     val found = mutable.Set.empty[Element]
-    val root  = Option(context.trees.getPath(context.unit, tree))
+    val root  = context.pathOf(tree)
     root.foreach { path =>
       new TreePathScanner[Unit, Unit] {
         private def note(target: ExpressionTree): Unit =
@@ -884,7 +885,7 @@ private class DataFlow(context: Context) {
 
   /** Methods whose result the JDK promises to be non-null, which the compiler does not annotate for JSpecify. */
   private def knownNonNull(method: ExecutableElement): Boolean = {
-    val owner = method.enclosing.map(_.toString).getOrElse("")
+    val owner = Lints.owner(method).getOrElse("")
     DataFlow.NonNullResults.get(owner).exists(_.contains(method.getSimpleName.toString))
   }
 
@@ -940,9 +941,10 @@ private class DataFlow(context: Context) {
         case _                                     => None
       }
     method.getParameters.asScala.zip(Lints.arguments(invocation)).view.flatMap { (parameter, argument) =>
-      val actual = Lints.unparenthesised(argument) match {
+      val inner  = Lints.unparenthesised(argument)
+      val actual = inner match {
         case _: IdentifierTree | _: MemberSelectTree =>
-          element(Lints.unparenthesised(argument)).map(_.asType).orElse(context.attributedType(argument))
+          element(inner).map(_.asType).orElse(context.attributedType(argument))
         case other => context.attributedType(other)
       }
       actual.flatMap(unify(parameter.asType, _))

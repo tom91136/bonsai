@@ -46,6 +46,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
   private val Yields          = Set("map", "flatMap", "foreach")
   private val Components      = Set("_1", "_2", "_3")
   private val Filters         = Set("filter", "withFilter")
+  private val Unzips          = Set("unzip", "unzip3")
 
   /** The maximal chains under `root`, innermost arguments included, that call a standard collection method; `owner` is
     * the method the code belongs to, and `descend` says whether the trees under a tree are read.
@@ -128,7 +129,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
           val result   =
             if (found.guard) adjusted.copy(strict = false)
             else if (found.lowered) kinds.scalar
-            else if (Set("unzip", "unzip3")(found.method)) kinds.pair
+            else if (Unzips(found.method)) kinds.pair
             else kinds.of(found.end.tpe).getOrElse(kinds.scalar)
           (
             built :+ Step(
@@ -503,7 +504,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
           val shown = visible(tree)
           (name, found.lists) match {
             case ("foldLeft", List(List(initial), List(function)))
-                if foldPredicate(function).isDefined && isTrue(initial) =>
+                if foldPredicate(function).isDefined && isLiteral(initial, true) =>
               Some(Link(
                 tree,
                 shown,
@@ -601,7 +602,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
               case List(
                     tpd.CaseDef(pattern, tpd.EmptyTree, accepted),
                     tpd.CaseDef(tpd.Ident(wildcard), tpd.EmptyTree, rejected)
-                  ) if wildcard.toString == "_" && isTrue(accepted) && isFalse(rejected) =>
+                  ) if wildcard.toString == "_" && isLiteral(accepted, true) && isLiteral(rejected, false) =>
                 Some(if (PatternShapes.irrefutable(pattern, parameter.info)) Filtering.Irrefutable
                 else Filtering.Refutable)
               case List(tpd.CaseDef(_, tpd.EmptyTree, _)) => Some(Filtering.Guard)
@@ -628,15 +629,12 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     }
     body match {
       case tpd.Block(stats, tpd.Apply(constructor, arguments))
-          if stats.nonEmpty && tupleApply(constructor.symbol) && stats.forall(_.isInstanceOf[tpd.ValDef]) &&
+          if stats.nonEmpty && Calls.tuple(constructor.symbol) && stats.forall(_.isInstanceOf[tpd.ValDef]) &&
             arguments.forall(argument => Calls.peelInlined(argument).isInstanceOf[tpd.Ident]) =>
         Some(stats.collect { case value: tpd.ValDef => value.rhs })
       case _ => None
     }
   }
-
-  private def tupleApply(symbol: Symbol): Boolean =
-    symbol.exists && symbol.name.toString == "apply" && defn.isTupleClass(symbol.owner.linkedClass)
 
   /** The map to a tuple that carries the values bound with `=` to the guard that follows: read through when its values
     * are pure, and otherwise the end of the chain.
@@ -671,13 +669,8 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
       }
     }
 
-  private def isTrue(tree: tpd.Tree): Boolean = Calls.peelInlined(tree) match {
-    case tpd.Literal(constant) => constant.value == true
-    case _                     => false
-  }
-
-  private def isFalse(tree: tpd.Tree): Boolean = Calls.peelInlined(tree) match {
-    case tpd.Literal(constant) => constant.value == false
+  private def isLiteral(tree: tpd.Tree, value: Boolean): Boolean = Calls.peelInlined(tree) match {
+    case tpd.Literal(constant) => constant.value == value
     case _                     => false
   }
 

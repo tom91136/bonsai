@@ -89,15 +89,16 @@ private class Effects(checks: Checks)(using Context) {
     case _ => None
   }
 
+  @annotation.tailrec
+  private def unwrapImplicits(current: tpd.Tree): tpd.Tree = current match {
+    case tpd.Apply(inner: tpd.Apply, _) if inner.tpe.widen.isImplicitMethod => unwrapImplicits(inner)
+    case tpd.TypeApply(inner, _)                                            => unwrapImplicits(inner)
+    case other                                                              => other
+  }
+
   private def unwrapEffect(tree: tpd.Tree): Option[(String, Type)] = {
     val peeled = Calls.peelInlined(tree)
     effectType(peeled.tpe).orElse {
-      @annotation.tailrec
-      def unwrapImplicits(current: tpd.Tree): tpd.Tree = current match {
-        case tpd.Apply(inner: tpd.Apply, _) if inner.tpe.widen.isImplicitMethod => unwrapImplicits(inner)
-        case tpd.TypeApply(inner, _)                                            => unwrapImplicits(inner)
-        case other                                                              => other
-      }
       unwrapImplicits(peeled) match {
         case tpd.Apply(wrapper, List(inner))
             if wrapper.symbol.exists &&
@@ -110,13 +111,7 @@ private class Effects(checks: Checks)(using Context) {
 
   private def mappedEffect(function: tpd.Tree): Option[(String, Type)] =
     Calls.selected(function).filter(_.name == nme.map).flatMap(select => unwrapEffect(select.qualifier)).orElse {
-      @annotation.tailrec
-      def unwrap(current: tpd.Tree): tpd.Tree = current match {
-        case tpd.TypeApply(inner, _)                                            => unwrap(inner)
-        case tpd.Apply(inner: tpd.Apply, _) if inner.tpe.widen.isImplicitMethod => unwrap(inner)
-        case other                                                              => other
-      }
-      unwrap(function) match {
+      unwrapImplicits(function) match {
         case tpd.Apply(inner, List(receiver))
             if inner.symbol.exists && inner.symbol.name == nme.map && inner.symbol.is(Flags.ExtensionMethod) =>
           effectType(receiver.tpe)

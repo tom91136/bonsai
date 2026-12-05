@@ -603,7 +603,7 @@ private class LintPhase(
   private def positional(unapply: tpd.UnApply)(using Context): Unit = {
     val extractor = unapply.fun.symbol
     val cls       = extractor.owner.companionClass
-    val fields    = Calls.termClauses(cls.primaryConstructor).headOption.getOrElse(Nil)
+    val fields    = Calls.constructorParameters(cls)
     val matched   = fields.zip(unapply.patterns).filterNot((_, pattern) => PatternShapes.ignored(pattern))
     val skipped   = unapply.patterns.count(PatternShapes.ignored(_))
     // A named pattern reaches the typed tree positionally, with the fields it omits filled by synthetic wildcards.

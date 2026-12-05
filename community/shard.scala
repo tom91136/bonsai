@@ -1,6 +1,8 @@
 #!/usr/bin/env -S scala-cli shebang --server=false
 //> using scala 3.8.4
 //> using dep com.lihaoyi::ujson:4.4.3
+//> using file names.scala
+//> using file projects.scala
 // Runs the projects of one shard one after another within a time budget, through run.scala.
 // usage: shard.scala <projects.jsonl> <shard> <of> <budget seconds> <per-project timeout seconds> [run.scala options]
 // A project is a JSON object per line: {"url": ..., "ref": ..., "java": 17, "sbt": ["++3.3.8"], "name": ...};
@@ -12,25 +14,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import scala.jdk.CollectionConverters.*
 
-def text(value: ujson.Value): String = value match {
-  case ujson.Str(s) => s
-  case ujson.Num(n) => if (n.isWhole) n.toLong.toString else n.toString
-  case other        => ujson.write(other)
-}
-
-def optional(project: ujson.Value, key: String): String = project.obj.get(key) match {
-  case None | Some(ujson.Null) | Some(ujson.False) => ""
-  case Some(value)                                 => text(value)
-}
-
 def flaky(status: String): Boolean = Set("clone-failed", "sbt-download-failed", "runner-error", "").contains(status)
-
-def derivedName(url: String): String =
-  url
-    .replaceFirst("/+$", "")
-    .replaceFirst("\\.git$", "")
-    .replaceFirst(".*[:/]([^/]+/[^/]+)$", "$1")
-    .replace("/", "__")
 
 @main def shard(args: String*): Unit = {
   if (args.length < 5) {
@@ -46,11 +30,13 @@ def derivedName(url: String): String =
   val budget     = args(3).toLong
   val perProject = args(4).toLong
   val passed     = args.drop(5)
-  val out        = passed.indices.filter(passed(_) == "--out").foldLeft("community-out") { (_, i) =>
-    passed.lift(i + 1).getOrElse {
-      System.err.println("--out: missing value")
-      sys.exit(1)
-    }
+  val out        = passed.lastIndexOf("--out") match {
+    case -1 => "community-out"
+    case i  =>
+      passed.lift(i + 1).getOrElse {
+        System.err.println("--out: missing value")
+        sys.exit(1)
+      }
   }
 
   val started       = System.nanoTime()
@@ -72,7 +58,7 @@ def derivedName(url: String): String =
         (if (name.nonEmpty) Vector("--name", name) else Vector.empty) ++
         (if (tag.nonEmpty) Vector("--tag", tag) else Vector.empty) ++
         sbt.flatMap(Vector("--sbt", _))
-      val derived                        = if (name.nonEmpty) name else derivedName(url)
+      val derived                        = nameOf(project)
       def limit                          = (budget - seconds - 600).min(perProject)
       def attempt(timeout: Long): String = {
         val command = Vector(here.resolve("run.scala").toString) ++ run ++ Vector("--timeout", timeout.toString) ++

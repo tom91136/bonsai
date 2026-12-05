@@ -139,7 +139,7 @@ object Structures {
 
   private def stutters(stutters: Vector[Stutter], nodes: Map[String, Node]): Vector[Finding] = stutters.flatMap {
     stutter =>
-      val read = if (stutter.accesses > 0) s", as ${counted(stutter.accesses, "place")} do" else ""
+      val read = if (stutter.accesses > 0) s", as ${Finding.counted(stutter.accesses, "place")} do" else ""
       Finding.at(
         nodes,
         stutter.node,
@@ -201,7 +201,7 @@ object Structures {
       }.groupMapReduce(identity)(_ => 1)(_ + _)
       val dependents = weighted.keys.groupMap(_._2)(_._1)
       // The files that depend on a file, directly or not, form a group nothing outside it depends on.
-      val uppers = sources.toVector.sorted.map(start => reach(List(start), dependents.getOrElse(_, Nil), Set(start)))
+      val uppers = sources.toVector.sorted.map(start => Graph.reachable(dependents.getOrElse(_, Nil), Set(start)))
       val splits = uppers.distinct.flatMap { group =>
         val rest     = sources -- group
         val crossing = weighted.collect { case ((from, to), count) if group(from) && rest(to) => count }.sum
@@ -219,20 +219,11 @@ object Structures {
           members.collect { case node if group(node.source) => node.name }.min,
           Finding.Rule.PackageSplitCandidate,
           s"in $pkg, ${group.size} files (${Finding.listed(group.toVector.map(base(_)).sorted, Shown)}) depend on " +
-            s"${rest.size} others through ${counted(crossing, "reference")}, which never depend back; give them a subpackage",
+            s"${rest.size} others through ${Finding.counted(crossing, "reference")}, which never depend back; give them a subpackage",
           Finding.Level.Info
         )
       }
     }
-  }
-
-  /** `seen` with everything `next` leads to from `todo`, directly or not. */
-  @annotation.tailrec
-  private def reach(todo: List[String], next: String => Iterable[String], seen: Set[String]): Set[String] = todo match {
-    case Nil          => seen
-    case head :: rest =>
-      val found = next(head).filterNot(seen).toSet
-      reach(found.toList ++ rest, next, seen ++ found)
   }
 
   @annotation.tailrec
@@ -246,7 +237,7 @@ object Structures {
 
   private def bases(concretes: Vector[Concrete], nodes: Map[String, Node]): Vector[Finding] = {
     val subclasses        = concretes.flatMap(concrete => concrete.parents.map(_ -> concrete)).groupMap(_._1)(_._2)
-    def test(key: String) = nodes.get(key).exists(_.test)
+    def test(key: String) = nodes.get(key).isTest
     concretes.view.filter(_.unconstructed).flatMap { concrete =>
       subclasses.getOrElse(concrete.name, Vector.empty) match {
         // A test double extends what main code constructs elsewhere.
@@ -273,7 +264,7 @@ object Structures {
       val component = names.toVector.sorted.foldLeft(Map.empty[String, Set[String]]) { (found, name) =>
         if (found.contains(name)) found
         else {
-          val connected = reach(List(name), adjacent.getOrElse(_, Vector.empty), Set(name))
+          val connected = Graph.reachable(adjacent.getOrElse(_, Vector.empty), Set(name))
           found ++ connected.map(_ -> connected)
         }
       }
@@ -307,7 +298,7 @@ object Structures {
     */
   private def satellites(model: Model, graph: Graph): Vector[Finding] = {
     val nodes                   = graph.nodes
-    def production(key: String) = nodes.get(key).exists(!_.test)
+    def production(key: String) = nodes.get(key).isProduction
     val links                   = graph.edges.toVector
       .flatMap((from, targets) => targets.map(target => outermost(nodes, from) -> outermost(nodes, target)))
       .distinct
@@ -366,12 +357,12 @@ object Structures {
       val roots = graph.rooted(node.name)
       val entry = roots && launchers(node.name)
       model.extents.get(node.name).flatMap { lines =>
-        val size    = s"${Finding.simple(node.name)} is ${counted(lines, "line")}"
+        val size    = s"${Finding.simple(node.name)} is ${Finding.counted(lines, "line")}"
         val hosting = hostable(node, lines)
         val moved   =
           if (entry)
             sole(uses.getOrElse(node.name, Vector.empty)).filter(hosting).map(host =>
-              s"${Finding.simple(node.name)} is an entry point of ${counted(lines, "line")} that only runs ${Finding.simple(host)}" ->
+              s"${Finding.simple(node.name)} is an entry point of ${Finding.counted(lines, "line")} that only runs ${Finding.simple(host)}" ->
                 Some(host)
             )
           else if (roots || by.isEmpty || by.size > Callers) None
@@ -431,8 +422,6 @@ object Structures {
         )
       )
     }
-
-  private def counted(count: Int, noun: String): String = if (count == 1) s"1 $noun" else s"$count ${noun}s"
 
   private def base(path: String): String = path.split('/').last
 }

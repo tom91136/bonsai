@@ -109,6 +109,13 @@ private class Costs(
   private val Cons       = Set("::", "+:")
   private val Compilers  = Set("scala.util.matching.Regex.<init>", "java.util.regex.Pattern$.compile")
 
+  private val Fallbacks     = Set("orElse", "getOrElse")
+  private val Filters       = Set("filter", "withFilter")
+  private val Interpolators = Set("s", "f", "raw")
+  private val ArrayPrepends = Set("+:", "prepended")
+  private val TextAppends   = Set("+", "concat")
+  private val Removals      = Set("remove", "insert", "insertAll")
+
   /** The time and allocation hits of `method`, from its own body and its callees' linear costs. */
   def summary(method: Symbol): Option[Complexity.Bounds] = definitions.get(method).map { definition =>
     val walk = Walk(method, callee => bound(callee).linear)
@@ -416,15 +423,14 @@ private class Costs(
     }
 
     private def applied(application: tpd.Apply, scope: Scope): Unit = {
-      val method    = application.fun.symbol
-      val select    = Calls.selected(application.fun)
-      val arguments = Calls.arguments(application)
-      val callbacks = arguments.flatMap(callback(_))
-      val functions = callbacks.map(_._2)
+      val method             = application.fun.symbol
+      val select             = Calls.selected(application.fun)
+      val arguments          = Calls.arguments(application)
+      val (callbacks, plain) = arguments.partitionMap(argument => callback(argument).toLeft(argument))
+      val functions          = callbacks.map(_._2)
       select.foreach(selected => visit(selected.qualifier, scope))
-      val isFallback = Set("orElse", "getOrElse")(method.name.toString)
+      val isFallback = Fallbacks(method.name.toString)
       val argScope   = if (isFallback) scope.copy(inFallback = true) else scope
-      val plain      = arguments.filter(callback(_).isEmpty)
       plain match {
         case List(condition, body) if Guards(method.fullName.toString) =>
           visit(condition, scope)
@@ -516,7 +522,7 @@ private class Costs(
       * around it, so its output is as large as its work.
       */
     private def dropsOne(name: String, function: tpd.DefDef): Boolean =
-      Set("filter", "withFilter")(name) && function.termParamss.flatten.headOption.exists { parameter =>
+      Filters(name) && function.termParamss.flatten.headOption.exists { parameter =>
         sizes.peeled(function.rhs) match {
           case tpd.Apply(tpd.Select(left, operator), List(right)) if operator.toString == "!=" =>
             (isParameter(left, parameter.symbol) && outside(right)) ||
@@ -576,7 +582,7 @@ private class Costs(
           scope,
           scope
         )
-      } else if (Calls.owner(method).name.toString == "StringContext" && Set("s", "f", "raw")(method.name.toString))
+      } else if (Calls.owner(method).name.toString == "StringContext" && Interpolators(method.name.toString))
         arguments.flatMap {
           case tpd.Typed(tpd.SeqLiteral(elements, _), _) => elements
           case other                                     => List(other)
@@ -615,9 +621,9 @@ private class Costs(
         arguments.headOption
           .map(sizes.size(_, scope).getOrElse(Atoms.Unknown))
           .foreach(copied => emit(Operation.Copy, copied))
-      else if (library.array(tpe) && (Methods.Appends(name) || Prepends(name) || Set("+:", "prepended")(name)))
+      else if (library.array(tpe) && (Methods.Appends(name) || Prepends(name) || ArrayPrepends(name)))
         emit(Operation.Copy, extent)
-      else if (library.text(tpe) && Set("+", "concat")(name)) grown(tree, name, receiver, scope)
+      else if (library.text(tpe) && TextAppends(name)) grown(tree, name, receiver, scope)
       else if (name == "r" && library.text(tpe))
         charge(
           tree,
@@ -630,6 +636,6 @@ private class Costs(
     }
 
     private def front(name: String, arguments: List[tpd.Tree]): Boolean =
-      !Set("remove", "insert", "insertAll")(name) || arguments.headOption.flatMap(sizes.literal(_)).contains(0)
+      !Removals(name) || arguments.headOption.flatMap(sizes.literal(_)).contains(0)
   }
 }

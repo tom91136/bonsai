@@ -185,7 +185,7 @@ object Effects {
     val owner = method.getEnclosingElement
     val fixed = method.getModifiers.contains(Modifier.FINAL) || method.getModifiers.contains(Modifier.PRIVATE) ||
       method.getModifiers.contains(Modifier.STATIC) || owner.getModifiers.contains(Modifier.FINAL) ||
-      owner.getKind.name == "RECORD"
+      owner.getKind == ElementKind.RECORD
     if (!fixed || !method.getParameters.isEmpty) None
     else
       Option(context.trees.getTree(method)) match {

@@ -284,7 +284,7 @@ private[analysis] object JavaConversion {
       callers.view.mapValues(_.toSet).toMap,
       roots.toSet,
       methods.toVector,
-      sites.view.filterKeys(!built.contains(_)).mapValues(_.toVector).toMap,
+      Maps.frozen(sites.view.filterKeys(!built.contains(_))),
       sites.view.filterKeys(built.contains(_)).map((callee, found) =>
         callee -> named(found.toVector, built(callee))
       ).toMap ++ required.flatMap { (callee, product) =>
@@ -441,9 +441,9 @@ private[analysis] object JavaConversion {
   def merge(graph: Graph, collected: Collected): Graph =
     graph.copy(
       nodes = graph.nodes ++ collected.nodes,
-      declared = Graph.union(graph.declared, collected.edges),
+      declared = Maps.join(graph.declared, collected.edges)(_ ++ _),
       roots = graph.roots ++ collected.roots,
-      bodies = Graph.union(graph.bodies, collected.bodies)
+      bodies = Maps.join(graph.bodies, collected.bodies)(_ ++ _)
     )
 
 }

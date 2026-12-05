@@ -1,10 +1,17 @@
 package net.kurobako.bonsai.analysis
 
+import scala.collection.mutable
+
 object Graph {
 
-  /** The sets of `left` with those of `right` added under the same keys. */
-  def union[K](left: Map[K, Set[String]], right: Iterable[(K, Set[String])]): Map[K, Set[String]] =
-    right.foldLeft(left) { case (all, (key, values)) => all.updated(key, all.getOrElse(key, Set.empty) ++ values) }
+  /** The roots with everything `next` leads to from them, directly or not. */
+  private[analysis] def reachable(next: String => Iterable[String], roots: Set[String]): Set[String] = {
+    val visited = mutable.Set.from(roots)
+    val pending = mutable.Queue.from(roots)
+    while (pending.nonEmpty)
+      next(pending.dequeue()).foreach(target => if (visited.add(target)) pending.enqueue(target))
+    visited.toSet
+  }
 }
 
 /** The nodes of a build, the references between them, and the types the program is entered at from outside it.
@@ -38,7 +45,7 @@ case class Graph(
     settle(splices.collect { case (key, targets) if targets.nonEmpty => key }.toSet)
   }
 
-  lazy val edges: Map[String, Set[String]] = Graph.union(declared, bodies.groupMapReduce(_._1.node)(_._2)(_ ++ _))
+  lazy val edges: Map[String, Set[String]] = Maps.join(declared, bodies.groupMapReduce(_._1.node)(_._2)(_ ++ _))(_ ++ _)
 
   /** The names of the types that are roots, whatever their kind. */
   lazy val rooted: Set[String] = roots.map(_.name)

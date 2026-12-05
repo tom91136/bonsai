@@ -66,8 +66,8 @@ private[analysis] class Feeds(callSites: CallSites) {
     val first = Calls.spine(application).nodes.collectFirst { case clause: tpd.Apply => clause }
     if (cls.exists && cls.is(Flags.CaseClass) && first.exists(_ eq application)) {
       val accessors = cls.info.decls.toList.filter(_.is(Flags.ParamAccessor)).map(field => field.name -> field).toMap
-      Calls.termClauses(cls.primaryConstructor).headOption.getOrElse(Nil).zip(application.args).foreach(
-        (parameter, argument) => accessors.get(parameter.name).foreach(follow(argument, _, bound, Nil))
+      Calls.constructorParameters(cls).zip(application.args).foreach((parameter, argument) =>
+        accessors.get(parameter.name).foreach(follow(argument, _, bound, Nil))
       )
     }
   }

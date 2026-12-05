@@ -49,9 +49,7 @@ object Counterparts {
     val pairs = named.values.toVector.flatMap { holders =>
       val sorted = holders.sortBy(_.owner)
       sorted.indices.flatMap(at => sorted.drop(at + 1).map(sorted(at) -> _))
-    }.distinct.sortBy((first, second) => (first.owner, second.owner)).filter((first, second) =>
-      first.types.intersect(second.types).sizeIs >= MinimumTypes
-    )
+    }.distinct.sortBy((first, second) => (first.owner, second.owner))
     pairs.flatMap { (first, second) =>
       val shared = first.types.intersect(second.types)
       Option.when(

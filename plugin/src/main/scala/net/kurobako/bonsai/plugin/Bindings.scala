@@ -75,7 +75,7 @@ private class Bindings(checks: Checks)(using Context) {
       if (inside.size == 1 && !branches.elsewhere.exists(uses(value, _))) {
         val (body, index) = inside.head
         val bound         = branches.patterns.lift(index).fold(Set.empty[Name])(pattern =>
-          pattern.filterSubTrees(_.isInstanceOf[tpd.Bind]).map(_.asInstanceOf[tpd.Bind].name).toSet
+          Trees.binders(pattern).map(_.name).toSet
         )
         val free = definition.rhs.filterSubTrees(_.isInstanceOf[tpd.Ident]).map(_.asInstanceOf[tpd.Ident].name).toSet
         checks(

@@ -135,20 +135,17 @@ private[analysis] class Reads(symbols: Symbols, use: (Symbol, Option[Use]) => Co
   private def hashed(cls: Symbol)(using Context): Boolean = hashedClasses.getOrElseUpdate(
     cls,
     cls.isClass && !sorted(cls) &&
-      derivesFromAny(cls, "scala.collection.Map", "scala.collection.Set", "java.util.Map", "java.util.Set")
+      Classes.derives(cls.typeRef, "scala.collection.Map", "scala.collection.Set", "java.util.Map", "java.util.Set")
   )
 
   private def sorted(cls: Symbol)(using Context): Boolean =
-    derivesFromAny(
-      cls,
+    Classes.derives(
+      cls.typeRef,
       "scala.collection.SortedMap",
       "scala.collection.SortedSet",
       "java.util.SortedMap",
       "java.util.SortedSet"
     )
-
-  private def derivesFromAny(cls: Symbol, names: String*)(using Context): Boolean =
-    names.exists(name => cls.derivesFrom(Classes.required(name)))
 
   // A shown container shows its elements, whose types its type arguments name.
   private def read(types: List[Type], from: Option[Use])(using Context): Unit = {

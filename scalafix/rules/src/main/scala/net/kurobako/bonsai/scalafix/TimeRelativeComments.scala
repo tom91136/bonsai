@@ -28,14 +28,11 @@ class TimeRelativeComments extends SyntacticRule("TimeRelativeComments") {
     case comment: Token.Comment
         if ToolingComments.Directive.findFirstIn(comment.syntax).isEmpty && !Marked.matcher(comment.syntax).find() &&
           Patterns.exists(_.matcher(comment.syntax).find()) =>
-      Patch.lint(
-        Diagnostic(
-          "time-relative-comment",
-          "the comment states a point in time that the code outlives; say what the code does and why",
-          comment.pos,
-          "",
-          LintSeverity.Warning
-        )
+      lint(
+        "time-relative-comment",
+        "the comment states a point in time that the code outlives; say what the code does and why",
+        comment.pos,
+        severity = LintSeverity.Warning
       )
   }.asPatch
 }

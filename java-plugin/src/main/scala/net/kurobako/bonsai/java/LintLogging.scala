@@ -3,9 +3,6 @@ package net.kurobako.bonsai.java
 import com.sun.source.tree.*
 import com.sun.source.tree.Tree.Kind
 import javax.lang.model.element.ExecutableElement
-import javax.lang.model.element.TypeElement
-import net.kurobako.bonsai.java.Javac.*
-import scala.collection.mutable
 
 /** Lints of the log messages of a file. */
 object LintLogging {
@@ -20,22 +17,9 @@ object LintLogging {
     private val Levels = Set("trace", "debug", "info", "warn", "error")
 
     def check(context: Context, tree: Tree): Vector[Found] = {
-      val messages = mutable.ArrayBuffer.empty[(String, Tree)]
-      Scan.foreach(context.unit) {
-        case node: MethodInvocationTree =>
-          context.elementOf(node) match {
-            case method: ExecutableElement
-                if Levels(method.getSimpleName.toString) &&
-                  method.enclosing.exists {
-                    case owner: TypeElement => owner.getQualifiedName.contentEquals("org.slf4j.Logger")
-                    case _                  => false
-                  } =>
-              Lints.arguments(node).headOption.flatMap(Lints.literalText).foreach(text =>
-                messages += ((text, node))
-              )
-            case _ => ()
-          }
-      }
+      val messages = Scan.collect(context.unit, _ => true) {
+        case node: MethodInvocationTree => loggedMessage(context, node)
+      }.flatten
 
       val tokenised = messages.map { case (text, node) => (text, node, words(text)) }
       tokenised.zipWithIndex.flatMap { case ((_, node, mine), index) =>
@@ -45,6 +29,14 @@ object LintLogging {
         }
       }.toVector
     }
+
+    private def loggedMessage(context: Context, node: MethodInvocationTree): Option[(String, Tree)] =
+      context.elementOf(node) match {
+        case method: ExecutableElement
+            if Levels(method.getSimpleName.toString) && Lints.owner(method).contains("org.slf4j.Logger") =>
+          Lints.arguments(node).headOption.flatMap(Lints.literalText).map(text => (text, node))
+        case _ => None
+      }
 
     private def similar(a: Set[String], b: Set[String]): Boolean =
       a.nonEmpty && b.nonEmpty && (a.intersect(b).size.toDouble / a.union(b).size) >= 0.8

@@ -14,7 +14,6 @@ private[analysis] object ClassWorld {
 
 /** The classes `load` finds, read on demand. */
 private[analysis] class ClassWorld(load: String => Option[Array[Byte]]) {
-  private val objectClass     = "java/lang/Object"
   private val classes         = mutable.Map.empty[String, Option[ClassFile]]
   private val ancestries      = mutable.Map.empty[String, Vector[String]]
   private val chains          = mutable.Map.empty[String, Vector[String]]
@@ -119,7 +118,7 @@ private[analysis] class ClassWorld(load: String => Option[Array[Byte]]) {
     }
 
   private def array(name: String): ClassFile =
-    ClassFile(name, Opcodes.ACC_PUBLIC, Some(objectClass), Vector.empty, Vector.empty, Vector.empty, None)
+    ClassFile(name, Opcodes.ACC_PUBLIC, Some(ObjectClass), Vector.empty, Vector.empty, Vector.empty, None)
 
   private def declared(owner: String, name: String, descriptor: String): Option[Target] =
     named(owner).get(name).flatMap(_.find(matches(owner, _, descriptor))).map(Target(owner, _))

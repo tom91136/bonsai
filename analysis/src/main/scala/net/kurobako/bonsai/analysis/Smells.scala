@@ -308,7 +308,7 @@ object Smells {
     val spare = model.spares.flatMap { spare =>
       if (spare.fixed && spare.tuning) None
       else {
-        val calls  = s"${spare.sites.size} ${if (spare.sites.sizeIs == 1) "call" else "calls"}"
+        val calls  = Finding.counted(spare.sites.size, "call")
         val detail =
           if (spare.fixed)
             s"${spare.owner}.${spare.parameter} is never set, as its default is the value at all $calls; " +
@@ -448,7 +448,7 @@ object Smells {
     nodes.get(implementation).exists { node =>
       val users = referrers.getOrElse(abstraction.node, Vector.empty).view.filter(_ != implementation)
         .flatMap(nodes.get(_).map(_.source)).toVector
-      val reached = Liveness.reachable(files, Set(node.source))
+      val reached = Graph.reachable(files.getOrElse(_, Set.empty), Set(node.source))
       users.exists(user => user != node.source && reached(user))
     }
 
@@ -655,11 +655,9 @@ object Smells {
             s"${field.name}: ${field.shape}"
         }.distinct.sorted
     }.filter((_, items) => items.size >= MinimumClumpFields).toVector
-    val support = signatures.flatMap { (method, items) =>
-      val sizes =
-        if (items.size > MaximumClumpSignature) Vector(MinimumClumpFields) else MinimumClumpFields to MaximumClumpFields
-      sizes.flatMap(items.combinations(_).map(_.toSet -> method))
-    }.groupMap(_._1)(_._2)
+    val support = signatures.flatMap((method, items) =>
+      signatureSets(items, MinimumClumpFields).map(_ -> method)
+    ).groupMap(_._1)(_._2)
     val numeric = methods.flatMap(method =>
       (method.fields ++ method.rest).collect {
         case field if field.primitive && field.kind == Algebra.Kind.Number =>
@@ -709,6 +707,11 @@ object Smells {
     }
   }
 
+  private def signatureSets(items: Vector[String], least: Int): Vector[Set[String]] = {
+    val sizes = if (items.size > MaximumClumpSignature) Vector(least) else least to MaximumClumpFields
+    sizes.toVector.flatMap(items.combinations(_).map(_.toSet))
+  }
+
   /** Annotated parameters that three or more command line entry points of a type declare alike, which a case class
     * annotated as an entry point states once, as the argument parser flattens it into each.
     */
@@ -716,11 +719,7 @@ object Smells {
     methods.filter(_.entry.sizeIs >= MinimumEntryFields).groupBy(_.owner).toVector.sortBy(_._1).flatMap {
       (owner, siblings) =>
         val support = siblings.flatMap { method =>
-          val items = method.entry.distinct.sorted
-          val sizes =
-            if (items.size > MaximumClumpSignature) Vector(MinimumEntryFields)
-            else MinimumEntryFields to MaximumClumpFields
-          sizes.flatMap(items.combinations(_).map(_.toSet -> method))
+          signatureSets(method.entry.distinct.sorted, MinimumEntryFields).map(_ -> method)
         }.groupMap(_._1)(_._2)
         val frequent = support.collect {
           case (items, users) if users.size >= MinimumClumpMethods => items -> users.toSet

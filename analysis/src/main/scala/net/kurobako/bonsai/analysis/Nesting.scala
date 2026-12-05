@@ -289,14 +289,7 @@ object Nesting {
 
       def depth(name: String): Int = chain(name).size
 
-      def bundle(name: String): Vector[String] = {
-        @tailrec
-        def gather(pending: Vector[String], found: Vector[String]): Vector[String] = pending match {
-          case next +: rest => gather(rest ++ kids.getOrElse(next, Vector.empty), found :+ next)
-          case _            => found
-        }
-        gather(Vector(name), Vector.empty)
-      }
+      def bundle(name: String): Set[String] = Graph.reachable(kids.getOrElse(_, Vector.empty), Set(name))
 
       // the levels of units inside `name` that stay where they are; those that move answer for their own depth
       def height(name: String, moved: Set[String]): Int = {
@@ -353,7 +346,7 @@ object Nesting {
       val declaration = declarations(name)
       val from        = outer(name)
       val to          = placed(name).owner
-      val bundle      = tree.bundle(name).toSet
+      val bundle      = tree.bundle(name)
       val members     = bundle.toVector.view
       val outside     = members.flatMap(usersOf(_)).filterNot(bundle).toVector.distinct
       val reached     = members.flatMap(uses(_)).filterNot(bundle).toVector.distinct

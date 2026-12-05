@@ -7,7 +7,6 @@ import com.sun.source.util.DocTreeScanner
 import com.sun.source.util.DocTrees
 import com.sun.source.util.TreePath
 import com.sun.source.util.TreePathScanner
-import com.sun.source.util.TreeScanner
 import javax.lang.model.`type`.DeclaredType
 import javax.lang.model.`type`.TypeMirror
 import javax.lang.model.element.Element
@@ -111,7 +110,7 @@ object LintRedundant {
     * and the number of times it names `this` on its own, which shows that it writes the receiver out.
     */
   private def memberStyle(context: Context, block: Tree, kind: Option[ElementKind]): (Int, Int, Int) =
-    Option(context.trees.getPath(context.unit, block)).fold((0, 0, 0)) { blockPath =>
+    context.pathOf(block).fold((0, 0, 0)) { blockPath =>
       def qualifiedSelect(node: Tree): Boolean = node match {
         case select: MemberSelectTree =>
           select.getExpression match {
@@ -142,11 +141,8 @@ object LintRedundant {
   }
 
   /** The names the locals of a block have, which the lints that care of what hides a member read. */
-  private def locals(body: Tree): Set[String] = {
-    val names = mutable.Set.empty[String]
-    Scan.foreach(body) { case node: VariableTree => names += node.getName.toString }
-    names.toSet
-  }
+  private def locals(body: Tree): Set[String] =
+    Scan.collect(body, _ => true) { case node: VariableTree => node.getName.toString }.toSet
 
   /** A value that is boxed although the code does not need it. */
   private object UnnecessaryBoxing extends Lint {
@@ -409,10 +405,7 @@ object LintRedundant {
       var readCount       = 0
 
       def names(tree: Tree): Boolean =
-        Option(context.trees.getPath(
-          context.unit,
-          tree
-        )).flatMap(p => context.trees.namedElement(p)).contains(field)
+        context.pathOf(tree).flatMap(p => context.trees.namedElement(p)).contains(field)
 
       def isField(tree: ExpressionTree): Boolean =
         Lints.unparenthesised(tree) match {
@@ -696,7 +689,7 @@ object LintRedundant {
       }
 
     def check(context: Context, tree: Tree): Vector[Found] = {
-      val text    = context.unit.getSourceFile.getCharContent(true).toString
+      val text    = context.source
       val matcher = Escape.matcher(text)
       val found   = Vector.newBuilder[Found]
       while matcher.find() do {
@@ -719,7 +712,7 @@ object LintRedundant {
     val kinds: Set[Kind] = Set.empty[Tree.Kind]
 
     def check(context: Context, tree: Tree): Vector[Found] =
-      LintRedundant.danglingDocComments(context.unit.getSourceFile.getCharContent(true).toString).map(offset =>
+      LintRedundant.danglingDocComments(context.source).map(offset =>
         Found("the doc comment documents nothing", context.unit, offset)
       )
   }
@@ -771,27 +764,20 @@ object LintRedundant {
     orphans.result()
   }
 
-  // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
-  @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
+  @SuppressWarnings(Array("scalafix:DisableSyntax.var"))
   private def containing(context: Context, offset: Int): Tree = {
     var best      = context.unit: Tree
     var width     = Int.MaxValue
     val positions = context.trees.getSourcePositions
-    new TreeScanner[Unit, Unit] {
-      // The scan reaches every node, so the missing children are tested for null rather than wrapped.
-      @SuppressWarnings(Array("scalafix:DisableSyntax.null"))
-      override def scan(node: Tree, unused: Unit): Unit =
-        if (node ne null) {
-          val start = positions.getStartPosition(context.unit, node)
-          val end   = positions.getEndPosition(context.unit, node)
-          if (start >= 0 && end > start && start <= offset && offset < end && end - start < width) {
-            best = node
-            width = (end - start).toInt
-          }
-          super.scan(node, unused)
-        }
-    }.scan(context.unit, ())
+    Scan.foreach(context.unit) { case node =>
+      val start = positions.getStartPosition(context.unit, node)
+      val end   = positions.getEndPosition(context.unit, node)
+      if (start >= 0 && end > start && start <= offset && offset < end && end - start < width) {
+        best = node
+        width = (end - start).toInt
+      }
+    }
     best
   }
 

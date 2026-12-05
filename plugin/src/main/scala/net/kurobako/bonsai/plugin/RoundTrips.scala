@@ -64,7 +64,7 @@ private class RoundTrips(checks: Checks)(using Context) {
             ))
           )
         }
-        interpolation(application, "s").foreach(parts => renders += Render(scope, parts, application))
+        interpolation(application).foreach(parts => renders += Render(scope, parts, application))
         traverseChildren(tree)
       case matched: tpd.Match =>
         matched.cases.foreach(_.pat.foreachSubTree {
@@ -103,17 +103,18 @@ private class RoundTrips(checks: Checks)(using Context) {
         sequence.elems.collect { case tpd.Literal(Constant(part: String)) => part }
     }
 
-  private def interpolation(application: tpd.Apply, name: String): Option[List[String]] =
+  private def interpolation(application: tpd.Apply): Option[List[String]] =
     application.fun match {
       case select @ tpd.Select(context, method)
-          if method.toString == name && select.symbol.owner.fullName.toString == "scala.StringContext" =>
+          if method.toString == "s" && select.symbol.owner.fullName.toString == "scala.StringContext" =>
         literals(context)
       case _ => None
     }
 
   private def extractor(pattern: tpd.UnApply): Option[List[String]] =
-    Option.when(pattern.fun.symbol.name.toString == "unapplySeq" &&
-      Calls.qualified(pattern.fun.symbol.owner).startsWith("scala.StringContext"))(
-      literals(pattern.fun)
-    ).flatten
+    if (
+      pattern.fun.symbol.name.toString == "unapplySeq" &&
+      Calls.qualified(pattern.fun.symbol.owner).startsWith("scala.StringContext")
+    ) literals(pattern.fun)
+    else None
 }

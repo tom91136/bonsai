@@ -46,7 +46,7 @@ private case class Scope(
   /** The turns of the loops from the `level`-th one inwards, which is how often a value kept across them is built. */
   def factorFrom(level: Int): Polynomial =
     if (level <= 0) factor
-    else factorOf(loops.drop(visible.lift(level).getOrElse(loops.size)))
+    else factorOf(loops.drop(kept(level)))
 
   private def factorOf(inner: Vector[Scope.Loop]): Polynomial =
     Polynomial.product(inner.foldLeft(Vector.empty[Polynomial])((turns, loop) =>
@@ -59,10 +59,9 @@ private case class Scope(
   /** The loops enclosing the `level`-th visible loop, for work whose total across inner loops is bounded once. */
   def atLevel(level: Int): Scope =
     if (level <= 0) outside
-    else {
-      val keep = visible.lift(level).getOrElse(loops.size)
-      copy(loops = loops.take(keep), visible = visible.take(level))
-    }
+    else copy(loops = loops.take(kept(level)), visible = visible.take(level))
+
+  private def kept(level: Int): Int = visible.lift(level).getOrElse(loops.size)
 
   def tracking(symbol: Symbol, variable: Scope.Variable): Scope = copy(variables = variables.updated(symbol, variable))
 

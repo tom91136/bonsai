@@ -43,10 +43,7 @@ private class Flows(
   def of(method: Symbol): Flow = flows.get(method) match {
     case Some(known) => known
     case None        =>
-      pending += method
-      val computed =
-        try Pass(definitions(method)).run()
-        finally pending -= method
+      val computed = Placements.marking(pending, method)(Pass(definitions(method)).run())
       flows(method) = computed
       computed
   }

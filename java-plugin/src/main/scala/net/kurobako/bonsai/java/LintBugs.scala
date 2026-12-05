@@ -55,7 +55,7 @@ object LintBugs {
       // the call its type rather than being of no use.
       val polymorphic = context.elementOf(cast.getExpression) match {
         case method: ExecutableElement =>
-          val owner = method.enclosing.map(_.toString).getOrElse("")
+          val owner = Lints.owner(method).getOrElse("")
           (owner == "java.lang.invoke.MethodHandle" || owner == "java.lang.invoke.VarHandle") && method.isVarArgs
         case _ => false
       }

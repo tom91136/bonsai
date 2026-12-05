@@ -829,7 +829,7 @@ object LintControlFlow {
     /** Whether the code gives the variable a value, which the try statement cannot hold as a resource then. */
     private def assigned(context: Context, tree: Tree, element: javax.lang.model.element.Element): Boolean = {
       def same(node: Tree): Boolean =
-        Option(context.trees.getPath(context.unit, node)).exists(path => context.trees.getElement(path) == element)
+        context.pathOf(node).exists(path => context.trees.getElement(path) == element)
       Scan.exists(tree) {
         case node: AssignmentTree         => same(node.getVariable)
         case node: CompoundAssignmentTree => same(node.getVariable)

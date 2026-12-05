@@ -313,36 +313,25 @@ object BonsaiPlugin extends AutoPlugin {
     bonsaiValidated    := {
       val unknown = (bonsaiDisabled.value ++ bonsaiEnabledRules.value ++ bonsaiErrors.value ++ bonsaiNonfatal.value) --
         (Checks ++ Findings ++ Rules ++ Bans)
-      if (unknown.nonEmpty)
-        Compat.fail(
-          s"bonsai: unknown ids ${unknown.toSeq.sorted.mkString(", ")}; the ids are the compiler plugin checks " +
-            s"${Checks.toSeq.sorted.mkString(", ")}; the analysis rules ${Findings.toSeq.sorted.mkString(", ")}; " +
-            s"and the scalafix rules ${(Rules ++ Bans).mkString(", ")}"
-        )
-      val notOptIn = bonsaiEnabledRules.value -- OptIn
-      if (notOptIn.nonEmpty)
-        Compat.fail(
-          s"bonsai: only opt-in rules can be enabled, not ${notOptIn.toSeq.sorted.mkString(", ")}; the opt-in rules " +
-            s"are ${OptIn.toSeq.sorted.mkString(", ")}"
-        )
-      val kinds = bonsaiEffects.value.values.flatten.toSet -- Effects
-      if (kinds.nonEmpty)
-        Compat.fail(
-          s"bonsai: unknown effect kinds ${kinds.toSeq.sorted.mkString(", ")}; the kinds are " +
-            Effects.toSeq.sorted.mkString(", ")
-        )
-      val strangers = bonsaiConfiguration.value.projects.keySet --
-        loadedBuild.value.allProjectRefs.map(_._1.project)
-      if (strangers.nonEmpty)
-        Compat.fail(
-          s"bonsai: .bonsai.conf configures projects ${strangers.toSeq.sorted.mkString(", ")}, which the " +
-            "build does not have"
-        )
-      val excluded = bonsaiConfiguration.value.excludedModules -- loadedBuild.value.allProjectRefs.map(_._1.project)
-      if (excluded.nonEmpty)
-        Compat.fail(
-          s"bonsai: excluded-modules names modules the build does not have: ${excluded.toSeq.sorted.mkString(", ")}"
-        )
+      reject(unknown)(bad =>
+        s"bonsai: unknown ids ${bad.toSeq.sorted.mkString(", ")}; the ids are the compiler plugin checks " +
+          s"${Checks.toSeq.sorted.mkString(", ")}; the analysis rules ${Findings.toSeq.sorted.mkString(", ")}; " +
+          s"and the scalafix rules ${(Rules ++ Bans).mkString(", ")}"
+      )
+      reject(bonsaiEnabledRules.value -- OptIn)(bad =>
+        s"bonsai: only opt-in rules can be enabled, not ${bad.toSeq.sorted.mkString(", ")}; the opt-in rules " +
+          s"are ${OptIn.toSeq.sorted.mkString(", ")}"
+      )
+      reject(bonsaiEffects.value.values.flatten.toSet -- Effects)(bad =>
+        s"bonsai: unknown effect kinds ${bad.toSeq.sorted.mkString(", ")}; the kinds are " +
+          Effects.toSeq.sorted.mkString(", ")
+      )
+      reject(bonsaiConfiguration.value.projects.keySet -- loadedBuild.value.allProjectRefs.map(_._1.project))(bad =>
+        s"bonsai: .bonsai.conf configures projects ${bad.toSeq.sorted.mkString(", ")}, which the build does not have"
+      )
+      reject(bonsaiConfiguration.value.excludedModules -- loadedBuild.value.allProjectRefs.map(_._1.project))(bad =>
+        s"bonsai: excluded-modules names modules the build does not have: ${bad.toSeq.sorted.mkString(", ")}"
+      )
     },
     bonsaiModeId  := modeId(bonsaiMode.value),
     bonsaiJdk     := (Compile / javaHome).value.getOrElse(ManifestLines.defaultJdk),
@@ -425,18 +414,10 @@ object BonsaiPlugin extends AutoPlugin {
     bonsaiManifest     := Compat.uncached {
       bonsaiPrepared.value.fold(target.value / "bonsai" / "manifest.tsv")(_.manifest)
     },
-    bonsaiManifest / aggregate := false,
-    bonsaiAnalyse              := Compat.uncached {
-      ModeResolution.mismatch(bonsaiModeId.value, sys.props.get("bonsai.mode")).foreach(Compat.fail)
-      val code = analyse((_, _) => Nil).value
-      if (code != 0) Compat.fail("bonsai analysis failed")
-    },
-    bonsaiAnalyse / aggregate := false,
-    bonsaiAnalyseInfo         := Compat.uncached {
-      ModeResolution.mismatch(bonsaiModeId.value, sys.props.get("bonsai.mode")).foreach(Compat.fail)
-      val code = analyse((_, _) => Seq("--info")).value
-      if (code != 0) Compat.fail("bonsai analysis failed")
-    },
+    bonsaiManifest / aggregate    := false,
+    bonsaiAnalyse                 := Compat.uncached(analyseChecked(Nil).value),
+    bonsaiAnalyse / aggregate     := false,
+    bonsaiAnalyseInfo             := Compat.uncached(analyseChecked(Seq("--info")).value),
     bonsaiAnalyseInfo / aggregate := false,
     bonsaiScalafixCheck           := Compat.uncached {
       scalafixAll.toTask(" --check").result.value.toEither match {
@@ -595,7 +576,7 @@ object BonsaiPlugin extends AutoPlugin {
     else Def.task {
       skipped.foreach(streams.value.log.info(_))
       val entries = Def.task {
-        val (compiled, products) = Compat.compiled.value
+        val (compiled, products) = Analyses.compiled.value
         val _                    = resources.value
         val id                   = thisProject.value.id
         val name                 = configuration.value.name
@@ -679,6 +660,15 @@ object BonsaiPlugin extends AutoPlugin {
       Some(Prepared(manifest, versions, resolution, directory, log))
     }
   }
+
+  private def analyseChecked(extra: Seq[String]): Def.Initialize[Task[Unit]] = Def.task {
+    ModeResolution.mismatch(bonsaiModeId.value, sys.props.get("bonsai.mode")).foreach(Compat.fail)
+    val code = analyse((_, _) => extra).value
+    if (code != 0) Compat.fail("bonsai analysis failed")
+  }
+
+  private def reject(bad: Set[String])(message: Set[String] => String): Unit =
+    if (bad.nonEmpty) Compat.fail(message(bad))
 
   /** Runs the analysis with `extra` arguments derived from the baseline and purity files, returning its exit code. */
   private def analyse(extra: (File, File) => Seq[String]): Def.Initialize[Task[Int]] = Def.taskDyn {

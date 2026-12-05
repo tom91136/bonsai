@@ -125,7 +125,7 @@ private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Sy
     model = Equality.Model(
       cases.toVector.flatMap(cls =>
         nodeOf(cls).map { info =>
-          val parameters = Calls.termClauses(cls.primaryConstructor).headOption.getOrElse(Nil)
+          val parameters = Calls.constructorParameters(cls)
           Equality.Case(
             qualifiedName(cls),
             info.name,

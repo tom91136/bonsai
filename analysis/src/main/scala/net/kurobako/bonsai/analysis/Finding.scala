@@ -203,6 +203,8 @@ object Finding {
     if (values.size > limit) s"$shown, ${values.size - limit} more" else shown
   }
 
+  private[analysis] def counted(count: Int, noun: String): String = if (count == 1) s"1 $noun" else s"$count ${noun}s"
+
   private val Positions = """(\.[A-Za-z]\w*:|\blines? )(\{[\d ,{}-]*\}|\d+(?:[-:]\d+)*)""".r
 
   /** A key with the source positions of its detail replaced by `#`, so a moved line still matches the baseline. */
@@ -236,7 +238,7 @@ case class Finding(
     * so a moved line or a changed count keeps it. Findings that agree on these share it, which `Report.Line` tells
     * apart.
     */
-  def id: String = {
+  lazy val id: String = {
     val words = Finding.numberless(detail)
     val text  = s"${rule.id}\t${node.name}\t${node.source}\t$words"
     MessageDigest.getInstance("SHA-256").digest(text.getBytes(UTF_8)).take(Finding.IdBytes)

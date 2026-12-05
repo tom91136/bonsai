@@ -1,6 +1,7 @@
 #!/usr/bin/env -S scala-cli shebang --server=false
 //> using scala 3.8.4
 //> using dep com.lihaoyi::ujson:4.4.3
+//> using file names.scala
 //> using file projects.scala
 //> using file packing.scala
 // Checks the projects, divides them over shards, writes them with their shard to the --planned file, one per line, and
@@ -52,15 +53,17 @@ def timings(previous: Option[Path], names: Vector[String]): Map[String, Double] 
 
   def profile(project: ujson.Value): Profile = {
     val memory = optional(project, "memory")
+    val heap   = optional(project, "heap")
     Profile(
       if (memory.nonEmpty) memory else default.memory,
       optional(project, "memory_swap"),
-      Some(optional(project, "heap")).filter(_.nonEmpty).getOrElse(default.heap)
+      if (heap.nonEmpty) heap else default.heap
     )
   }
 
+  val previous = options.get("--previous").map(Path.of(_))
   val names    = projects.map(nameOf)
-  val known    = timings(options.get("--previous").map(Path.of(_)), names)
+  val known    = timings(previous, names)
   val profiles = projects.map(profile)
   val order    = (default +: profiles).distinct
 
@@ -87,14 +90,13 @@ def timings(previous: Option[Path], names: Vector[String]): Map[String, Double] 
   if (first > MaxShards) fail(s"$first shards; a workflow run takes at most $MaxShards jobs")
 
   val stamped = projects.zipWithIndex.map { (project, i) =>
-    val kept = Seq("name", "url", "ref", "java", "sbt", "fetch_tag").flatMap(key => project.obj.get(key).map(key -> _))
-    ujson.Obj.from(("name" -> ujson.Str(names(i))) +: kept.filterNot(_._1 == "name") :+
-      ("shard" -> ujson.Num(shards(i))))
+    val kept = Seq("url", "ref", "java", "sbt", "fetch_tag").flatMap(key => project.obj.get(key).map(key -> _))
+    ujson.Obj.from(("name" -> ujson.Str(names(i))) +: kept :+ ("shard" -> ujson.Num(shards(i))))
   }
   Files.writeString(Path.of(planned), stamped.map(ujson.write(_) + "\n").mkString, UTF_8)
   println(s"matrix=${ujson.write(ujson.Obj("include" -> ujson.Arr.from(matrix.result())))}")
   println(s"count=$first")
-  val versions = options.get("--previous").fold(Vector.empty[String])(dir => sbtVersions(Path.of(dir), names))
+  val versions = previous.fold(Vector.empty[String])(sbtVersions(_, names))
   println(s"sbt-versions=${versions.mkString(" ")}")
   System.err.println(
     s"plan.scala: ${projects.size} projects in $first shards, ${known.size} with a previous timing" +

@@ -60,10 +60,8 @@ class FinalValPascalCase extends SemanticRule("FinalValPascalCase") {
       constantRhs(lhs) && argClause.values.forall(constantRhs)
     case Term.Apply.After_4_6_0(Term.Select(qual, Term.Name(method)), _) if DerivedMethods(method) =>
       derivedFromValues(qual)
-    case Term.Apply.After_4_6_0(Term.ApplyType.After_4_6_0(fun, _), argClause) =>
-      collectionRef(fun) && argClause.values.forall(constantRhs)
     case Term.Apply.After_4_6_0(fun, argClause) =>
-      collectionRef(fun) && argClause.values.forall(constantRhs)
+      collectionRef(typeless(fun)) && argClause.values.forall(constantRhs)
     case Term.ApplyType.After_4_6_0(Term.Select(qual, Term.Name("empty")), _) => collectionRef(qual)
     case _                                                                    => false
   }
@@ -88,5 +86,10 @@ class FinalValPascalCase extends SemanticRule("FinalValPascalCase") {
     case Term.Name(name)                    => Collections(name)
     case Term.Select(qual, Term.Name(name)) => Collections(name) && !qual.syntax.contains("mutable")
     case _                                  => false
+  }
+
+  private def typeless(term: Term): Term = term match {
+    case Term.ApplyType.After_4_6_0(fun, _) => fun
+    case _                                  => term
   }
 }

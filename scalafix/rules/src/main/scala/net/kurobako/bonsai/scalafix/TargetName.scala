@@ -50,8 +50,7 @@ class TargetName extends SemanticRule("TargetName") {
       }
     case stat => List(stat)
   }.exists {
-    case other: Defn.Def => (other ne definition) && other.name.value == name
-    case other: Decl.Def => (other ne definition) && other.name.value == name
-    case _               => false
+    case other: (Defn.Def | Decl.Def) => (other ne definition) && other.name.value == name
+    case _                            => false
   }
 }

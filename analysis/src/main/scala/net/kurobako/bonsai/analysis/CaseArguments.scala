@@ -25,7 +25,7 @@ private[analysis] class CaseArguments(symbols: Symbols, callSites: CallSites) {
     val cls    = callSites.constructs(method)
     val first  = Calls.spine(application).nodes.collectFirst { case clause: tpd.Apply => clause }
     if (cls.exists && cls.is(Flags.CaseClass) && first.exists(_ eq application) && !exported(cls)) {
-      val declared = Calls.termClauses(cls.primaryConstructor).headOption.getOrElse(Nil).toVector
+      val declared = Calls.constructorParameters(cls).toVector
       if (declared.sizeIs == application.args.size && camelled(declared)) {
         val parameters = declared.map(parameter =>
           CaseParameters.Parameter(parameter.name.toString, parameter.info.widenExpr.show)
@@ -41,7 +41,7 @@ private[analysis] class CaseArguments(symbols: Symbols, callSites: CallSites) {
               node,
               parameters,
               arguments,
-              owner.flatMap(nodes.get(_)).exists(_.test),
+              owner.flatMap(nodes.get(_)).isTest,
               suppressions(cls)
             )
           }

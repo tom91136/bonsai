@@ -103,26 +103,20 @@ object CostTrees {
         case _ => Vector.empty
       }
 
-  private def descriptor(tpe: TypeMirror): String = tpe.getKind match {
-    case TypeKind.BOOLEAN      => Descriptors.Primitive.Boolean.descriptor
-    case TypeKind.BYTE         => Descriptors.Primitive.Byte.descriptor
-    case TypeKind.SHORT        => Descriptors.Primitive.Short.descriptor
-    case TypeKind.INT          => Descriptors.Primitive.Int.descriptor
-    case TypeKind.LONG         => Descriptors.Primitive.Long.descriptor
-    case TypeKind.CHAR         => Descriptors.Primitive.Char.descriptor
-    case TypeKind.FLOAT        => Descriptors.Primitive.Float.descriptor
-    case TypeKind.DOUBLE       => Descriptors.Primitive.Double.descriptor
-    case TypeKind.VOID         => Descriptors.Primitive.Void.descriptor
-    case TypeKind.ARRAY        => Descriptors.array(descriptor(tpe.asInstanceOf[ArrayType].getComponentType))
-    case TypeKind.TYPEVAR      => descriptor(tpe.asInstanceOf[TypeVariable].getUpperBound)
-    case TypeKind.INTERSECTION => descriptor(tpe.asInstanceOf[IntersectionType].getBounds.get(0))
-    case TypeKind.DECLARED     =>
-      tpe.asInstanceOf[DeclaredType].asElement match {
-        case element: TypeElement => Descriptors.clazz(binary(element))
-        case _                    => Descriptors.Object
+  private def descriptor(tpe: TypeMirror): String =
+    Descriptors.Primitive.values.find(_.kind == tpe.getKind).map(_.descriptor).getOrElse {
+      tpe.getKind match {
+        case TypeKind.ARRAY        => Descriptors.array(descriptor(tpe.asInstanceOf[ArrayType].getComponentType))
+        case TypeKind.TYPEVAR      => descriptor(tpe.asInstanceOf[TypeVariable].getUpperBound)
+        case TypeKind.INTERSECTION => descriptor(tpe.asInstanceOf[IntersectionType].getBounds.get(0))
+        case TypeKind.DECLARED     =>
+          tpe.asInstanceOf[DeclaredType].asElement match {
+            case element: TypeElement => Descriptors.clazz(binary(element))
+            case _                    => Descriptors.Object
+          }
+        case _ => Descriptors.Object
       }
-    case _ => Descriptors.Object
-  }
+    }
 
   private def binary(element: TypeElement): String = element.getEnclosingElement match {
     case outer: TypeElement => s"${binary(outer)}$$${element.getSimpleName}"
@@ -157,11 +151,9 @@ object CostTrees {
   }
 
   private def lineage(element: TypeElement): Set[String] =
-    Option(lineages.get(element)).getOrElse {
+    Memo(lineages, element) {
       val supers = (element.getSuperclass +: element.getInterfaces.asScala.toVector).flatMap(typeElement(_))
-      val found  = supers.foldLeft(Set(element.getQualifiedName.toString))(_ ++ lineage(_))
-      lineages.put(element, found)
-      found
+      supers.foldLeft(Set(element.getQualifiedName.toString))(_ ++ lineage(_))
     }
 
   /** The nodes of a loop or branch being collected; an exit is a branch that ends the recursion. */

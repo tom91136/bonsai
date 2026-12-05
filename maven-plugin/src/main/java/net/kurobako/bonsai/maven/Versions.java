@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
@@ -36,8 +36,13 @@ public final class Versions {
   public static boolean runsIn(String version, String oldest) {
     Matcher match = RELEASE.matcher(version);
     Matcher first = RELEASE.matcher(oldest);
-    return match.matches() && first.matches() && match.group(1).equals(first.group(1)) &&
-      Integer.parseInt(match.group(2)) >= Integer.parseInt(first.group(2));
+    return match.matches() && first.matches() && match.group(1).equals(first.group(1)) && atLeast(match, first);
+  }
+
+  private static boolean atLeast(Matcher release, Matcher from) {
+    int minor = Integer.parseInt(release.group(1));
+    int oldest = Integer.parseInt(from.group(1));
+    return minor > oldest || minor == oldest && Integer.parseInt(release.group(2)) >= Integer.parseInt(from.group(2));
   }
 
   /** The oldest release the compiler plugin runs in, which the jar publishes. */
@@ -63,8 +68,7 @@ public final class Versions {
 
   /** The scalafix version and the Scala version its rules are built for, which the rules jar publishes. */
   public static ScalafixVersions scalafix(File rules) throws IOException {
-    Properties properties = new Properties();
-    properties.load(new StringReader(resource(rules, "versions.properties")));
+    Properties properties = properties(rules);
     return new ScalafixVersions(
       property(rules, properties, "scalafix.version"),
       property(rules, properties, "scalafix.scalaVersion"));
@@ -83,12 +87,7 @@ public final class Versions {
     public boolean removeUnused(String version) {
       Matcher release = ANY.matcher(version);
       Matcher from = RELEASE.matcher(removeUnusedFrom);
-      if (!release.matches() || !from.matches()) {
-        return false;
-      }
-      int minor = Integer.parseInt(release.group(1));
-      int oldest = Integer.parseInt(from.group(1));
-      return minor > oldest || minor == oldest && Integer.parseInt(release.group(2)) >= Integer.parseInt(from.group(2));
+      return release.matches() && from.matches() && atLeast(release, from);
     }
 
     /** Whether scalafix can load the presentation compiler of the release. */
@@ -100,15 +99,18 @@ public final class Versions {
 
   /** The releases the scalafix rules that need the compiler of the build run in, which the rules jar publishes. */
   public static Support support(File rules) throws IOException {
+    Properties properties = properties(rules);
+    List<String> excluded = Arrays.stream(property(rules, properties, "explicitResultTypes.excluded").split(","))
+      .map(String::trim)
+      .filter(line -> !line.isEmpty())
+      .toList();
+    return new Support(property(rules, properties, "removeUnused.from"), excluded);
+  }
+
+  private static Properties properties(File rules) throws IOException {
     Properties properties = new Properties();
     properties.load(new StringReader(resource(rules, "versions.properties")));
-    List<String> excluded = new ArrayList<>();
-    for (String line : property(rules, properties, "explicitResultTypes.excluded").split(",")) {
-      if (!line.isBlank()) {
-        excluded.add(line.trim());
-      }
-    }
-    return new Support(property(rules, properties, "removeUnused.from"), List.copyOf(excluded));
+    return properties;
   }
 
   private static String property(File jar, Properties properties, String key) throws IOException {

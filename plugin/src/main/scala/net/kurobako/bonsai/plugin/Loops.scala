@@ -143,7 +143,7 @@ private class Loops(
       tree match {
         case reference @ (_: tpd.Ident | _: tpd.Select) =>
           val symbol = reference.symbol
-          if (symbol.is(Flags.Method) && confined(symbol))
+          if (symbol.is(Flags.Method) && Trees.confined(symbol))
             callers.getOrElseUpdate(symbol, mutable.ListBuffer.empty) += enclosing
           open.get(symbol).foreach(recursive(symbol) = _)
         case definition: tpd.DefDef if !definition.rhs.isEmpty =>
@@ -157,8 +157,6 @@ private class Loops(
       entered.foreach(body => open -= body.symbol)
     }
   }
-
-  private def confined(method: Symbol)(using Context): Boolean = method.is(Flags.Private) || method.owner.isTerm
 
   private def references(tree: tpd.Tree, method: Symbol)(using Context): Boolean = tree.existsSubTree {
     case reference @ (_: tpd.Ident | _: tpd.Select) => reference.symbol == method
@@ -220,7 +218,7 @@ private class Loops(
       }
     case clause: tpd.CaseDef =>
       traverse(clause.pat)
-      guarded.push(clause.pat.filterSubTrees(_.isInstanceOf[tpd.Bind]).map(_.symbol).toSet)
+      guarded.push(Trees.binders(clause.pat).toSet)
       guarding.push(true)
       try traverse(clause.guard)
       finally {
@@ -328,7 +326,7 @@ private class Loops(
   // A function written as cases matches its parameters as a tuple, so the binders matching an accumulator carry it too.
   private def threaded(selector: tpd.Tree, pattern: tpd.Tree)(using Context): List[Symbol] = (selector, pattern) match {
     case (reference: tpd.Ident, _) if carried(reference.symbol) =>
-      pattern.filterSubTrees(_.isInstanceOf[tpd.Bind]).map(_.symbol)
+      Trees.binders(pattern)
     case (tpd.Apply(_, elements), tpd.UnApply(_, _, patterns))
         if defn.isTupleClass(selector.tpe.widen.classSymbol) && elements.size == patterns.size =>
       elements.zip(patterns).flatMap(threaded(_, _))
@@ -568,26 +566,7 @@ private class Loops(
     case _ => false
   }
 
-  // An interpolation that interpolates nothing, as `raw"\d+"` does, is a literal too.
-  private def string(tree: tpd.Tree)(using Context): Option[String] = Calls.peelInlined(tree) match {
-    case tpd.Literal(constant) if constant.tag == Constants.StringTag => Some(constant.stringValue)
-    case tpd.Apply(tpd.Select(context @ tpd.Apply(_, List(parts)), name), List(arguments))
-        if context.tpe.widen.isRef(defn.StringContextClass) && Interpolators(name.toString) &&
-          elements(arguments).isEmpty =>
-      elements(parts) match {
-        case List(part) =>
-          string(part).map(text => if (name.toString == "s") StringContext.processEscapes(text) else text)
-        case _ => None
-      }
-    case _ => None
-  }
-
-  private val Interpolators = Set("s", "raw")
-
-  private def elements(arguments: tpd.Tree)(using Context): List[tpd.Tree] = Calls.peelInlined(arguments) match {
-    case tpd.SeqLiteral(elements, _) => elements
-    case other                       => List(other)
-  }
+  private def string(tree: tpd.Tree)(using Context): Option[String] = Trees.string(tree, identity)
 
   // A method runs its body on every call, while a val, a lazy val or an object initialises once; local values and
   // lambdas run as often as the definition around them.
@@ -601,7 +580,7 @@ private class Loops(
     * val does, or a private or local method that only such code calls, as methods that split a large initialiser do.
     */
   private def runsOnce(method: Symbol)(using Context): Boolean =
-    method.isConstructor || confined(method) && once.getOrElse(
+    method.isConstructor || Trees.confined(method) && once.getOrElse(
       method, {
         once(method) = false
         val result = callers.get(method).exists(_.forall(_.forall(runsOnce(_))))
@@ -758,7 +737,7 @@ private class Loops(
   private def rematched(matched: tpd.Match)(using Context): Boolean = matched.cases match {
     case List(tpd.CaseDef(binding: tpd.Bind, _, body))    => Calls.peelInlined(body).symbol == binding.symbol
     case List(tpd.CaseDef(pattern: tpd.UnApply, _, body)) =>
-      val components = pattern.filterSubTrees(_.isInstanceOf[tpd.Bind]).map(_.symbol).toSet
+      val components = Trees.binders(pattern).toSet
       Calls.peelInlined(body) match {
         case application @ tpd.Apply(_, arguments) =>
           defn.isTupleClass(application.tpe.widen.classSymbol) && arguments.nonEmpty &&
@@ -793,7 +772,7 @@ private class Loops(
   private def captures(method: Symbol, entered: Set[Symbol])(using Context): Boolean =
     method.is(Flags.Method) && method.owner.isTerm && !method.isAnonymousFunction && !entered(method) &&
       definitions.get(method).exists { definition =>
-        val own = definition.filterSubTrees(_.isInstanceOf[tpd.DefTree]).map(_.symbol).toSet
+        val own = Trees.defined(definition).toSet
         definition.rhs.existsSubTree {
           case reference: tpd.Ident => !own(reference.symbol) && varies(reference, entered + method)
           case _                    => false
@@ -1175,7 +1154,7 @@ private class Loops(
   private def relating(function: tpd.DefDef)(using Context): Boolean = {
     val elements =
       (function.termParamss.flatten.map(_.symbol) ++
-        function.rhs.filterSubTrees(_.isInstanceOf[tpd.Bind]).map(_.symbol)).toSet
+        Trees.binders(function.rhs)).toSet
     conjuncts(function.rhs).exists(relates(_, elements))
   }
 
@@ -1379,7 +1358,7 @@ private class Loops(
   private def derivation(tree: tpd.Tree, parameters: Set[Symbol])(using Context): Boolean =
     Calls.selected(tree).exists(select => Derivations(select.name.toString)) && complete(tree) &&
       (tree.isInstanceOf[tpd.Apply] || tree.isInstanceOf[tpd.TypeApply]) && unchanging(tree) && {
-        val defined    = tree.filterSubTrees(_.isInstanceOf[tpd.DefTree]).map(_.symbol).toSet
+        val defined    = Trees.defined(tree).toSet
         val references = tree.filterSubTrees(_.isInstanceOf[tpd.Ident]).map(_.symbol).filter(_.exists)
         references.exists(parameters) && references.forall(symbol =>
           parameters(symbol) || defined(symbol) ||

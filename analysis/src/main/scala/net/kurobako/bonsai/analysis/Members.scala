@@ -172,7 +172,7 @@ object Members {
       support: Set[String]
   ): Vector[Finding] = {
     val values          = members.collect { case member if !member.alias => (member.node, member.name) -> member }.toMap
-    def tests(use: Use) = nodes.get(use.node).exists(_.test) || !reach.mainUse(use)
+    def tests(use: Use) = nodes.get(use.node).isTest || !reach.mainUse(use)
     members.view.filter(member => !member.test && reach.live(member.node)).flatMap {
       member =>
         val running = member.users.filter(reach.liveUse(_))
@@ -212,7 +212,7 @@ object Members {
       support: Set[String],
       edges: Map[String, Set[String]]
   ): Vector[Finding] = {
-    def main(node: String)      = !nodes.get(node).exists(_.test)
+    def main(node: String)      = !nodes.get(node).isTest
     def selected(field: Member) = field.inherited || field.users.exists(use => !use.feeding && main(use.node))
     val read                    = fields.view.filter(selected(_)).map(_.node).toSet
     lazy val shared             = (for {

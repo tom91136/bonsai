@@ -143,7 +143,7 @@ private[collections] object Catalogue {
     */
   private def tested(hit: Hit, equal: Boolean): Option[String] =
     comparison(hit, 0, equal).filter(found =>
-      StrictSequences(hit.receiver.name) || HashedSets(hit.receiver.name) && found.assignable
+      strictReceiver(hit) || HashedSets(hit.receiver.name) && found.assignable
     ).map(_.constant)
 
   private val ContainsMessage = "use contains for equality with a constant"
@@ -286,7 +286,7 @@ private[collections] object Catalogue {
     if (hit.method(0) == "liftLast") Some("last")
     else Option.when(single(hit, 0).exists(_.literal.contains(0)))("head")
 
-  private def noneCheck(hit: Hit): String = if (hit.method(0) == "isSome") "isDefined" else "isEmpty"
+  private def noneCheck(hit: Hit): String = if (present(hit)) "isDefined" else "isEmpty"
 
   private def present(hit: Hit): Boolean = hit.method(0) == "isSome"
 

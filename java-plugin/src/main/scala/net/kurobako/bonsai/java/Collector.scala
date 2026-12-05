@@ -651,6 +651,7 @@ class Collector(trees: Trees) {
               nodes.get(owner).foreach(found => nodes.update(owner, found.copy(entry = true)))
             val parameters = executable.getParameters.asScala.toVector.map(Collector.parameter(_))
             val key        = CostTrees.key(executable)
+            val overriding = Collector.overriding(executable)
             val _          = methods.getOrElseUpdate(
               key,
               Model.Method(
@@ -662,12 +663,12 @@ class Collector(trees: Trees) {
                 parameters,
                 location(compilation, node),
                 Collector.returns(executable),
-                Collector.overriding(executable) || element.getModifiers.contains(Modifier.NATIVE),
+                overriding || element.getModifiers.contains(Modifier.NATIVE),
                 Collector.suppressed(element)
               )
             )
             // The body of the method is what recurs, so the fragments are taken of it.
-            node.body.foreach(clones.add(_, path, owner, executable, Collector.overriding(executable)))
+            node.body.foreach(clones.add(_, path, owner, executable, overriding))
             CostTrees.of(compilation, path, owner).foreach(costs += _)
             owners.push(key)
             try super.visitMethod(node, unused)

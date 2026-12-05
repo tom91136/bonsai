@@ -11,8 +11,6 @@ private[analysis] object CallGraph {
   /** The `position`th lambda of the method `holder`; each such site is one class of its own. */
   case class LambdaSite(holder: Reference, position: Int)
 
-  private val ObjectClass = "java/lang/Object"
-
   // The JVM creates strings for literals and classes for class literals without a `new`.
   private val Created = Vector("java/lang/String", "java/lang/Class")
 
@@ -20,8 +18,7 @@ private[analysis] object CallGraph {
   // reached through the body of that method.
   private val upcalls = Vector(Reference("java/lang/Thread", "run", "()V"))
 
-  private val Concatenation = "java/lang/invoke/StringConcatFactory"
-  private val stringified   = Reference(ObjectClass, "toString", "()Ljava/lang/String;")
+  private val stringified = Reference(ObjectClass, "toString", "()Ljava/lang/String;")
 
   private val MainDescriptor = "([Ljava/lang/String;)V"
 

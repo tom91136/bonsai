@@ -120,7 +120,7 @@ object Megamorphic {
 
   private def counts(receiver: Receiver, site: Site, nodes: Map[String, Node]): Boolean =
     !site.unreaching(Keys.dotted(receiver.owner)) &&
-      !(located(receiver.owner, nodes).exists(_.test) && !nodes.get(site.node).exists(_.test))
+      !(located(receiver.owner, nodes).isTest && !nodes.get(site.node).isTest)
 
   // A member every build class implements by reading a field costs a load, not a dispatch.
   private def exempt(site: Site, receivers: Vector[Receiver], nodes: Map[String, Node]): Boolean =

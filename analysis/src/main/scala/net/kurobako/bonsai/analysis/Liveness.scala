@@ -1,7 +1,5 @@
 package net.kurobako.bonsai.analysis
 
-import scala.collection.mutable
-
 object Liveness {
 
   /** Main definitions no entry point reaches, reported at their outermost unreachable enclosure. A type is reached when
@@ -39,13 +37,5 @@ object Liveness {
           if !usedByMain(module) && (usedByTests(module) || !nodes.exists(node => reach.main(node.name))) =>
         module
     }.toSet
-  }
-
-  private[analysis] def reachable(edges: Map[String, Set[String]], roots: Set[String]): Set[String] = {
-    val visited = mutable.Set.from(roots)
-    val pending = mutable.Queue.from(roots)
-    while (pending.nonEmpty)
-      edges.getOrElse(pending.dequeue(), Set.empty).foreach(target => if (visited.add(target)) pending.enqueue(target))
-    visited.toSet
   }
 }

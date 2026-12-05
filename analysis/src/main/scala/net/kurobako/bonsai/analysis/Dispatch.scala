@@ -77,7 +77,7 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
 
   /** What this run records of the abstractions that it did not read. */
   def evidence: Dispatch.Evidence = Dispatch.Evidence(
-    apart.view.mapValues(_.toVector).toMap,
+    Maps.frozen(apart.view),
     apartKinds.getOrElse(Kind.Subclassed, Set.empty).toSet,
     apartKinds.getOrElse(Kind.Specialised, Set.empty).toSet,
     apartKinds.getOrElse(Kind.ObjectParent, Set.empty).toSet,
@@ -142,11 +142,11 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
   def resolve()(using Context): Unit =
     sites ++= dispatches.toVector.flatMap { case ((caller, callee), (node, receiver, settled)) =>
       // Test doubles never reach a call in main code at run time.
-      val test    = nodes.get(node).exists(_.test)
+      val test    = nodes.get(node).isTest
       val classes = concreteSubclasses(callee.owner)
       val kept    = classes.filter(reaches(_, callee.owner, receiver))
       val members =
-        kept.view.filter(cls => test || !nodeOf(cls).exists(_.test)).flatMap(concreteMember(callee, _)).toVector
+        kept.view.filter(cls => test || !nodeOf(cls).isTest).flatMap(concreteMember(callee, _)).toVector
       val cls = Some(receiver.widen.classSymbol).filter(found => found.exists && found.derivesFrom(callee.owner))
       Keys.at(callee, cls.getOrElse(callee.owner)).map(key =>
         Megamorphic.Site(
@@ -189,7 +189,7 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
       if (bodied(method) && (method.isEffectivelyFinal || !method.owner.isClass)) Some(Vector(method))
       else if (!declared.contains(Calls.owner(method)) || remote(Calls.owner(method))) None
       else {
-        def main(owner: Symbol) = concreteSubclasses(owner).filter(cls => !nodeOf(cls).exists(_.test))
+        def main(owner: Symbol) = concreteSubclasses(owner).filter(cls => !nodeOf(cls).isTest)
         val classes             = Some(main(from)).filter(_.nonEmpty).getOrElse(main(method.owner))
         val overrides           = classes.view.flatMap(concreteMember(method, _)).toVector
         val all                 = (Option.when(bodied(method))(method).toVector ++ overrides).distinct

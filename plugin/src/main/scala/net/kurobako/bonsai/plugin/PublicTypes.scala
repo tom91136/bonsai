@@ -38,30 +38,33 @@ private class PublicTypes(checks: Checks)(using Context) {
   private def checkDef(definition: tpd.DefDef): Unit = {
     val symbol = definition.symbol
     if (
-      Trees.real(definition) && inferred(definition.tpt) &&
-      !definition.rhs.isEmpty && !symbol.isConstructor && !symbol.isAnonymousFunction &&
+      !symbol.isConstructor && !symbol.isAnonymousFunction &&
       !symbol.name.is(DefaultGetterName) && !symbol.is(Flags.Transparent) &&
       !symbol.isOneOf(
         Flags.Synthetic | Flags.Accessor | Flags.Artifact | Flags.Given | Flags.Case | Flags.Enum | Flags.Macro
       ) &&
-      publicReachable(symbol) && !unwriteable(definition.tpt.tpe, symbol)
-    )
-      checks(Check.MissingPublicType, "a public member names its type", definition.namePos)
+      missing(definition, symbol)
+    ) report(definition)
   }
 
   private def checkVal(definition: tpd.ValDef): Unit = {
     val symbol = definition.symbol
     if (
-      Trees.real(definition) && inferred(definition.tpt) &&
-      !definition.rhs.isEmpty && !wildcard(symbol) &&
+      !wildcard(symbol) &&
       !symbol.isOneOf(
         Flags.Synthetic | Flags.Accessor | Flags.Artifact | Flags.Module | Flags.Given | Flags.Case | Flags.Enum |
           Flags.Param | Flags.ParamAccessor
       ) &&
-      publicReachable(symbol) && !constant(definition, symbol) && !unwriteable(definition.tpt.tpe, symbol)
-    )
-      checks(Check.MissingPublicType, "a public member names its type", definition.namePos)
+      !constant(definition, symbol) && missing(definition, symbol)
+    ) report(definition)
   }
+
+  private def missing(definition: tpd.ValOrDefDef, symbol: Symbol): Boolean =
+    Trees.real(definition) && inferred(definition.tpt) && !definition.rhs.isEmpty && publicReachable(symbol) &&
+      !unwriteable(definition.tpt.tpe, symbol)
+
+  private def report(definition: tpd.ValOrDefDef): Unit =
+    checks(Check.MissingPublicType, "a public member names its type", definition.namePos)
 
   private def wildcard(symbol: Symbol): Boolean =
     symbol.name == nme.WILDCARD || symbol.name.toString.startsWith("_$")

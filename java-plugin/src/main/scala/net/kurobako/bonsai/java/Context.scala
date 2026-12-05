@@ -42,6 +42,9 @@ class Context(
     val suppressed: Set[String] = Set.empty
 ) {
 
+  /** The source text of the file, decoded once. */
+  lazy val source: String = unit.getSourceFile.getCharContent(true).toString
+
   /** The tree the lint is asked about. */
   def tree: Tree = path.getLeaf
 
@@ -60,9 +63,12 @@ class Context(
   /** The type of a tree of the code, which the lints compare the types of the code by. */
   def typeOf(tree: Tree): TypeMirror = Lints.typeOf(trees, path, tree)
 
+  /** The path of a tree of the file, if the compiler gives one. */
+  def pathOf(tree: Tree): Option[TreePath] = Option(trees.getPath(unit, tree))
+
   /** The type of a tree of the file, if the compiler attributed one. */
   def mirrorOf(tree: Tree): Option[TypeMirror] =
-    Option(trees.getPath(unit, tree)).flatMap(found => Option(trees.getTypeMirror(found)))
+    pathOf(tree).flatMap(found => Option(trees.getTypeMirror(found)))
 
   /** The tree of the code that holds this one and is of one of the kinds, if any. */
   def enclosing(kinds: Set[Tree.Kind]): Option[Tree] = ancestors.find(tree => kinds.contains(tree.getKind))

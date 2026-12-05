@@ -11,6 +11,12 @@ private object references {
     case _                            => true
   }
 
+  def selection(tree: Tree): Option[(Term, Name)] = tree match {
+    case Term.Select(qualifier, name) => Some(qualifier -> name)
+    case Type.Select(qualifier, name) => Some(qualifier -> name)
+    case _                            => None
+  }
+
   def render(name: String): String = Term.Name(name).syntax
 
   def imported(pkg: String, name: String)(using document: SemanticDocument): Boolean =

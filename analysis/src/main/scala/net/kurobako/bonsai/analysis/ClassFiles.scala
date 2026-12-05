@@ -14,6 +14,9 @@ import scala.collection.mutable
 import scala.reflect.NameTransformer
 
 private[analysis] object ClassFiles {
+  private[analysis] final val ObjectClass   = "java/lang/Object"
+  private[analysis] final val Concatenation = "java/lang/invoke/StringConcatFactory"
+
   enum Kind {
     case Virtual, Interface, Static, Special
   }

@@ -1,5 +1,6 @@
 #!/usr/bin/env -S scala-cli shebang --server=false
 //> using scala 3.8.4
+//> using file names.scala
 // Builds one project with bonsai in a fresh container and writes its outputs to <out>/<name>.
 // usage: run.scala --url <git url or local repository> --ref <ref> --java <major> --ivy <ivy home> [options] [--sbt <command>]...
 // The --sbt commands run before bonsaiManifest, which the container adds itself, and the analysis then runs once on each
@@ -43,13 +44,6 @@ def realpath(path: String): Path = {
   while (!Files.exists(existing)) existing = existing.getParent
   existing.toRealPath().resolve(existing.relativize(absolute)).normalize
 }
-
-def derivedName(url: String): String =
-  url
-    .replaceFirst("/+$", "")
-    .replaceFirst("\\.git$", "")
-    .replaceFirst(".*[:/]([^/]+/[^/]+)$", "$1")
-    .replace("/", "__")
 
 def removeAll(root: Path): Unit =
   if (Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {

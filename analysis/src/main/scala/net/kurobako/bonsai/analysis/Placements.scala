@@ -22,6 +22,13 @@ object Placements {
     finally stack.pop(): Unit
   }
 
+  /** Runs `body` with `key` held in `members`. */
+  private[analysis] def marking[A, B](members: mutable.Set[A], key: A)(body: => B): B = {
+    members += key
+    try body
+    finally members -= key
+  }
+
   private[analysis] case class Held(
       node: Node,
       lines: Int,
@@ -180,7 +187,7 @@ private class Placements(resolver: Symbols, lines: Lines)(using Context) extends
     Option.when(
       cls.exists && cls.isClass && !cls.isAnonymousClass && !cls.isRefinementClass &&
         (cls.owner.isClass || cls.owner.is(Flags.Package)) && !cls.isTopLevelDefinitionsObject
-    )(resolver.key(cls)).flatten.filter(described(_).exists(!_.test))
+    )(resolver.key(cls)).flatten.filter(described(_).isProduction)
 
   private def described(name: String): Option[Node] = resolver.described(name)
 
@@ -208,7 +215,7 @@ private class Placements(resolver: Symbols, lines: Lines)(using Context) extends
       else !symbol.isAliasType || symbol.isOneOf(Flags.Opaque | Flags.Synthetic | Flags.Deferred | Flags.Exported)
     if (!symbol.exists || symbol.isClass || !owner.is(Flags.ModuleClass) || !static(owner.owner) || tied) None
     else if (owner.isTopLevelDefinitionsObject)
-      resolver.key(symbol).collect { case key if described(key).exists(!_.test) => Keys.signed(symbol, key) }
+      resolver.key(symbol).collect { case key if described(key).isProduction => Keys.signed(symbol, key) }
     else unit(owner).map(name => Keys.signed(symbol, s"$name.${symbol.name}"))
   }
 

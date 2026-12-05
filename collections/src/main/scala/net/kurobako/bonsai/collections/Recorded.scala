@@ -42,9 +42,7 @@ object Recorded {
   }
 
   def file(output: Path, source: String): Path =
-    output.resolve(
-      Directory
-    ).resolve(hex(MessageDigest.getInstance("SHA-256").digest(source.getBytes(UTF_8))).take(32) + ".tsv")
+    output.resolve(Directory).resolve(digest(source.getBytes(UTF_8)).take(32) + ".tsv")
 
   def render(record: Record): String =
     record.entries.map(entry =>

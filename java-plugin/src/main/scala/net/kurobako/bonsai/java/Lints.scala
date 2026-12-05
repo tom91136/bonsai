@@ -8,7 +8,6 @@ import javax.lang.model.element.Element
 import javax.lang.model.element.Modifier
 import javax.lang.model.element.TypeElement
 import net.kurobako.bonsai.java.Javac.*
-import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
 /** The lints of the Java code, which the plugin runs over the code it compiles.
@@ -59,13 +58,8 @@ object Lints {
   }
 
   /** The return statements of a body, leaving out those of nested classes and lambdas. */
-  def returns(body: Tree): Vector[ReturnTree] = {
-    val returned = mutable.ArrayBuffer.empty[ReturnTree]
-    Scan.foreach(body, !_.isInstanceOf[ClassTree | LambdaExpressionTree]) { case node: ReturnTree =>
-      returned += node
-    }
-    returned.toVector
-  }
+  def returns(body: Tree): Vector[ReturnTree] =
+    Scan.collect(body, !_.isInstanceOf[ClassTree | LambdaExpressionTree]) { case node: ReturnTree => node }
 
   /** The text of a string literal. */
   def literalText(tree: Tree): Option[String] = tree match {

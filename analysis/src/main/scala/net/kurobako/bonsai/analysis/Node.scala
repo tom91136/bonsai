@@ -10,6 +10,11 @@ object Node {
         case Some(enclosing) => within(nodes, enclosing, outer)
         case None            => false
       })
+
+  extension (node: Option[Node]) {
+    def isTest: Boolean       = node.exists(_.test)
+    def isProduction: Boolean = node.exists(!_.test)
+  }
 }
 
 /** A type, with its companion merged in, or a top-level definition; `exported` when code outside the build uses it, as

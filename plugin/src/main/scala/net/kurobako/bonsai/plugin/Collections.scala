@@ -82,21 +82,13 @@ private class Collections(checks: Checks)(using Context) {
     case tpd.Apply(function, arguments) =>
       for {
         called <- exprKey(function)
-        passed <- sequence(arguments.map(exprKey))
+        passed <- Trees.sequence(arguments.map(exprKey))
       } yield s"$called(${passed.mkString(",")})"
     case tpd.TypeApply(function, _) => exprKey(function)
     case tpd.Typed(expression, _)   => exprKey(expression)
     case tpd.Block(Nil, expression) => exprKey(expression)
     case _                          => None
   }
-
-  private def sequence(parts: List[Option[String]]): Option[List[String]] =
-    parts.foldRight(Option(List.empty[String]))((part, rest) =>
-      for {
-        p <- part
-        r <- rest
-      } yield p :: r
-    )
 
   @annotation.tailrec
   private def peelImplicits(tree: tpd.Tree): tpd.Tree = tree match {

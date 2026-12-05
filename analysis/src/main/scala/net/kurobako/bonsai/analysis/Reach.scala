@@ -54,7 +54,7 @@ object Reach {
   def link(manifest: Manifest, graph: Graph, world: ClassWorld): Calls = {
     val classes = classesOf(outputsOf(manifest))
     val bodied  = classes.keys.toVector.map(name => name -> world.get(name).toVector.flatMap(_.methods)).toMap
-    val entered = graph.roots.filter(root => graph.nodes.get(root.name).exists(!_.test))
+    val entered = graph.roots.filter(root => graph.nodes.get(root.name).isProduction)
     val tests   = for {
       (name, scope) <- classes.toVector if scope == Output.Scope.Test
       method        <- bodied(name) if !method.isAbstract

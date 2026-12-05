@@ -323,14 +323,14 @@ object Purity {
 
   /** The lock recording the pure methods of main code, one qualified name per line. */
   def lock(model: Model, nodes: Map[String, Node]): String = model.methods.toVector.collect {
-    case (name, method) if method.verdict == Verdict.Pure && nodes.get(method.node).exists(!_.test) => name
+    case (name, method) if method.verdict == Verdict.Pure && nodes.get(method.node).isProduction => name
   }.sorted.mkString("", "\n", "\n")
 
   /** Methods of main code with an effect the most specific policy covering them does not allow; an unknown effect
     * counts as one.
     */
   def violations(model: Model, nodes: Map[String, Node], policies: Vector[Policy]): Vector[Finding] =
-    model.methods.toVector.sortBy(_._1).view.filter((_, method) => nodes.get(method.node).exists(!_.test)).flatMap {
+    model.methods.toVector.sortBy(_._1).view.filter((_, method) => nodes.get(method.node).isProduction).flatMap {
       (_, method) =>
         policies.flatMap(policy => policy.covers(method.name).map(_ -> policy)).maxByOption(_._1).flatMap((_, policy) =>
           method.effects.find(effect => effect.kind != Kind.Throws && !policy.allowed(effect.kind)).flatMap(effect =>
@@ -1545,10 +1545,7 @@ object Purity {
       evaluated.get(key).getOrElse {
         if (scratch.pendingValues(key)) Value.Opaque
         else {
-          scratch.pendingValues += key
-          val value =
-            try shallow(evaluated1(tree, frame), MaximumNesting)
-            finally scratch.pendingValues -= key
+          val value = Placements.marking(scratch.pendingValues, key)(shallow(evaluated1(tree, frame), MaximumNesting))
           evaluated(key) = value
           value
         }
@@ -1638,16 +1635,14 @@ object Purity {
           case Some(value) => value
           case None        =>
             val value = sites.get(method).fold(Value.Opaque) { calls =>
-              tracing += parameter
-              try several(calls.toVector.flatMap((root, arguments) =>
-                  (arguments.lift(index) match {
-                    case Some(Argument.Function(body))         => Some(Value.Function(body, frame(root, None)))
-                    case Some(Argument.Parameter(other))       => terms(root).lift(other).map(Value.Parameter(_))
-                    case Some(Argument.Expression(tree, _, _)) => Some(evaluate(tree, frame(root, None)))
-                    case _                                     => Some(Value.Opaque)
-                  }).collect { case value if value != Value.Parameter(parameter) => followed(value) }
-                ))
-              finally tracing -= parameter
+              Placements.marking(tracing, parameter)(several(calls.toVector.flatMap((root, arguments) =>
+                (arguments.lift(index) match {
+                  case Some(Argument.Function(body))         => Some(Value.Function(body, frame(root, None)))
+                  case Some(Argument.Parameter(other))       => terms(root).lift(other).map(Value.Parameter(_))
+                  case Some(Argument.Expression(tree, _, _)) => Some(evaluate(tree, frame(root, None)))
+                  case _                                     => Some(Value.Opaque)
+                }).collect { case value if value != Value.Parameter(parameter) => followed(value) }
+              )))
             }
             reached(parameter) = value
             value
@@ -1764,9 +1759,8 @@ object Purity {
         case definition: tpd.DefDef
             if !definition.rhs.isEmpty &&
               (key.target.isEffectivelyFinal || key.receiver.isDefined || !key.target.owner.isClass) =>
-          scratch.evaluating += key
           val parameters = definition.termParamss.flatten.map(_.symbol)
-          try
+          Placements.marking(scratch.evaluating, key)(
             parameters -> evaluate(
               definition.rhs,
               Frame(
@@ -1776,7 +1770,7 @@ object Purity {
                   parameters.map(parameter => parameter -> Value.Placeholder(parameter))
               )
             )
-          finally scratch.evaluating -= key
+          )
         case tpd.ValDef(_, _, _) => Nil -> stable(key.target, key.receiver)
         case _                   => Nil -> Value.Opaque
       }

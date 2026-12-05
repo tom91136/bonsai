@@ -126,16 +126,19 @@ private class Checks(
   }
 
   private def suppressed(check: Check, position: SrcPos)(using Context): Boolean = {
-    val source = position.sourcePos.source
-    val spans  = suppressions.get(source).orElse(ctx.run.nn.units.find(_.source == source).map(remember(_)))
-    spans.getOrElse(Nil).exists((span, ids) => span.contains(position.span) && (ids("*") || ids(check.id)))
+    val spans = cached(suppressions, position.sourcePos.source)(remember(_))
+    spans.exists((span, ids) => span.contains(position.span) && (ids("*") || ids(check.id)))
   }
 
   private def generated(check: Check, position: SrcPos)(using Context): Boolean = {
-    val source = position.sourcePos.source
-    val spans  = generatedSpans.get(source).orElse(ctx.run.nn.units.find(_.source == source).map(generatedBy(_)))
-    overGenerated(check) && spans.getOrElse(Nil).exists(_.contains(position.span))
+    val spans = cached(generatedSpans, position.sourcePos.source)(generatedBy(_))
+    overGenerated(check) && spans.exists(_.contains(position.span))
   }
+
+  private def cached[A](cache: mutable.Map[SourceFile, List[A]], source: SourceFile)(
+      compute: CompilationUnit => List[A]
+  )(using Context): List[A] =
+    cache.get(source).orElse(ctx.run.nn.units.find(_.source == source).map(compute)).getOrElse(Nil)
 
   private def generatedBy(unit: CompilationUnit)(using Context): List[Span] = {
     val content = unit.source.content

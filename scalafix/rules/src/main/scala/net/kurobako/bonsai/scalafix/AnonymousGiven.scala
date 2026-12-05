@@ -84,7 +84,7 @@ class AnonymousGiven extends SemanticRule("AnonymousGiven") {
         }.exists {
           case _: Decl.Def | _: Decl.Given => false
           case _                           => true
-        } && !parameter.mods.exists(mod => mod.isInstanceOf[Mod.ValParam] || mod.isInstanceOf[Mod.VarParam])
+        } && !definitions.has[Mod.ValParam](parameter.mods) && !definitions.has[Mod.VarParam](parameter.mods)
       case _ => false
     })
 

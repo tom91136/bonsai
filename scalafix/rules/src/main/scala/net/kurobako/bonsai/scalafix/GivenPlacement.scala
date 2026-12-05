@@ -38,7 +38,7 @@ class GivenPlacement extends SemanticRule("GivenPlacement") {
       case application: Type.Apply => application.argClause.values.map(definitions.symbol(_))
       case _                       => Nil
     }
-    val companions = (constructor :: arguments).map(type_ => Symbol(type_.value.stripSuffix("#") + "."))
+    val companions = (constructor :: arguments).map(definitions.companion(_))
     if (ambient(constructor.value) || function(tpe))
       lint(
         "ambient-given",

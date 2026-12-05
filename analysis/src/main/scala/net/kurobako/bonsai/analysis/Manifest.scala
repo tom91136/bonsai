@@ -14,11 +14,16 @@ object Manifest {
   private def scopeOf(path: Path, index: Int, scope: String): Either[String, Output.Scope] =
     Output.Scope.values.find(_.id == scope).toRight(s"$path:${index + 1}: unknown scope: $scope")
 
-  private def parseOutput(path: Path, index: Int, module: String, scope: String, location: String): Update =
+  private def parseScoped(path: Path, index: Int, module: String, scope: String, location: String)(
+      append: (Manifest, Output) => Manifest
+  ): Update =
     current =>
-      scopeOf(path, index, scope).map { parsed =>
-        current.copy(outputs = current.outputs :+ Output(module, parsed, Path.of(location)))
-      }
+      scopeOf(path, index, scope).map(parsed => append(current, Output(module, parsed, Path.of(location))))
+
+  private def parseOutput(path: Path, index: Int, module: String, scope: String, location: String): Update =
+    parseScoped(path, index, module, scope, location)((current, found) =>
+      current.copy(outputs = current.outputs :+ found)
+    )
 
   private def parseClasspath(path: Path, index: Int, module: String, scope: String, location: String): Update =
     current =>
@@ -54,25 +59,22 @@ object Manifest {
       ))
 
   private def parseSource(path: Path, index: Int, module: String, scope: String, location: String): Update =
-    current =>
-      scopeOf(path, index, scope).map { parsed =>
-        current.copy(sources = current.sources :+ Output(module, parsed, Path.of(location)))
-      }
+    parseScoped(path, index, module, scope, location)((current, found) =>
+      current.copy(sources = current.sources :+ found)
+    )
 
   private def parseProduct(path: Path, index: Int, module: String, scope: String, location: String): Update =
-    current =>
-      scopeOf(path, index, scope).map { parsed =>
-        current.copy(products = current.products :+ Output(module, parsed, Path.of(location)))
-      }
+    parseScoped(path, index, module, scope, location)((current, found) =>
+      current.copy(products = current.products :+ found)
+    )
 
   private def parseResource(name: String, location: String): Update =
     current => Right(current.copy(resources = current.resources :+ Resource(name, Path.of(location))))
 
   private def parseModel(path: Path, index: Int, module: String, scope: String, location: String): Update =
-    current =>
-      scopeOf(path, index, scope).map { parsed =>
-        current.copy(models = current.models :+ Output(module, parsed, Path.of(location)))
-      }
+    parseScoped(path, index, module, scope, location)((current, found) =>
+      current.copy(models = current.models :+ found)
+    )
 
   private def parseGenerated(location: String): Update =
     current => Right(current.copy(generated = current.generated :+ Path.of(location)))

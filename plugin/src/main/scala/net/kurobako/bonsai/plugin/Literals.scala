@@ -343,12 +343,7 @@ private class Literals(checks: Checks)(using Context) {
   }
 
   private def firstPairKey(args: List[tpd.Tree]): Option[String] =
-    args.view.flatMap(flattenVarargs).flatMap(pairKey).headOption
-
-  private def flattenVarargs(tree: tpd.Tree): List[tpd.Tree] = Calls.peelInlined(tree) match {
-    case tpd.SeqLiteral(elems, _) => elems
-    case other                    => List(other)
-  }
+    args.view.flatMap(Trees.elements).flatMap(pairKey).headOption
 
   private def pairKey(tree: tpd.Tree): Option[String] = {
     val (peeled, env) = unwrapInlined(tree, Map.empty)

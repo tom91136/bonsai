@@ -14,21 +14,19 @@ private object Nullness {
   private val NullUnmarked = "org.jspecify.annotations.NullUnmarked"
   private val Boundary     = "NullableBoundary"
 
-  def hasAnnotation(target: AnnotatedConstruct, name: String): Boolean =
+  private def annotated(target: AnnotatedConstruct, matches: TypeElement => Boolean): Boolean =
     target.getAnnotationMirrors.asScala.exists(annotation =>
       annotation.getAnnotationType.asElement match {
-        case owner: TypeElement => owner.getQualifiedName.contentEquals(name)
+        case owner: TypeElement => matches(owner)
         case _                  => false
       }
     )
 
+  def hasAnnotation(target: AnnotatedConstruct, name: String): Boolean =
+    annotated(target, _.getQualifiedName.contentEquals(name))
+
   def hasSimpleName(target: AnnotatedConstruct, name: String): Boolean =
-    target.getAnnotationMirrors.asScala.exists { annotation =>
-      annotation.getAnnotationType.asElement match {
-        case owner: TypeElement => owner.getSimpleName.contentEquals(name)
-        case _                  => false
-      }
-    }
+    annotated(target, _.getSimpleName.contentEquals(name))
 
   /** Whether a value of the type may be null: the type is annotated, or is a variable or a wildcard bounded by one. */
   def nullableType(tpe: TypeMirror): Boolean =

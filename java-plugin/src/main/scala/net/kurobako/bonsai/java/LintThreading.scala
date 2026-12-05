@@ -6,7 +6,6 @@ import javax.lang.model.element.Element
 import javax.lang.model.element.ElementKind
 import javax.lang.model.element.ExecutableElement
 import javax.lang.model.element.Modifier
-import javax.lang.model.element.TypeElement
 import net.kurobako.bonsai.java.Javac.*
 
 /** The lints of the threading of the Java code, which the code of a type holds.
@@ -28,7 +27,7 @@ object LintThreading {
       val synchronized = tree.asInstanceOf[SynchronizedTree]
       val lock         = synchronized.getExpression
       // A lock of a field that may be replaced is a lock of two things at once.
-      val element = LintThreading.expression(lock) match {
+      val element = Lints.unparenthesised(lock) match {
         case identifier: IdentifierTree => context.namedElement(identifier)
         case _                          => None
       }
@@ -39,12 +38,6 @@ object LintThreading {
         Vector(context.found("the lock is a field that may be replaced while the code waits for it"))
       else Vector.empty
     }
-  }
-
-  /** The expression of the code, which the parentheses of the code hold as a tree of their own. */
-  private def expression(tree: Tree): Tree = tree match {
-    case parenthesized: ParenthesizedTree => LintThreading.expression(parenthesized.getExpression)
-    case _                                => tree
   }
 
   /** A wait that is not in a loop, which can miss the notification that wakes the thread. */
@@ -72,10 +65,8 @@ object LintThreading {
     def check(context: Context, tree: Tree): Vector[Found] =
       context.element match {
         case method: ExecutableElement
-            if Polling(method.getSimpleName.toString) && context.inLoop && method.enclosing.exists {
-              case owner: TypeElement => owner.getQualifiedName.contentEquals("java.lang.Thread")
-              case _                  => false
-            } =>
+            if Polling(method.getSimpleName.toString) && context.inLoop &&
+              Lints.owner(method).contains("java.lang.Thread") =>
           Vector(context.found(
             s"Thread.${method.getSimpleName} in a loop waits by polling; use a condition, latch or blocking queue"
           ))

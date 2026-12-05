@@ -78,7 +78,7 @@ object Designs {
           .flatMap(nodes.get(_).map(_.source))
           .filter(source => source != owner.source && source != target.source)
           .toSet
-        deps.nonEmpty && Liveness.reachable(files, deps)(target.source)
+        deps.nonEmpty && Graph.reachable(files.getOrElse(_, Set.empty), deps)(target.source)
       }).getOrElse(false)
 
     methods.filter(method => method.module && method.public && !method.instance).groupBy(_.owner).toVector.sortBy(_._1)

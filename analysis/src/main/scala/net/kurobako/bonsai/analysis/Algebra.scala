@@ -259,7 +259,7 @@ object Algebra {
           val validated = group.filter(_.validated)
           val unchecked = group.filterNot(_.validated)
           // An unvalidated twin in tests represents the invalid inhabitants a validator must reject.
-          val fixtures = unchecked.forall(product => nodes.get(product.node).exists(_.test))
+          val fixtures = unchecked.forall(product => nodes.get(product.node).isTest)
           val labels   = group.map(_.name).zip(relative(group.map(_.name))).toMap
           val twin     =
             if (validated.isEmpty || unchecked.isEmpty) ""

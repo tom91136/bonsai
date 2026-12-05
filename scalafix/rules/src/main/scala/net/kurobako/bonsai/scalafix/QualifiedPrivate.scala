@@ -8,11 +8,10 @@ import scalafix.v1.*
   */
 class QualifiedPrivate extends SemanticRule("QualifiedPrivate") {
   override def fix(using document: SemanticDocument): Patch = {
-    // `new C(...)` records the class rather than its constructor, a creator application `C(...)` the class, and one of
-    // a generic class nothing, so that falls back to the classes of the same name here.
-    def constructor(cls: Symbol) = Symbol(cls.value.stripSuffix("#") + "#`<init>`().")
     val classes = document.tree.collect { case owner: Defn.Class => owner.name.value -> owner.name.symbol }
       .groupMap(_._1)(_._2)
+    // `new C(...)` records the class rather than its constructor, a creator application `C(...)` the class, and one of
+    // a generic class nothing, so that falls back to the classes of the same name here.
     @annotation.tailrec
     def created(function: Term): List[Symbol] = function match {
       case application: Term.ApplyType                     => created(application.fun)
@@ -43,6 +42,8 @@ class QualifiedPrivate extends SemanticRule("QualifiedPrivate") {
     }.asPatch
   }
 
+  private def constructor(cls: Symbol): Symbol = Symbol(cls.value.stripSuffix("#") + "#`<init>`().")
+
   // A qualifier names an enclosing type or package, the innermost first; SemanticDB omits it on primary constructors.
   private def enclosingType(modifier: Mod.Private, qualifier: String): Boolean =
     ancestry.ancestors(modifier).collectFirst {
@@ -61,8 +62,8 @@ class QualifiedPrivate extends SemanticRule("QualifiedPrivate") {
         definitions.has[Mod.Override](definition.mods) || binary(definition.mods)
       case _ => false
     }.flatMap {
-      case constructor: Ctor.Primary => constructor.parent.collect { case owner: Defn.Class =>
-          Symbol(owner.name.symbol.value + "`<init>`().") -> owner
+      case primary: Ctor.Primary => primary.parent.collect { case owner: Defn.Class =>
+          constructor(owner.name.symbol) -> owner
         }
       case parameter: Term.Param => parameter.parent.flatMap(_.parent).flatMap(_.parent).collect {
           case owner: Defn.Class => Symbol(owner.name.symbol.value + parameter.name.value + ".") -> owner
@@ -85,9 +86,10 @@ class QualifiedPrivate extends SemanticRule("QualifiedPrivate") {
 
   // Plain private reaches the owner and its companion.
   private def scope(owner: Defn): List[Defn] = owner :: owner.parent.toList.flatMap(_.children.collect {
-    case companion: Defn.Object if !owner.isInstanceOf[Defn.Object] && companion.name.value == name(owner) => companion
-    case companion: Defn.Class if owner.isInstanceOf[Defn.Object] && companion.name.value == name(owner)   => companion
-    case companion: Defn.Trait if owner.isInstanceOf[Defn.Object] && companion.name.value == name(owner)   => companion
+    case companion: (Defn.Class | Defn.Trait | Defn.Object)
+        if companion.name.value == name(owner) &&
+          companion.isInstanceOf[Defn.Object] != owner.isInstanceOf[Defn.Object] =>
+      companion
   })
 
   private def name(definition: Defn): String = definition match {

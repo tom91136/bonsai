@@ -49,7 +49,8 @@ private[analysis] object Compiled {
     val records  = files.flatMap(_._2).groupBy(_.source)
     val expected = sources.filter(_.toString.endsWith(".scala")).map(path => Recorded.key(root, path) -> path).toMap
     val absent   = expected.view.filterKeys(!records.contains(_)).keys.toVector.sorted
-    val present = (expected ++ generated(manifest, root, records.keys.filterNot(expected.contains(_)))).toVector.sortBy(
+    val roots    = manifest.generated.map(_.toAbsolutePath.normalize).toSet
+    val present  = (expected ++ generated(roots, root, records.keys.filterNot(expected.contains(_)))).toVector.sortBy(
       _._1
     )
     val digests = present.collect { case (key, path) if Files.isRegularFile(path) => key -> digest(path) }.toMap
@@ -65,7 +66,6 @@ private[analysis] object Compiled {
       describe(module, "has compiler findings recorded for an older version of", stale)
     if (problems.nonEmpty) Left(problems)
     else {
-      val roots = manifest.generated.map(_.toAbsolutePath.normalize).toSet
       Right(present.flatMap((key, path) =>
         digests.get(key).toVector.flatMap(now =>
           records.getOrElse(key, Vector.empty).filter(_.digest == now).flatMap(_.entries).distinct.map(entry =>
@@ -81,12 +81,10 @@ private[analysis] object Compiled {
     }
   }
 
-  private def generated(manifest: Manifest, root: Path, keys: Iterable[String]): Map[String, Path] = {
-    val roots = manifest.generated.map(_.toAbsolutePath.normalize).toSet
+  private def generated(roots: Set[Path], root: Path, keys: Iterable[String]): Map[String, Path] =
     keys.map(key => key -> root.resolve(key)).filter((_, path) =>
       Files.isRegularFile(path) && within(path, roots)
     ).toMap
-  }
 
   // a hash lookup for each directory above the path, whatever the number of generated paths
   private def within(path: Path, roots: Set[Path]): Boolean =

@@ -123,7 +123,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   def comparedLiterals: Map[(String, String), Set[String]] = compared.view.mapValues(_.toSet).toMap
 
   def observeComparison(tree: tpd.Tree, from: Option[String])(using Context): Unit =
-    if (!from.flatMap(nodes.get(_)).exists(_.test)) tree match {
+    if (!from.flatMap(nodes.get(_)).isTest) tree match {
       case tpd.Apply(tpd.Select(left, name), List(right)) if StringEquals(name.toString) =>
         for {
           target <- fieldOrParam(left, depth = 3)
@@ -140,7 +140,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       case tpd.UnApply(fun, _, pats) if fun.symbol.exists =>
         val owner = Calls.owner(fun.symbol).companionClass
         if (owner.exists && owner.is(Flags.CaseClass)) {
-          val params = Calls.termClauses(owner.primaryConstructor).headOption.getOrElse(Nil)
+          val params = Calls.constructorParameters(owner)
           val key    = calleeKey(owner)
           pats.zip(params).foreach { (pat, param) =>
             patternStrings(pat).foreach(recordComparison((key, param.name.toString), _))
@@ -239,7 +239,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
     val withDefaults                = mutable.Map.empty[Symbol, Boolean]
     def hasDefaults(callee: Symbol) = withDefaults.getOrElseUpdate(
       callee,
-      (if (callee.isClass) callee.primaryConstructor else callee).paramSymss.flatten.exists(_.is(Flags.HasDefault))
+      callable(callee).paramSymss.flatten.exists(_.is(Flags.HasDefault))
     )
     val calls = pending.flatMap(call => keyOf(call.callee).map(key => key -> call)).groupMap(_._1)(_._2).view
       .mapValues(_.map { call =>
@@ -358,7 +358,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
     concluded.explicit.toVector.flatMap { case ((key, index, value), recorded) =>
       for {
         (callee, subject) <- byKey.get(key)
-        default <- defaults.get(defaultGetter(if (callee.isClass) callee.primaryConstructor else callee, index))
+        default           <- defaults.get(defaultGetter(callable(callee), index))
         if valueOf(default).contains(value)
         parameter <- fieldsOf(callee).lift(index)
       } yield Smells.Default(subject.name, subject.node, parameter.name, value.shown, recorded, subject.line)
@@ -386,9 +386,12 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       }
     }
 
+  private def callable(callee: Symbol)(using Context): Symbol =
+    if (callee.isClass) callee.primaryConstructor else callee
+
   private def fixed(callee: Symbol, calls: Vector[Call], subject: Callee)(using Context): Vector[Smells.Spare] =
     if (calls.exists(!_.site.own) && fixable(callee)) {
-      val clause = (if (callee.isClass) callee.primaryConstructor else callee).paramSymss.find(_.forall(_.isTerm))
+      val clause = callable(callee).paramSymss.find(_.forall(_.isTerm))
         .getOrElse(Nil).toVector
       val sites = calls.map(bare(_))
       clause.zipWithIndex.collect {
@@ -448,7 +451,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
     if (method.is(Flags.Method) && method.info.isInstanceOf[ExprType] && !called(reference) && result(method).isDefined)
       count(
         method,
-        from.flatMap(nodes.get(_)).exists(_.test),
+        from.flatMap(nodes.get(_)).isTest,
         negations.contains(reference),
         unwraps.contains(reference)
       )
@@ -499,7 +502,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
           generic,
           (qualifiedName(generic), node, clauses.flatten.map(_.name.toString).toVector)
         ): Unit
-        val test   = owner.flatMap(nodes.get(_)).exists(_.test)
+        val test   = owner.flatMap(nodes.get(_)).isTest
         val offset = clauses.take(clause).map(_.size).sum
         types.zipWithIndex.foreach { (argument, index) =>
           val slot = generic -> (offset + index)
@@ -540,7 +543,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       case _               =>
         val method      = application.symbol
         val constructed = constructs(method)
-        val test        = owner.flatMap(nodes.get(_)).exists(_.test)
+        val test        = owner.flatMap(nodes.get(_)).isTest
         called += application.fun
         if (!constructed.exists && result(method).isDefined)
           count(method, test, negations.contains(application), unwraps.contains(application))

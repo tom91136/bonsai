@@ -47,15 +47,13 @@ private class Aliases(checks: Checks)(using Context) {
     val symbol = method.symbol
     symbol.exists && !method.rhs.isEmpty && !symbol.isOneOf(Flags.Synthetic | Flags.Override | Flags.Deferred) &&
     !symbol.isConstructor && symbol.annotations.forall(internal(_)) && !symbol.allOverriddenSymbols.hasNext &&
-    hidden(symbol) &&
+    Trees.confined(symbol) &&
     !(symbol.owner.isClass && symbol.owner.info.decls.lookupAll(symbol.name).size > 1)
   }
 
   // The compiler keeps the body of an inline method in an annotation of its own.
   private def internal(annotation: Annotation): Boolean =
     annotation.symbol.owner.fullName.toString == "scala.annotation.internal"
-
-  private def hidden(symbol: Symbol): Boolean = symbol.is(Flags.Private) || symbol.owner.isTerm
 
   private def forwarding(method: tpd.DefDef): Unit = {
     val symbol     = method.symbol
@@ -66,17 +64,16 @@ private class Aliases(checks: Checks)(using Context) {
         val target = head.symbol
         val same   = argumentLists.size == parameters.size &&
           argumentLists.zip(parameters).forall((arguments, own) =>
-            arguments.size == own.size && arguments.zip(own).forall((argument, parameter) =>
-              argument.isInstanceOf[tpd.Ident] && argument.symbol == parameter
-            )
+            arguments.map(_.symbol) == own && arguments.forall(_.isInstanceOf[tpd.Ident])
           )
         val generic = typeArguments.forall(_.tpe.typeSymbol.isType) &&
           (typeArguments.isEmpty || typeArguments.map(_.tpe.typeSymbol) == method.leadingTypeParams.map(_.symbol))
         if (
           same && generic && target.exists && target != symbol && target.is(Flags.Method) && !target.isConstructor &&
           !target.name.toString.startsWith("inline$") &&
-          hidden(target) == hidden(symbol) && target.is(Flags.Protected) == symbol.is(Flags.Protected) &&
-          (hidden(symbol) || !hidden(target)) &&
+          Trees.confined(target) == Trees.confined(symbol) &&
+          target.is(Flags.Protected) == symbol.is(Flags.Protected) &&
+          (Trees.confined(symbol) || !Trees.confined(target)) &&
           method.rhs.tpe.widen =:= method.tpt.tpe && stable(head)
         )
           checks(
@@ -158,7 +155,7 @@ private class Aliases(checks: Checks)(using Context) {
 
   private def unused(method: tpd.DefDef, scan: Scan): Unit = {
     val symbol = method.symbol
-    if (hidden(symbol) && !scan.values(symbol) && !dependent(symbol.info)) {
+    if (Trees.confined(symbol) && !scan.values(symbol) && !dependent(symbol.info)) {
       val clauses = method.termParamss
       clauses.flatten.zipWithIndex.foreach { (parameter, index) =>
         val own = parameter.symbol

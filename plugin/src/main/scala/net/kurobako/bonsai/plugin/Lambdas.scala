@@ -46,7 +46,7 @@ private class Lambdas(checks: Checks, hot: String => Boolean, cold: String => Bo
 
   // A private trait with one abstract method and nothing else, outside the classes the build marks hot.
   private def single(symbol: Symbol): Boolean =
-    symbol.isClass && symbol.is(Flags.Trait) && (symbol.is(Flags.Private) || symbol.owner.isTerm) &&
+    symbol.isClass && symbol.is(Flags.Trait) && Trees.confined(symbol) &&
       !symbol.is(Flags.Synthetic) && outsideHot(symbol) && {
         val members = methods(symbol)
         members.size == 1 && members.head.is(Flags.Deferred) && members.head.is(Flags.Method)
@@ -74,7 +74,7 @@ private class Lambdas(checks: Checks, hot: String => Boolean, cold: String => Bo
   private def candidate(method: tpd.DefDef): Boolean = {
     val symbol = method.symbol
     symbol.exists && !symbol.isOneOf(Flags.Synthetic | Flags.Inline | Flags.Override) && !symbol.isConstructor &&
-    (symbol.is(Flags.Private) || symbol.owner.isTerm) && !symbol.allOverriddenSymbols.hasNext &&
+    Trees.confined(symbol) && !symbol.allOverriddenSymbols.hasNext &&
     method.termParamss.size == 1 && outsideHot(symbol)
   }
 

@@ -30,6 +30,10 @@ object Calls {
   def termClauses(method: Symbol)(using Context): List[List[Symbol]] =
     method.paramSymss.filter(_.headOption.exists(_.isTerm))
 
+  /** The parameters of the first term parameter list of the primary constructor of `cls`. */
+  def constructorParameters(cls: Symbol)(using Context): List[Symbol] =
+    termClauses(cls.primaryConstructor).headOption.getOrElse(Nil)
+
   @annotation.tailrec
   def unconverted(tree: tpd.Tree)(using Context): tpd.Tree = peel(tree) match {
     case tpd.Apply(conversion, List(wrapped)) if conversion.symbol.is(Flags.Implicit) => unconverted(wrapped)

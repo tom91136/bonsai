@@ -90,9 +90,7 @@ class ReversedIndexing extends SemanticRule("ReversedIndexing") {
             unpaired(outer, collection, variable)
           case _ => false
         }
-      case loop: Term.For =>
-        generated(loop.enumsBlock.enums, collection, variable) && unpaired(loop.body, collection, variable)
-      case loop: Term.ForYield =>
+      case loop: (Term.For | Term.ForYield) =>
         generated(loop.enumsBlock.enums, collection, variable) && unpaired(loop.body, collection, variable)
       case _ => false
     }

@@ -21,17 +21,7 @@ private object Scan {
 
   /** Runs the visit on each node of the tree, the tree itself included, and on those of the nodes `into` admits. */
   def foreach(tree: Tree, into: Tree => Boolean = _ => true)(visit: PartialFunction[Tree, Unit]): Unit =
-    Visitor(into, visit).scan(tree, ())
-
-  private class Visitor(into: Tree => Boolean, visit: PartialFunction[Tree, Unit]) extends TreeScanner[Unit, Unit] {
-    // The scan reaches every node, so the missing children are tested for null rather than wrapped.
-    @SuppressWarnings(Array("scalafix:DisableSyntax.null"))
-    override def scan(tree: Tree, unused: Unit): Unit =
-      if (tree ne null) {
-        visit.applyOrElse(tree, _ => ())
-        if (into(tree)) super.scan(tree, unused)
-      }
-  }
+    exists(tree, into)(visit.andThen(_ => false)): Unit
 
   private class Finder(into: Tree => Boolean, test: PartialFunction[Tree, Boolean]) extends TreeScanner[Unit, Unit] {
 

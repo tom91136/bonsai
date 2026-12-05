@@ -30,27 +30,16 @@ class FilenameConventions extends SyntacticRule("FilenameConventions") {
       ).filterNot { stray =>
         fromNamesake.contains(stray.name) && reachable(stray.name, edges).contains(expected)
       }.distinctBy(_.name).map { stray =>
-        parents(stray.stat).find(sealedParents) match {
+        val message = parents(stray.stat).find(sealedParents) match {
           case Some(parent) =>
-            lint(
-              "top-level-filename",
-              s"top-level declaration ${stray.name} in $fileName extends sealed $parent: nest it in the companion of " +
-                s"$parent or remove sealed from $parent",
-              stray.position
-            )
+            s"top-level declaration ${stray.name} in $fileName extends sealed $parent: nest it in the companion of " +
+              s"$parent or remove sealed from $parent"
           case None if stray.name.equalsIgnoreCase(expected) =>
-            lint(
-              "top-level-filename",
-              s"top-level declaration ${stray.name} in $fileName must be nested in object $expected",
-              stray.position
-            )
+            s"top-level declaration ${stray.name} in $fileName must be nested in object $expected"
           case None =>
-            lint(
-              "top-level-filename",
-              s"top-level declaration ${stray.name} in $fileName must be named $expected or nested in object $expected",
-              stray.position
-            )
+            s"top-level declaration ${stray.name} in $fileName must be named $expected or nested in object $expected"
         }
+        lint("top-level-filename", message, stray.position)
       }.asPatch
     }
 

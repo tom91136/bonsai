@@ -88,8 +88,6 @@ private[analysis] object BytecodeEffects {
   /** The summaries of the methods of `graph` that have bytecode and no TASTy. */
   def summarise(world: ClassWorld, graph: CallGraph): Summaries = Inference(world, graph).discovered()
 
-  private val Concatenation = "java/lang/invoke/StringConcatFactory"
-
   private val Comparisons = Set("java.util.Comparator", "java.lang.Comparable")
   private val Comparing   = Set("compare", "compareTo")
   private val Contracts   = Map("equals" -> "(Ljava/lang/Object;)Z", "hashCode" -> "()I")

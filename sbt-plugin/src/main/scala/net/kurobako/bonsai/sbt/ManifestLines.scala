@@ -3,7 +3,6 @@ package net.kurobako.bonsai.sbt
 import java.nio.file.Path
 import java.nio.file.Paths
 import sbt.*
-import scala.annotation.tailrec
 
 /** The lines of the `manifest.tsv` the analysis reads, written alike by the sbt plugin and the whole-build analysis. */
 object ManifestLines {
@@ -25,17 +24,12 @@ object ManifestLines {
     * in the jar: below the nearest of `directories` that holds it, or by its name where none does.
     */
   def resources(files: Seq[String], directories: Seq[String]): Seq[String] = {
-    val roots                                                          = directories.map(Paths.get(_)).toSet
-    @tailrec def below(path: Path, tail: List[String]): Option[String] =
-      Option(path.getParent) match {
-        case Some(parent) =>
-          val parts = path.getFileName.toString :: tail
-          if (roots(parent)) Some(parts.mkString("/")) else below(parent, parts)
-        case None => None
-      }
+    val roots = directories.map(Paths.get(_)).toSet
     files.flatMap { file =>
       val path = Paths.get(file)
-      val name = below(path, Nil).getOrElse(path.getFileName.toString)
+      val name = Option(path.getParent).flatMap(nearest(_, roots)).fold(path.getFileName.toString) { root =>
+        root.relativize(path).toString.replace(java.io.File.separatorChar, '/')
+      }
       if (registers(name) && path.toFile.isFile) Seq(s"resource\t$name\t$file") else Nil
     }.distinct
   }
@@ -51,12 +45,12 @@ object ManifestLines {
     */
   def generated(directories: Seq[String], files: Seq[String]): Seq[String] = {
     val known = directories.map(Paths.get(_)).toSet
-    files.map(file => enclosing(Paths.get(file), known).getOrElse(Paths.get(file)).toString).distinct.sorted
+    files.map(file => nearest(Paths.get(file), known).getOrElse(Paths.get(file)).toString).distinct.sorted
       .map(path => s"generated\t$path")
   }
 
-  private def enclosing(path: Path, known: Set[Path]): Option[Path] =
-    if (known(path)) Some(path) else Option(path.getParent).flatMap(enclosing(_, known))
+  private def nearest(path: Path, dirs: Set[Path]): Option[Path] =
+    if (dirs(path)) Some(path) else Option(path.getParent).flatMap(nearest(_, dirs))
 
   def classpath(project: String, scope: String, entries: Seq[String]): Seq[String] =
     entries.map(entry => s"classpath\t$project\t$scope\t$entry")

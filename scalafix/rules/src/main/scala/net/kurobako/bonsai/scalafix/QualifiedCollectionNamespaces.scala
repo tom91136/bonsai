@@ -181,11 +181,11 @@ class QualifiedCollectionNamespaces(namespaces: List[QualifiedCollectionNamespac
     case _                                                           => name
   }
 
-  private def written(name: Name, space: QualifiedCollectionNamespaces.Namespace): Boolean = name.parent match {
-    case Some(Term.Select(qualifier, selected)) if selected eq name => accepted(qualifier.syntax, space)
-    case Some(Type.Select(qualifier, selected)) if selected eq name => accepted(qualifier.syntax, space)
-    case _                                                          => false
-  }
+  private def written(name: Name, space: QualifiedCollectionNamespaces.Namespace): Boolean =
+    name.parent.flatMap(references.selection) match {
+      case Some((qualifier, selected)) if selected eq name => accepted(qualifier.syntax, space)
+      case _                                               => false
+    }
 
   private def accepted(qualifier: String, space: QualifiedCollectionNamespaces.Namespace): Boolean = {
     val path = qualifier.stripPrefix("_root_.")

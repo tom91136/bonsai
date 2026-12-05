@@ -44,6 +44,12 @@ private object definitions {
     case other                   => other.symbol
   }
 
+  /** The companion object of a class or trait symbol. */
+  def companion(cls: Symbol): Symbol = Symbol(cls.value.stripSuffix("#") + ".")
+
+  /** The class or trait of a companion object symbol. */
+  def classOf(companion: Symbol): Symbol = Symbol(companion.value.stripSuffix(".") + "#")
+
   /** The information of a symbol, or none when the symbol table cannot read its class file, as for JDK classes on a JDK
     * newer than the ASM the symbol table reads them with.
     */
@@ -99,10 +105,8 @@ private object definitions {
       info(Symbol(s"${owner.value}$name#")).isDefined || info(Symbol(s"${owner.value}$name.")).isDefined
     else {
       val roots = info(owner).map(_.signature) match {
-        case Some(_: ClassSignature)            => List(owner)
-        case Some(ValueSignature(tpe))          => resolve(tpe, Set.empty).toList
-        case Some(MethodSignature(_, Nil, tpe)) => resolve(tpe, Set.empty).toList
-        case _                                  => Nil
+        case Some(_: ClassSignature) => List(owner)
+        case _                       => valueType(owner).toList
       }
       roots.isEmpty || mayDeclare(roots, name)
     }

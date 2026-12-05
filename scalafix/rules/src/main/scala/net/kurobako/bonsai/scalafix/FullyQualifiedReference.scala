@@ -70,7 +70,7 @@ class FullyQualifiedReference(namespaces: List[QualifiedCollectionNamespaces.Nam
         }
     }.flatten
 
-  private def candidate(tree: Tree)(using SemanticDocument): Option[Candidate] = selection(tree).flatMap {
+  private def candidate(tree: Tree)(using SemanticDocument): Option[Candidate] = references.selection(tree).flatMap {
     case (qualifier, name) =>
       packagePath(qualifier).filter(_.size >= 2).flatMap { path =>
         val prefix = path.mkString("", "/", "/")
@@ -83,12 +83,6 @@ class FullyQualifiedReference(namespaces: List[QualifiedCollectionNamespaces.Nam
             }
         )(Candidate(tree, path.map(references.render).mkString("."), prefix, name.value, entity(symbol)))
       }
-  }
-
-  private def selection(tree: Tree): Option[(Term, Name)] = tree match {
-    case Term.Select(qualifier, name) => Some(qualifier -> name)
-    case Type.Select(qualifier, name) => Some(qualifier -> name)
-    case _                            => None
   }
 
   private def packagePath(tree: Term)(using SemanticDocument): Option[List[String]] = tree match {

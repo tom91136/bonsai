@@ -1080,7 +1080,7 @@ private[analysis] class Collector(
     val extractor = unapply.fun.symbol
     val cls       = Calls.owner(extractor).companionClass
     if (cls.is(Flags.CaseClass) && extractor.is(Flags.Synthetic)) {
-      val fields = Calls.termClauses(cls.primaryConstructor).headOption.getOrElse(Nil)
+      val fields = Calls.constructorParameters(cls)
       // A field named like a method of the class, as `copy` is, stands beside it.
       val accessors = cls.info.decls.toList.filter(_.is(Flags.ParamAccessor)).groupBy(_.name)
       fields.zip(unapply.patterns).foreach((field, pattern) =>

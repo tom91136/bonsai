@@ -181,28 +181,26 @@ private class Concurrency(checks: Checks)(using Context) extends tpd.TreeTravers
     }
   }
 
-  private def pooled(application: tpd.Apply): Unit = application match {
-    case tpd.Apply(function, List(task)) if Pooled(Calls.qualified(function.symbol)) =>
+  private def pooled(application: tpd.Apply): Unit = {
+    def report(task: tpd.Tree)(message: String => String): Unit =
       blockingCalls(task).headOption.foreach(call =>
-        checks(
-          Check.BlockingCommonPool,
+        checks(Check.BlockingCommonPool, message(call), application.srcPos)
+      )
+    application match {
+      case tpd.Apply(function, List(task)) if Pooled(Calls.qualified(function.symbol)) =>
+        report(task)(call =>
           s"${function.symbol.name} without an executor runs $call on the common pool, which has a thread per core; " +
-            "pass an executor for blocking work",
-          application.srcPos
+            "pass an executor for blocking work"
         )
-      )
-    case tpd.Apply(tpd.Apply(function, List(body)), List(context))
-        if Calls.qualified(function.symbol) == "scala.concurrent.Future.apply" &&
-          Globals(Calls.qualified(Calls.peelInlined(context).symbol)) =>
-      blockingCalls(body).headOption.foreach(call =>
-        checks(
-          Check.BlockingCommonPool,
+      case tpd.Apply(tpd.Apply(function, List(body)), List(context))
+          if Calls.qualified(function.symbol) == "scala.concurrent.Future.apply" &&
+            Globals(Calls.qualified(Calls.peelInlined(context).symbol)) =>
+        report(body)(call =>
           s"a Future on the global pool runs $call outside blocking { }, holding one of its threads per core; wrap " +
-            "it in blocking or pass an executor for blocking work",
-          application.srcPos
+            "it in blocking or pass an executor for blocking work"
         )
-      )
-    case _ => ()
+      case _ => ()
+    }
   }
 
   private def unbounded(application: tpd.Apply): Unit = {
@@ -335,11 +333,6 @@ private class Concurrency(checks: Checks)(using Context) extends tpd.TreeTravers
 
   // CompletableFuture.join waits through interrupts, leaving the interrupt flag set.
   private def join(definition: tpd.DefDef): Unit = {
-    val gets = definition.rhs.filterSubTrees {
-      case tpd.Apply(tpd.Select(future, name), Nil) =>
-        name.toString == "get" && future.tpe.widen.derivesFrom(Completable)
-      case _ => false
-    }
     val retried = definition.rhs.existsSubTree {
       case tpd.Typed(_, tpt) => tpt.tpe.derivesFrom(Interrupted)
       case _                 => false
@@ -349,7 +342,11 @@ private class Concurrency(checks: Checks)(using Context) extends tpd.TreeTravers
       case _                      => false
     }
     if (retried && restored)
-      gets.foreach(get =>
+      definition.rhs.filterSubTrees {
+        case tpd.Apply(tpd.Select(future, name), Nil) =>
+          name.toString == "get" && future.tpe.widen.derivesFrom(Completable)
+        case _ => false
+      }.foreach(get =>
         checks(
           Check.ReimplementedJoin,
           "get retried through interrupts, restoring the interrupt flag afterwards, reimplements " +

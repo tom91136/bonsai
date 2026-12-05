@@ -96,6 +96,24 @@ lazy val javaLawIds =
     "The ids of the laws of collection chains that read as Java, which the lints of the Java code use."
   )
 
+def lawIdsOf(accessor: String): Def.Initialize[Task[Seq[String]]] = Def.task {
+  val converter = fileConverter.value
+  BonsaiIds.laws((Compile / fullClasspath).value.map(entry => converter.toPath(entry.data).toFile), accessor)
+}
+
+def ruleIds(root: File): Seq[String] = BonsaiIds.of(root / ruleSource, BonsaiIds.Rules)
+
+lazy val checkIds: Def.Initialize[Task[Seq[String]]] = Def.task {
+  val base = (ThisBuild / baseDirectory).value
+  BonsaiIds.of(base / checkSource, BonsaiIds.Checks) ++ (collections / lawIds).value
+}
+
+lazy val findingIds: Def.Initialize[Task[Seq[String]]] = Def.task {
+  val base = (ThisBuild / baseDirectory).value
+  BonsaiIds.of(base / findingSource, BonsaiIds.Findings) ++ BonsaiIds.of(base / lintSource, BonsaiIds.Lints) ++
+    (collections / javaLawIds).value
+}
+
 /** A resource listing the ids the sources spell and the `extra` ids, one a line, so that a plugin cannot drift from
   * them.
   */
@@ -139,13 +157,8 @@ lazy val collections = linted(project.in(file("collections")))
     name                                   := "bonsai-collections",
     crossScalaVersions                     := scala3Versions,
     libraryDependencies += "org.scalameta" %% "munit" % munitVersion % Test,
-    lawIds                                 := BonsaiIds.laws((Compile / fullClasspath).value.map(entry =>
-      fileConverter.value.toPath(entry.data).toFile
-    )),
-    javaLawIds := BonsaiIds.laws(
-      (Compile / fullClasspath).value.map(entry => fileConverter.value.toPath(entry.data).toFile),
-      "javaIds"
-    )
+    lawIds                                 := lawIdsOf("ids").value,
+    javaLawIds                             := lawIdsOf("javaIds").value
   )
 
 /** The effects of calls to code with no body to read, and what throws: the axioms the compiler plugin and the analysis
@@ -220,7 +233,7 @@ lazy val rules = project.in(file("scalafix/rules"))
     },
     libraryDependencies +=
       ("ch.epfl.scala" %% "scalafix-core" % Versions.scalafixSbt1 % Provided).cross(CrossVersion.for3Use2_13),
-    idResource("rules", ruleSource -> BonsaiIds.Rules),
+    idResource("rules", Def.task(ruleIds((ThisBuild / baseDirectory).value))),
     Compile / resourceGenerators += Def.task {
       val file = (Compile / resourceManaged).value / "META-INF/bonsai/versions.properties"
       IO.write(
@@ -304,7 +317,7 @@ lazy val plugin = linted(project.in(file("plugin")))
       "org.scala-lang" %% "scala3-compiler" % scalaVersion.value % Provided,
       "org.scalameta"  %% "munit"           % munitVersion       % Test
     ),
-    idResource("checks", collections / lawIds, checkSource -> BonsaiIds.Checks),
+    idResource("checks", checkIds),
     idResource(
       "oldest",
       Def.task(Seq(oldestPatch(scalaLine(scalaVersion.value))))
@@ -324,10 +337,15 @@ lazy val plugin = linted(project.in(file("plugin")))
   * the scalafix of Scala 2.12; the built-in rules and the settings stay.
   */
 def builtinScalafixConfig(root: File, target: File): File = {
-  val bonsai = BonsaiIds.of(root / ruleSource, BonsaiIds.Rules).toSet
+  val bonsai = ruleIds(root).toSet
   val file   = target / "scalafix-builtin.conf"
   IO.writeLines(file, IO.readLines(root / ".scalafix.conf").filterNot(line => bonsai(line.trim)))
   file
+}
+
+def withoutOnScala212(key: TaskKey[Classpath]): Setting[Task[Classpath]] = key := {
+  val own = key.value
+  if (scalaBinaryVersion.value == "2.12") Nil else own
 }
 
 /** A module linted by bonsai's scalafix rules, which scalafix loads from the sources of this build. The compiler plugin
@@ -336,15 +354,9 @@ def builtinScalafixConfig(root: File, target: File): File = {
   */
 def linted(module: Project): Project =
   module.dependsOn(rules % ScalafixConfig).settings(
-    allowMismatchScala                           := true,
-    ScalafixConfig / internalDependencyClasspath := {
-      val own = (ScalafixConfig / internalDependencyClasspath).value
-      if (scalaBinaryVersion.value == "2.12") Nil else own
-    },
-    ScalafixConfig / externalDependencyClasspath := {
-      val own = (ScalafixConfig / externalDependencyClasspath).value
-      if (scalaBinaryVersion.value == "2.12") Nil else own
-    },
+    allowMismatchScala := true,
+    withoutOnScala212(ScalafixConfig / internalDependencyClasspath),
+    withoutOnScala212(ScalafixConfig / externalDependencyClasspath),
     scalafixConfig := {
       val own = scalafixConfig.value
       if (scalaBinaryVersion.value == "2.12")
@@ -375,12 +387,7 @@ lazy val analysis = analysed(project.in(file("analysis")))
     // The newest TASTy the analysis reads is the one of its own compiler.
     idResource("scala", Def.task(Seq(scalaVersion.value))),
     // The lints of the Java code are reported as findings of their own, so their ids are published alike.
-    idResource(
-      "findings",
-      collections / javaLawIds,
-      findingSource -> BonsaiIds.Findings,
-      lintSource    -> BonsaiIds.Lints
-    ),
+    idResource("findings", findingIds),
     run / fork := true,
     run / javaOptions += "-Xmx8g",
     Test / fork := true,
@@ -454,13 +461,10 @@ lazy val sbtBonsai = linted(project.in(file("sbt-plugin")))
       val file = (Compile / sourceManaged).value / "BonsaiArtifacts.scala"
       val base = (ThisBuild / baseDirectory).value
       // The ids each tool accepts, read from the tools themselves so the sbt plugin cannot drift from them.
-      def ids(source: File, pattern: scala.util.matching.Regex): Seq[String] =
-        BonsaiIds.of(source, pattern).map(id => s"\"$id\"")
-      val checks = ids(base / checkSource, BonsaiIds.Checks) ++ (collections / lawIds).value.map(id => s"\"$id\"")
+      val checks = checkIds.value.map(id => s"\"$id\"")
       // The lints of the Java code are reported as findings of their own, so their ids are published alike.
-      val findings = ids(base / findingSource, BonsaiIds.Findings) ++ ids(base / lintSource, BonsaiIds.Lints) ++
-        (collections / javaLawIds).value.map(id => s"\"$id\"")
-      val scalafix = ids(base / ruleSource, BonsaiIds.Rules)
+      val findings = findingIds.value.map(id => s"\"$id\"")
+      val scalafix = ruleIds(base).map(id => s"\"$id\"")
       val builtin  =
         IO.readLines(base / builtinSource).filter(_.nonEmpty).map(line => "\"" + line.replace("\\", "\\\\") + "\"")
       val excluded = Versions.explicitResultTypesExcluded.map(line => s"\"$line\"")
@@ -590,11 +594,9 @@ lazy val root = project.in(file("."))
     analysisArguments := Def.uncached {
       val base       = (ThisBuild / baseDirectory).value
       val configured = analysisConfiguration.value
-      val findings   =
-        (BonsaiIds.of(base / findingSource, BonsaiIds.Findings) ++
-          BonsaiIds.of(base / lintSource, BonsaiIds.Lints) ++ (collections / javaLawIds).value).toSet
-      val built     = configured.analysis(configured.build)
-      val arguments = Seq("--manifest", analysisManifest.value.toString) ++ built.options(
+      val findings   = findingIds.value.toSet
+      val built      = configured.analysis(configured.build)
+      val arguments  = Seq("--manifest", analysisManifest.value.toString) ++ built.options(
         findings,
         base / configured.baseline.getOrElse(BonsaiConfiguration.DefaultBaseline),
         base / configured.purity.getOrElse(BonsaiConfiguration.DefaultPurity)

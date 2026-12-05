@@ -107,7 +107,7 @@ private[analysis] class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
   /** Notes the givens `application` passes, when it fills a `using` clause. */
   def observe(application: tpd.Apply, from: Option[String])(using Context): Unit =
     application.fun.tpe.widen match {
-      case filled: MethodType if filled.isContextualMethod && !from.flatMap(nodes.get(_)).exists(_.test) =>
+      case filled: MethodType if filled.isContextualMethod && !from.flatMap(nodes.get(_)).isTest =>
         val callee = application.symbol
         val before = clause(application.fun)
         val offset = clauses(callee).take(before).map(_.size).sum
@@ -155,7 +155,7 @@ private[analysis] class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
     else
       Evidence(
         entries.map((slot, _, found) => slot -> found).toMap,
-        apart.view.mapValues(_.toVector).toMap
+        Maps.frozen(apart.view)
       )
 
   /** The instances reaching each dictionary parameter of the build. A parameter takes what its callers pass, and what
@@ -165,7 +165,7 @@ private[analysis] class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
   def parameters(others: Evidence)(using Context): Vector[Parameter] = {
     val local    = entries
     val slots    = others.declared ++ local.map((slot, _, found) => slot -> found)
-    val supplied = Maps.join(others.apart, apart.view.mapValues(_.toVector).toMap)(_ ++ _)
+    val supplied = Maps.join(others.apart, Maps.frozen(apart.view))(_ ++ _)
     val inputs   = slots.view.mapValues(found => found.terms ++ found.via.flatMap(supplied.getOrElse(_, Vector.empty)))
       .toMap
     val reached = mutable.Map.from(inputs.keys.map(_ -> Reaching(Set.empty, open = false)))

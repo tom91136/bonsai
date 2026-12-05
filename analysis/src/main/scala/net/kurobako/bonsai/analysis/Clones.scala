@@ -502,7 +502,7 @@ object Clones {
     val first     = group.fragments.head
     val locations =
       group.fragments.map(fragment => s"${fragment.path}:${fragment.start}-${fragment.end}").mkString(", ")
-    val lines  = if (first.lines == 1) "1 line" else s"${first.lines} lines"
+    val lines  = Finding.counted(first.lines, "line")
     val copies = s"${group.fragments.size} copies of $lines (${group.cost} nodes)"
     group.helper match {
       case Some(found) =>

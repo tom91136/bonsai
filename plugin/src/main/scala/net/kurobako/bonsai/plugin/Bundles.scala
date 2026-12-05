@@ -40,7 +40,7 @@ private class Bundles(checks: Checks)(using Context) {
   }
 
   private def candidate(cls: Symbol): Boolean =
-    cls.isClass && cls.is(Flags.CaseClass) && (cls.is(Flags.Private) || cls.owner.isTerm) &&
+    cls.isClass && cls.is(Flags.CaseClass) && Trees.confined(cls) &&
       cls.caseAccessors.sizeIs >= MinimumFields
 
   private def bundle(definition: tpd.TypeDef, scan: Scan): Unit = {

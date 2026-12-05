@@ -203,7 +203,7 @@ private class Repeats(checks: Checks)(using Context) {
         case tpd.Apply(function, arguments) =>
           for {
             called <- key(function, binders)
-            passed <- sequence(arguments.map(argument(_, binders)))
+            passed <- Trees.sequence(arguments.map(argument(_, binders)))
           } yield (s"${called._1}(${passed.map(_._1).mkString(",")})", called._2 + passed.map(_._2).sum)
         case tpd.TypeApply(function, _) => key(function, binders)
         case tpd.Typed(expression, _)   => key(expression, binders)
@@ -219,14 +219,6 @@ private class Repeats(checks: Checks)(using Context) {
         key(Calls.peelInlined(definition.rhs), inner).map((text, work) => (s"fn${parameters.size}:$text", work))
       case None => key(tree, binders)
     }
-
-  private def sequence(parts: List[Option[(String, Int)]]): Option[List[(String, Int)]] =
-    parts.foldRight(Option(List.empty[(String, Int)]))((part, rest) =>
-      for {
-        p <- part
-        r <- rest
-      } yield p :: r
-    )
 
   private def effort(name: String): Int = if (Cheap(name)) 0 else 1
 

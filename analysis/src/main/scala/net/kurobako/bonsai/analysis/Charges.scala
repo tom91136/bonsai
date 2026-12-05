@@ -52,10 +52,7 @@ private object Charges {
       case Some(known)          => known
       case None if pending(key) => Bound.Unknown
       case None                 =>
-        pending += key
-        val result =
-          try compute
-          finally pending -= key
+        val result = Placements.marking(pending, key)(compute)
         summaries(key) = result
         result
     }

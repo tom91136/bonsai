@@ -6,7 +6,6 @@ import javax.lang.model.`type`.DeclaredType
 import javax.lang.model.`type`.TypeKind
 import javax.lang.model.element.TypeElement
 import net.kurobako.bonsai.java.Javac.*
-import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
 /** The lints of the `Optional` values of the Java code.
@@ -198,18 +197,16 @@ object LintOptionals {
   private def getter(context: Context, value: String): String =
     context.ancestors.view.collectFirst {
       case method: MethodTree =>
-        val names = mutable.ArrayBuffer.empty[String]
-        Scan.foreach(method) {
-          case node: MethodInvocationTree =>
-            node.getMethodSelect match {
-              case select: MemberSelectTree
-                  if Getters(select.getIdentifier.toString) && select.getExpression.toString == value =>
-                names += s"${select.getIdentifier}()"
-              case _ => ()
-            }
-        }
-        names.lastOption.getOrElse("get()")
+        val names = Scan.collect(method, _ => true) { case node: MethodInvocationTree => getterName(node, value) }
+        names.flatten.lastOption.getOrElse("get()")
     }.getOrElse("get()")
+
+  private def getterName(node: MethodInvocationTree, value: String): Option[String] = node.getMethodSelect match {
+    case select: MemberSelectTree
+        if Getters(select.getIdentifier.toString) && select.getExpression.toString == value =>
+      Some(s"${select.getIdentifier}()")
+    case _ => None
+  }
 
   /** Whether the source of the code lies within the source of the tree. */
   private def within(context: Context, tree: Tree): Boolean =

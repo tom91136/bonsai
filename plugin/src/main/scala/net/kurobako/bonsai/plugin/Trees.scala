@@ -1,6 +1,8 @@
 package net.kurobako.bonsai.plugin
 
 import dotty.tools.dotc.ast.tpd
+import dotty.tools.dotc.ast.tpd.TreeOps
+import dotty.tools.dotc.core.Constants
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Contexts.ctx
 import dotty.tools.dotc.core.Flags
@@ -18,6 +20,48 @@ private object Trees {
     val position = tree.sourcePos
     position.source.content.slice(position.start, position.end).mkString
   }
+
+  /** The symbols bound by the patterns inside `tree`. */
+  def binders(tree: tpd.Tree)(using Context): List[Symbol] =
+    tree.filterSubTrees(_.isInstanceOf[tpd.Bind]).map(_.symbol)
+
+  /** The symbols of every definition inside `tree`, including `tree` itself. */
+  def defined(tree: tpd.Tree)(using Context): List[Symbol] =
+    tree.filterSubTrees(_.isInstanceOf[tpd.DefTree]).map(_.symbol)
+
+  /** Whether a symbol is private or local, so that nothing outside its scope can reach it. */
+  def confined(symbol: Symbol)(using Context): Boolean = symbol.is(Flags.Private) || symbol.owner.isTerm
+
+  /** The elements of a varargs argument, or the argument alone when it is not a literal sequence. */
+  def elements(arguments: tpd.Tree)(using Context): List[tpd.Tree] = Calls.peelInlined(arguments) match {
+    case tpd.SeqLiteral(elements, _) => elements
+    case other                       => List(other)
+  }
+
+  private val Interpolators = Set("s", "raw")
+
+  // An interpolation that interpolates nothing, as `raw"\d+"` does, is a literal too.
+  def string(tree: tpd.Tree, resolve: tpd.Tree => tpd.Tree)(using Context): Option[String] =
+    Calls.peelInlined(resolve(tree)) match {
+      case tpd.Literal(constant) if constant.tag == Constants.StringTag => Some(constant.stringValue)
+      case tpd.Apply(tpd.Select(context @ tpd.Apply(_, List(parts)), name), List(arguments))
+          if context.tpe.widen.isRef(defn.StringContextClass) && Interpolators(name.toString) &&
+            elements(arguments).isEmpty =>
+        elements(parts) match {
+          case List(part) =>
+            string(part, resolve).map(text => if (name.toString == "s") StringContext.processEscapes(text) else text)
+          case _ => None
+        }
+      case _ => None
+    }
+
+  def sequence[A](parts: List[Option[A]]): Option[List[A]] =
+    parts.foldRight(Option(List.empty[A]))((part, rest) =>
+      for {
+        p <- part
+        r <- rest
+      } yield p :: r
+    )
 
   /** The parameters an application fills: of a curried method, the list after those applied inside it. */
   def parameters(application: tpd.Apply)(using Context): List[Symbol] = {

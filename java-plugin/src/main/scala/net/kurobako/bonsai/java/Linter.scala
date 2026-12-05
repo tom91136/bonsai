@@ -225,7 +225,9 @@ class Linter(trees: Trees, elements: Elements, types: Types, enabled: Set[String
   private val read          = mutable.Set.empty[CompilationUnitTree]
   private val registry      = Registry(Linter.release(enabled))
   private val noinspections = mutable.Map.empty[CompilationUnitTree, Map[Int, Set[String]]]
-  private val active = Linter.byKind.view.mapValues(_.filter(lint => lint.enabledByDefault || enabled(lint.id))).toMap
+  private val active        = Linter.byKind.view.mapValues(_.filter(on)).toMap
+
+  private def on(lint: Lint): Boolean = lint.enabledByDefault || enabled(lint.id)
 
   private def suppressed(compilation: CompilationUnitTree): Map[Int, Set[String]] =
     noinspections.getOrElseUpdate(compilation, Linter.noinspections(compilation))
@@ -262,7 +264,7 @@ class Linter(trees: Trees, elements: Elements, types: Types, enabled: Set[String
       val imports       = compilation.getImports.asScala.toSet[Tree]
       val declared      = declarations(compilation)
       val context       = Context(trees, elements, types, compilation, root, "", None, List.empty, registry)
-      Linter.FileLints.view.filter(lint => lint.enabledByDefault || enabled(lint.id)).flatMap { lint =>
+      Linter.FileLints.view.filter(on).flatMap { lint =>
         lint.check(context, compilation).view.filterNot { finding =>
           val lines = noinspections.getOrElse(Linter.line(trees, compilation, finding), Set.empty[String])
           val id    = finding.reportedAs(lint)

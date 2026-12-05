@@ -45,7 +45,6 @@ private object Exceptions {
     "foldRight",
     "collect"
   )
-  private val Interpolators = Set("s", "raw")
 }
 
 /** Exceptions used for control flow where a result type can carry the failure: throws a surrounding handler turns into
@@ -382,26 +381,8 @@ private class Exceptions(
     case _                                                         => None
   }
 
-  private def literalElements(arguments: tpd.Tree)(using Context): List[tpd.Tree] = Calls.peelInlined(arguments) match {
-    case tpd.SeqLiteral(elements, _) => elements
-    case other                       => List(other)
-  }
-
   private def stringLiteral(tree: tpd.Tree, seen: Set[Symbol])(using Context): Option[String] =
-    Calls.peelInlined(resolveBinding(tree, seen)) match {
-      case tpd.Literal(constant) if constant.tag == Constants.StringTag => Some(constant.stringValue)
-      case tpd.Apply(tpd.Select(context @ tpd.Apply(_, List(parts)), name), List(arguments))
-          if context.tpe.widen.isRef(defn.StringContextClass) && Exceptions.Interpolators(name.toString) &&
-            literalElements(arguments).isEmpty =>
-        literalElements(parts) match {
-          case List(part) =>
-            stringLiteral(part, seen).map(text =>
-              if (name.toString == "s") StringContext.processEscapes(text) else text
-            )
-          case _ => None
-        }
-      case _ => None
-    }
+    Trees.string(tree, resolveBinding(_, seen))
 
   private def regexLiteral(tree: tpd.Tree, seen: Set[Symbol])(using Context): Option[String] =
     Calls.peelInlined(tree) match {
@@ -667,7 +648,7 @@ private class Exceptions(
 
   // An error value with a place for the cause, built without it while the caught exception goes unnamed or unused.
   private def discarded(clause: tpd.CaseDef)(using Context): Unit = {
-    val bound = clause.pat.filterSubTrees(_.isInstanceOf[tpd.Bind]).map(_.symbol)
+    val bound = Trees.binders(clause.pat)
     if (!bound.exists(symbol => clause.body.existsSubTree(_.symbol == symbol))) {
       val dropped = clause.body.filterSubTrees {
         case application: tpd.Apply => constructs(application)
@@ -743,7 +724,7 @@ private class Exceptions(
     definition.rhs match {
       case tpd.Match(selector, cases) if parameters.contains(selector.symbol) =>
         cases.nonEmpty && cases.forall(clause =>
-          catchAll(clause) && clause.pat.filterSubTrees(_.isInstanceOf[tpd.Bind]).map(_.symbol).forall(bound =>
+          catchAll(clause) && Trees.binders(clause.pat).forall(bound =>
             !clause.body.existsSubTree(_.symbol == bound)
           ) && unitLike(clause.body)
         )
@@ -773,7 +754,7 @@ private class Exceptions(
     val candidates = tree.filterSubTrees {
       case definition: tpd.DefDef =>
         val symbol = definition.symbol
-        !symbol.isAnonymousFunction && !symbol.is(Flags.Synthetic) && (symbol.is(Flags.Private) || symbol.owner.isTerm)
+        !symbol.isAnonymousFunction && !symbol.is(Flags.Synthetic) && Trees.confined(symbol)
       case _ => false
     }.collect { case definition: tpd.DefDef => definition }
     val declared = candidates.toSet
