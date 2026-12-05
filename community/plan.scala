@@ -4,9 +4,10 @@
 //> using file projects.scala
 //> using file packing.scala
 // Checks the projects, divides them over shards, writes them with their shard to the --planned file, one per line, and
-// prints the workflow outputs as key=value lines: matrix, count.
+// prints the workflow outputs as key=value lines: matrix, count, sbt-versions.
 // usage: plan.scala --projects FILE --planned FILE [--previous DIR] [--shards N] [--memory SIZE] [--heap SIZE]
-//   --previous DIR  the baseline of the previous run; its <name>/timings.tsv balance the shards
+//   --previous DIR  the baseline of the previous run; its <name>/timings.tsv balance the shards, and its
+//                   <name>/sbt-version name the sbt versions to fetch ahead of the shards
 //   --shards N      shards for the projects on the default memory, 0 for one each, none for about twenty per shard
 //   --memory, --heap  the default container memory and sbt heap
 // A project with its own "memory", "memory_swap" or "heap" runs in shards of the projects that share them.
@@ -93,6 +94,8 @@ def timings(previous: Option[Path], names: Vector[String]): Map[String, Double] 
   Files.writeString(Path.of(planned), stamped.map(ujson.write(_) + "\n").mkString, UTF_8)
   println(s"matrix=${ujson.write(ujson.Obj("include" -> ujson.Arr.from(matrix.result())))}")
   println(s"count=$first")
+  val versions = options.get("--previous").fold(Vector.empty[String])(dir => sbtVersions(Path.of(dir), names))
+  println(s"sbt-versions=${versions.mkString(" ")}")
   System.err.println(
     s"plan.scala: ${projects.size} projects in $first shards, ${known.size} with a previous timing" +
       (if (known.isEmpty) ", so by index" else "")

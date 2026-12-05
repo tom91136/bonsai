@@ -13,7 +13,8 @@
 //   --scala3-versions   the Scala 3 versions build.sbt names, comma separated; the oldest line is the oldest supported
 //   --previous DIR      the baseline of the previous run, with --previous-run its run id
 //   --baseline DIR      receives the baseline the next run compares with
-// A run is red when a project shows a bonsai health failure, or a project that was ok in the previous run is not ok now.
+// A run is red when a project shows a bonsai health failure, or a project that was ok in the previous run is not ok now
+// for a reason other than failing to download sbt.
 // A project on a Scala 3 version outside the supported lines is listed separately and is neither.
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -60,7 +61,7 @@ import java.nio.file.StandardOpenOption
     StandardOpenOption.CREATE,
     StandardOpenOption.APPEND
   )
-  options.get("--baseline").foreach(dir => writeBaseline(all.map(_.output), out, Path.of(dir)))
+  options.get("--baseline").foreach(dir => writeBaseline(all.map(_.output), out, Path.of(dir), before))
 
   val failing     = all.filter(_.failures.nonEmpty)
   val regressions = all.filter(_.regressed)

@@ -6,7 +6,9 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import scala.jdk.CollectionConverters.*
 
-case class Before(status: String, findings: Vector[String])
+case class Before(status: String, findings: Vector[String], sbtVersion: Option[String] = None)
+
+val SbtDownloadFailed = "sbt-download-failed"
 
 case class Row(
     output: Output,
@@ -19,7 +21,7 @@ case class Row(
   def name: String              = output.name
   def fullyUnsupported: Boolean = output.modules.nonEmpty && unsupported.size == output.modules.size
   def regressed: Boolean        = !fullyUnsupported && before.exists(_.status == "ok") && output.status != "ok" &&
-    !(output.build.contains(0) && failures.isEmpty && setAside.nonEmpty)
+    output.status != SbtDownloadFailed && !(output.build.contains(0) && failures.isEmpty && setAside.nonEmpty)
   def red: Boolean = !fullyUnsupported && (failures.nonEmpty || regressed)
 }
 
@@ -29,7 +31,18 @@ case class Changes(name: String, added: Vector[String], removed: Vector[String])
 
 def failureKinds(row: Row): String = row.failures.map(_.kind).distinct.mkString(", ")
 
-val Statuses = Vector("ok", "failed", "timeout", "oom", "killed", "clone-failed", "runner-error", "not-run", "missing")
+val Statuses = Vector(
+  "ok",
+  "failed",
+  "timeout",
+  "oom",
+  "killed",
+  "clone-failed",
+  SbtDownloadFailed,
+  "runner-error",
+  "not-run",
+  "missing"
+)
 
 def changes(current: Vector[String], previous: Vector[String]): (Vector[String], Vector[String]) = {
   def counted(lines: Vector[String])                    = lines.groupMapReduce(identity)(_ => 1)(_ + _)
@@ -81,26 +94,35 @@ def readPrevious(dir: Path): Map[String, Before] =
       stream.iterator.asScala.filter(Files.isDirectory(_)).flatMap { project =>
         val status   = project.resolve("status")
         val findings = project.resolve("findings")
+        val version  = project.resolve("sbt-version")
         Option.when(Files.isRegularFile(status))(
           project.getFileName.toString -> Before(
             Files.readString(status, ISO_8859_1).trim,
             if (Files.isRegularFile(findings)) Files.readAllLines(findings, ISO_8859_1).asScala.toVector
-            else Vector.empty
+            else Vector.empty,
+            Option.when(Files.isRegularFile(version))(Files.readString(version, ISO_8859_1).trim)
           )
         )
       }.toMap
     finally stream.close()
   }
 
-def writeBaseline(outputs: Vector[Output], from: Path, dir: Path): Unit =
+def writeBaseline(outputs: Vector[Output], from: Path, dir: Path, previous: Map[String, Before] = Map.empty): Unit =
   outputs.foreach { output =>
     val target = dir.resolve(output.name)
     Files.createDirectories(target)
-    Files.writeString(target.resolve("status"), s"${output.status}\n", ISO_8859_1)
-    Files.write(target.resolve("findings"), output.findings.asJava, ISO_8859_1)
+    val earlier = previous.get(output.name)
+    val kept    =
+      earlier.filter(_ => output.status == SbtDownloadFailed).getOrElse(Before(output.status, output.findings))
+    Files.writeString(target.resolve("status"), s"${kept.status}\n", ISO_8859_1)
+    Files.write(target.resolve("findings"), kept.findings.asJava, ISO_8859_1)
     val timings = from.resolve(output.name).resolve("timings.tsv")
     if (Files.isRegularFile(timings))
       Files.copy(timings, target.resolve("timings.tsv"), StandardCopyOption.REPLACE_EXISTING)
+    val version = from.resolve(output.name).resolve("sbt-version")
+    Option.when(Files.isRegularFile(version))(Files.readString(version, ISO_8859_1).trim)
+      .orElse(earlier.flatMap(_.sbtVersion))
+      .foreach(v => Files.writeString(target.resolve("sbt-version"), s"$v\n", ISO_8859_1))
   }
 
 def latestBaseline(artifacts: String, branch: String, exclude: String): Option[String] =
@@ -164,10 +186,18 @@ def render(
       else s"| $status | ${now.getOrElse(status, 0)} |\n"
     )
   }
-  val ownBuild = all.count(row => !row.fullyUnsupported && row.output.status != "ok" && row.failures.isEmpty)
+  val ownBuild = all.count(row =>
+    !row.fullyUnsupported && row.output.status != "ok" && row.output.status != SbtDownloadFailed &&
+      row.failures.isEmpty
+  )
   add(
     s"\nProjects not ok and free of a bonsai health failure (their own build, the clone or the runner): $ownBuild.\n\n"
   )
+  val unchecked = now.getOrElse(SbtDownloadFailed, 0)
+  if (unchecked > 0)
+    add(
+      s"$unchecked projects could not download sbt, so they were not checked and keep their previous baseline.\n\n"
+    )
 
   add(s"## Bonsai health failures (${failing.size})\n\n")
   failing.foreach { row =>

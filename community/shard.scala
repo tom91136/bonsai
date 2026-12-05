@@ -6,7 +6,7 @@
 // A project is a JSON object per line: {"url": ..., "ref": ..., "java": 17, "sbt": ["++3.3.8"], "name": ...};
 // "sbt", "name" and "fetch_tag" (a tag, or ALL, to fetch) are optional. A project with a "shard" runs in that shard,
 // and one without belongs to shard i mod <of>, i being its index in the list.
-// A project whose status is clone-failed or runner-error runs once more if the budget allows.
+// A project whose status is clone-failed, sbt-download-failed or runner-error runs once more if the budget allows.
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -23,7 +23,7 @@ def optional(project: ujson.Value, key: String): String = project.obj.get(key) m
   case Some(value)                                 => text(value)
 }
 
-def flaky(status: String): Boolean = Set("clone-failed", "runner-error", "").contains(status)
+def flaky(status: String): Boolean = Set("clone-failed", "sbt-download-failed", "runner-error", "").contains(status)
 
 def derivedName(url: String): String =
   url

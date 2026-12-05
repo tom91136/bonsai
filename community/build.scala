@@ -165,11 +165,12 @@ def launcherDownloadFailed(log: Path, offset: Long): Boolean = Try {
   } finally channel.close()
 }.getOrElse(false)
 
-def runSbt(sbt: Seq[String], log: Path, deadline: Double): Int = {
-  val pauses  = Seq(15, 30, 60)
-  var attempt = 0
-  var code    = 0
-  var done    = false
+def runSbt(sbt: Seq[String], log: Path, deadline: Double): (Int, Boolean) = {
+  val pauses     = Seq(15, 30, 60)
+  var attempt    = 0
+  var code       = 0
+  var downloaded = true
+  var done       = false
   while (!done) {
     val offset    = Files.size(log)
     val remaining = (deadline - now()).toInt.max(1)
@@ -178,7 +179,8 @@ def runSbt(sbt: Seq[String], log: Path, deadline: Double): Int = {
       appendTo(log),
       appendTo(log)
     )
-    if (code == 0 || attempt >= pauses.size || !launcherDownloadFailed(log, offset)) done = true
+    downloaded = code == 0 || !launcherDownloadFailed(log, offset)
+    if (downloaded || attempt >= pauses.size) done = true
     else {
       val pause = pauses(attempt) + ThreadLocalRandom.current().nextInt(15)
       if (deadline - now() <= pause + 60) done = true
@@ -189,8 +191,16 @@ def runSbt(sbt: Seq[String], log: Path, deadline: Double): Int = {
       }
     }
   }
-  code
+  (code, !downloaded)
 }
+
+def sbtVersion(): Option[String] = Try {
+  val properties = new java.util.Properties()
+  val reader     = Files.newBufferedReader(src.resolve("project/build.properties"), ISO_8859_1)
+  try properties.load(reader)
+  finally reader.close()
+  properties.getProperty("sbt.version", "").trim
+}.toOption.filter(_.nonEmpty)
 
 @main def build(sbt: String*): Unit = {
   Files.createDirectories(out)
@@ -223,6 +233,7 @@ def runSbt(sbt: Seq[String], log: Path, deadline: Double): Int = {
   append(timings, s"clone\t${elapsed(t0, t1)}\n")
 
   inject()
+  sbtVersion().foreach(v => write(out.resolve("sbt-version"), s"$v\n"))
 
   val log  = out.resolve("build.log")
   val stop = new AtomicBoolean(false)
@@ -230,7 +241,7 @@ def runSbt(sbt: Seq[String], log: Path, deadline: Double): Int = {
   val stamper = new Thread(() => stamp(log, out.resolve("build.ts.log"), stop))
   stamper.start()
   val deadline = t1 + limit.toDouble
-  val code     = runSbt(sbt, log, deadline)
+  val (code, sbtMissing) = runSbt(sbt, log, deadline)
   val t2 = now()
   stop.set(true)
   stamper.join()
@@ -288,7 +299,7 @@ def runSbt(sbt: Seq[String], log: Path, deadline: Double): Int = {
     .flatMap(_.toLongOption)
     .getOrElse(0L)
   val failed = if (code != 0) code else analysed.collectFirst { case (_, exit) if exit != 0 => exit }.getOrElse(0)
-  val status = statusOf(failed, oom)
+  val status = if (sbtMissing) "sbt-download-failed" else statusOf(failed, oom)
   write(out.resolve("status"), s"$status\n")
 
   write(

@@ -246,6 +246,8 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   check("failed to ok does not")(!row("ok", Some("failed")).regressed)
   check("a new project does not")(!row("failed", None).regressed)
   check("ok to ok is not red")(!row("ok", Some("ok")).red)
+  check("ok to an sbt download failure does not regress")(!row(SbtDownloadFailed, Some("ok")).regressed)
+  check("an sbt download failure is not red")(!row(SbtDownloadFailed, Some("ok")).red)
   check("a failure makes a row red")(Row(output(), Vector(Failure("problem", Vector("x"))), None).red)
 
   val oldModule   = module("3.0.2", "u", "u")
@@ -484,6 +486,7 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   put("out/a/status", "ok\n")
   put("out/a/build.log", s"\u001B[0m$banner\nnote: undefined: x\n")
   put("out/a/timings.tsv", "clone\t1.5\nbuild\t10.0\n")
+  put("out/a/sbt-version", "1.9.9\n")
   put("out/a/meta.tsv", "url\thttps://x/y\nbuild\t0\n")
   put("out/a/info/runs.tsv", "m.tsv\t0\t3.2\tpeak_kb=1\n")
   put("out/a/info/m.tsv.err", "problem: y could not be read\n")
@@ -525,9 +528,41 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
 
   writeBaseline(Vector(a), root.resolve("out"), root.resolve("base"))
   val read = readPrevious(root.resolve("base"))
-  check("a baseline reads back")(read.get("a").contains(Before("ok", a.findings)))
+  check("a baseline reads back")(read.get("a").contains(Before("ok", a.findings, Some("1.9.9"))))
   check("timings travel with it")(seconds(Files.readString(root.resolve("base/a/timings.tsv"))) == 11.5)
   check("a missing baseline is empty")(readPrevious(root.resolve("nowhere")).isEmpty)
+  check("the sbt version travels with it")(Files.readString(root.resolve("base/a/sbt-version")).trim == "1.9.9")
+
+  put("out/d/status", s"$SbtDownloadFailed\n")
+  put("out/e/status", s"$SbtDownloadFailed\n")
+  val earlier =
+    Map("d" -> Before("ok", Vector("warning\tkept"), Some("1.5.5")), "e" -> Before("failed", Vector.empty))
+  writeBaseline(
+    Vector(Output.read(root.resolve("out/d")), Output.read(root.resolve("out/e"))),
+    root.resolve("out"),
+    root.resolve("kept"),
+    earlier
+  )
+  val kept = readPrevious(root.resolve("kept"))
+  check("an sbt download failure keeps the previous baseline")(kept.get("d") == earlier.get("d"))
+  check("an sbt download failure keeps the previous sbt version")(
+    Files.readString(root.resolve("kept/d/sbt-version")).trim == "1.5.5"
+  )
+  check("a project without an sbt version in either run has none in its baseline")(
+    kept.get("e").flatMap(_.sbtVersion).isEmpty
+  )
+  val held = Map("b" -> Before("ok", Vector.empty, Some("1.8.2")))
+  writeBaseline(Vector(Output.read(root.resolve("out/b"))), root.resolve("out"), root.resolve("held"), held)
+  check("a project that recorded no sbt version keeps its previous one")(
+    readPrevious(root.resolve("held")).get("b").flatMap(_.sbtVersion).contains("1.8.2")
+  )
+
+  put("base/c/sbt-version", "2.0.10\n")
+  put("base/x/sbt-version", "1.5.5\n")
+  put("base/bad/sbt-version", "1.9.9; rm -rf /\n")
+  check("the sbt versions of the planned projects are distinct and sorted")(
+    sbtVersions(root.resolve("base"), Vector("c", "a", "bad", "missing")) == Vector("1.9.9", "2.0.10")
+  )
 
   val good = Row(output(name = "g"), Vector.empty, Some(Before("ok", Vector("x"))))
   val bad  = Row(
@@ -543,6 +578,13 @@ def kinds(o: Output): Vector[String] = Health.assess(o).map(_.kind)
   check("a red run says so")(text.contains("Red: 1 projects with a bonsai health failure and 1 regressions"))
   check("a regression is listed with its log")(text.contains("### b") && text.contains("compile error"))
   check("a failure is listed with its evidence")(text.contains("problem: z"))
+  val unchecked = Row(output(name = "u", status = SbtDownloadFailed), Vector.empty, Some(Before("ok", Vector.empty)))
+  val withUnchecked = render(Vector(good, unchecked), Vector.empty, Some("7"), Int.MaxValue)
+  check("an sbt download failure keeps a run green")(withUnchecked.contains("Green:"))
+  check("sbt download failures are counted")(
+    withUnchecked.contains("1 projects could not download sbt") &&
+      withUnchecked.contains(s"| $SbtDownloadFailed | 1 |")
+  )
   check("the summary is ASCII")(text.forall(_ < 128))
   val mixed = render(Vector(good, bad, sick, unsupported), diffs, Some("7"), Int.MaxValue, supported)
   check("unsupported projects do not change the red counts")(

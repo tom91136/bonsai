@@ -93,6 +93,8 @@ jobs:
       count: ${{ steps.plan.outputs.count }}
       previous: ${{ steps.previous.outputs.run }}
       coursier: ${{ steps.coursier.outputs.key }}
+      sbt-versions: ${{ steps.plan.outputs.sbt-versions }}
+      sbt-cache: ${{ steps.sbt.outputs.key }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -137,6 +139,10 @@ jobs:
           options=(--projects "$list" --planned planned.jsonl --shards "$SHARDS" --memory "$MEMORY")
           if [[ -n $PREVIOUS ]]; then options+=(--previous "$RUNNER_TEMP/previous"); fi
           community/plan.scala "${options[@]}" >> "$GITHUB_OUTPUT"
+      - id: sbt
+        env:
+          VERSIONS: ${{ steps.plan.outputs.sbt-versions }}
+        run: echo "key=community-sbt-$(printf '%s' "$VERSIONS" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - if: steps.coursier-restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
@@ -153,8 +159,70 @@ jobs:
           path: planned.jsonl
           retention-days: 1
 
+  launchers:
+    needs: [image, plan]
+    if: needs.plan.outputs.sbt-versions != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - id: cached
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/coursier/v1
+          key: ${{ needs.plan.outputs.sbt-cache }}
+          lookup-only: true
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/coursier/v1
+          key: ${{ needs.plan.outputs.sbt-cache }}
+          restore-keys: community-sbt-
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: image.tar.zst
+          key: ${{ needs.image.outputs.key }}
+          fail-on-cache-miss: true
+      - if: steps.cached.outputs.cache-hit != 'true'
+        run: zstd -dc image.tar.zst | podman load
+      - id: fetch
+        if: steps.cached.outputs.cache-hit != 'true'
+        env:
+          VERSIONS: ${{ needs.plan.outputs.sbt-versions }}
+        run: |
+          set -euo pipefail
+          export cache=$HOME/.cache/coursier/v1
+          mkdir -p "$cache"
+          fetch() {
+            local dir
+            dir=$(mktemp -d)
+            mkdir -p "$dir/project"
+            echo "sbt.version=$1" > "$dir/project/build.properties"
+            chmod -R a+rwX "$dir"
+            timeout 600 podman run --rm --userns=keep-id:uid=1000,gid=1000 --security-opt label=disable \
+              -v "$cache:/opt/coursier" -e COURSIER_CACHE=/opt/coursier -v "$dir:/work" \
+              localhost/bonsai-community:latest sbt --server --batch about > "$dir.log" 2>&1 || true
+            if grep -q "\[launcher\] getting org.scala-sbt sbt $1 " "$dir.log" && ! grep -q '\[error\] \[launcher\]' "$dir.log"; then
+              echo "sbt $1: fetched"
+            else
+              echo "sbt $1: not fetched"
+              tail -n 5 "$dir.log"
+              return 1
+            fi
+          }
+          export -f fetch
+          if tr ' ' '\n' <<< "$VERSIONS" | xargs -P 4 -I{} bash -c 'fetch "$1"' _ {}; then complete=true; else complete=false; fi
+          du -sh "$cache"
+          echo "complete=$complete" >> "$GITHUB_OUTPUT"
+      - if: steps.fetch.outputs.complete == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/coursier/v1
+          key: ${{ needs.plan.outputs.sbt-cache }}
+
   build:
-    needs: [image, bonsai, plan]
+    needs: [image, bonsai, plan, launchers]
+    if: ${{ !cancelled() && needs.image.result == 'success' && needs.bonsai.result == 'success' && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
@@ -182,6 +250,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-scala-cli
+      - if: needs.plan.outputs.sbt-versions != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/coursier/v1
+          key: ${{ needs.plan.outputs.sbt-cache }}
+          restore-keys: community-sbt-
       - uses: actions/cache/restore@v6
         with:
           path: ~/.cache/coursier/v1

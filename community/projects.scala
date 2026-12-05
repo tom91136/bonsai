@@ -1,6 +1,15 @@
 // The project list as plan.scala and report.scala read it: one JSON object per line, or one JSON array.
 
-val Majors = Set("8", "11", "17", "21", "25")
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.Files
+import java.nio.file.Path
+
+val Majors     = Set("8", "11", "17", "21", "25")
+val SbtVersion = "\\d+\\.\\d+\\.\\d+(-[A-Za-z0-9.]+)?"
+
+def sbtVersions(previous: Path, names: Vector[String]): Vector[String] =
+  names.map(previous.resolve(_).resolve("sbt-version")).filter(Files.isRegularFile(_))
+    .map(Files.readString(_, UTF_8).trim).filter(_.matches(SbtVersion)).distinct.sorted
 
 def text(value: ujson.Value): String = value match {
   case ujson.Str(s) => s
