@@ -1,2 +1,2 @@
 package demo
-object Tool { val name = "tool" }
+object Tool { val name: String = "tool" }

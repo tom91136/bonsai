@@ -1,2 +1,2 @@
 package demo
-object Core { val answer = 42 }
+object Core { val answer: Int = 42 }
