@@ -428,11 +428,57 @@ private[analysis] class StructureObserver(
               parameter.name.toString,
               covered.size,
               children.size,
-              method.owner == enumeration.companionModule.moduleClass || owned.source == info.source
+              method.owner == enumeration.companionModule.moduleClass || owned.source == info.source,
+              split(method, enumeration, cases, children)
             )
           }
       case _ => ()
     }
+
+  // Each case of the enum goes to its own implementation of the result type, and the enum and every implementation
+  // hold values of their own, so the facts of one case have two owners.
+  private def split(method: Symbol, enumeration: Symbol, cases: List[tpd.CaseDef], children: Set[Symbol])(using
+      Context
+  ): Option[Structures.Split] = {
+    val parent = method.info.finalResultType.typeSymbol
+    val pairs  = cases.flatMap(found =>
+      Option.when(found.guard.isEmpty)(found.pat).flatMap(pattern =>
+        List(pattern.symbol, pattern.tpe.typeSymbol, pattern.tpe.termSymbol).filter(children).distinct match {
+          case List(single) => implementation(found.body, parent).map(single -> _)
+          case _            => None
+        }
+      )
+    )
+    val implementations = pairs.map(_._2)
+    val enumFacts       = enumeration.asClass.paramAccessors.map(_.name.toString)
+    Option
+      .when(
+        parent.isClass && key(parent).isDefined && enumFacts.nonEmpty && pairs.size == cases.size &&
+          pairs.map(_._1).toSet == children && implementations.toSet.size == pairs.size
+      )(implementations.map(cls => cls -> facts(cls, enumeration)))
+      .filter(_.forall(_._2.nonEmpty))
+      .map(found =>
+        Structures.Split(
+          qualifiedName(parent),
+          implementations.map(qualifiedName(_)).toVector,
+          enumFacts.toVector,
+          found.flatMap(_._2).distinct.toVector
+        )
+      )
+  }
+
+  private def implementation(body: tpd.Tree, parent: Symbol)(using Context): Option[Symbol] = {
+    val cls = concluding(body).tpe.widen.typeSymbol
+    Option.when(cls.isClass && key(cls).isDefined && cls != parent && cls.asClass.derivesFrom(parent))(cls)
+  }
+
+  // The values an implementation declares that override the parent, apart from the one that names the enum.
+  private def facts(implementation: Symbol, enumeration: Symbol)(using Context): List[String] =
+    implementation.info.decls.toList.filter(member =>
+      member.isTerm && !member.isConstructor &&
+        !member.isOneOf(Flags.Method | Flags.Lazy | Flags.Mutable | Flags.Private | Flags.Synthetic) &&
+        member.allOverriddenSymbols.nonEmpty && member.info.widen.typeSymbol != enumeration
+    ).map(_.name.toString)
 
   // The class, object or member a symbol stands for, where the compiler adds constructors and companions.
   private def definition(symbol: Symbol)(using Context): Symbol = {

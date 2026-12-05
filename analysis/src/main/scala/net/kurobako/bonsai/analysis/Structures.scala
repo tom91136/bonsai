@@ -23,8 +23,13 @@ object Structures {
   /** A member of an object, with the other members of that object its body names and the build types it uses. */
   case class Member(name: String, owner: String, node: String, siblings: Set[String], types: Set[String])
 
+  /** The data of an enum whose every case a dispatch maps to its own implementation of `parent`: the constructor
+    * parameters of the enum and the values the implementations declare, which carry the facts of one case apart.
+    */
+  case class Split(parent: String, implementations: Vector[String], enumFacts: Vector[String], facts: Vector[String])
+
   /** A method whose result is a match on its enum `parameter`, naming `covered` of the enum's `cases`; `nearby` when it
-    * is in the enum's companion or file.
+    * is in the enum's companion or file. `split` is set when each case maps to its own implementation of one trait.
     */
   case class Dispatch(
       method: String,
@@ -34,7 +39,8 @@ object Structures {
       parameter: String,
       covered: Int,
       cases: Int,
-      nearby: Boolean
+      nearby: Boolean,
+      split: Option[Split]
   )
 
   /** A build type named by the visible signature of a member of `owner`, or by the parents of `owner`. */
@@ -417,11 +423,23 @@ object Structures {
           dispatch.node,
           Finding.Rule.EnumDispatchFunction,
           s"${Finding.simple(dispatch.method)} matches its ${Finding.simple(enumeration)} parameter ${dispatch.parameter} over its cases; " +
-            s"make it a method of ${Finding.simple(enumeration)}, beside the cases it dispatches on",
+            dispatch.split.fold(
+              s"make it a method of ${Finding.simple(enumeration)}, beside the cases it dispatches on"
+            )(
+              divided(Finding.simple(enumeration), _)
+            ),
           level
         )
       )
     }
+
+  private def divided(enumeration: String, split: Split): String = {
+    val parent = Finding.simple(split.parent)
+    s"each case has its own $parent (${split.implementations.map(Finding.simple(_)).mkString(", ")}), so the facts of " +
+      s"each case are split between $enumeration (${split.enumFacts.mkString(", ")}) and the $parent " +
+      s"(${split.facts.mkString(", ")}); give them one owner, either the cases of $enumeration implementing $parent " +
+      s"or the implementations holding the data of $enumeration"
+  }
 
   private def base(path: String): String = path.split('/').last
 }

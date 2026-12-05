@@ -688,6 +688,104 @@ class StructuresSuite extends AnalysisSuite {
     )
   }
 
+  private def dispatchDetails(found: Vector[Finding]): Vector[(Finding.Level, String)] =
+    found.collect {
+      case finding if finding.rule == Finding.Rule.EnumDispatchFunction =>
+        finding.level -> finding.detail
+    }
+
+  test("a dispatch giving each enum case its own implementation names the data split between the two") {
+    val found = findings(Seq(
+      "Animal.scala" ->
+        """enum Kind(val sound: String, val legs: Int) {
+          |  case Dog extends Kind("woof", 4)
+          |  case Hen extends Kind("cluck", 2)
+          |}
+          |trait Animal {
+          |  def kind: Kind
+          |  def title: String
+          |}
+          |object Animal {
+          |  def forKind(kind: Kind): Animal = kind match {
+          |    case Kind.Dog => Dog
+          |    case Kind.Hen => Hen
+          |  }
+          |}
+          |object Dog extends Animal {
+          |  override val kind: Kind    = Kind.Dog
+          |  override val title: String = "dog"
+          |}
+          |object Hen extends Animal {
+          |  override val kind: Kind    = Kind.Hen
+          |  override val title: String = "hen"
+          |}""".stripMargin
+    ))
+    assertEquals(
+      dispatchDetails(found),
+      Vector(
+        Finding.Level.Info ->
+          ("forKind matches its Kind parameter kind over its cases; each case has its own Animal (Dog, Hen), so the " +
+            "facts of each case are split between Kind (sound, legs) and the Animal (title); give them one owner, " +
+            "either the cases of Kind implementing Animal or the implementations holding the data of Kind")
+      )
+    )
+  }
+
+  test("a dispatch that is not one implementation per case, or has no data on either side, keeps the plain advice") {
+    val found = findings(Seq(
+      "Animal.scala" ->
+        """enum Kind(val sound: String) {
+          |  case Dog extends Kind("woof")
+          |  case Hen extends Kind("cluck")
+          |  case Cat extends Kind("meow")
+          |}
+          |trait Animal { def title: String }
+          |object Animal {
+          |  def shared(kind: Kind): Animal = kind match {
+          |    case Kind.Dog => Pet
+          |    case Kind.Hen => Fowl
+          |    case Kind.Cat => Pet
+          |  }
+          |}
+          |object Pet extends Animal { override val title: String = "pet" }
+          |object Fowl extends Animal { override val title: String = "fowl" }""".stripMargin,
+      "Plain.scala" ->
+        """enum Mode { case On, Off }
+          |trait Switch { def label: String }
+          |object Switch {
+          |  def forMode(mode: Mode): Switch = mode match {
+          |    case Mode.On  => Lit
+          |    case Mode.Off => Dark
+          |  }
+          |}
+          |object Lit extends Switch { override val label: String = "lit" }
+          |object Dark extends Switch { override val label: String = "dark" }""".stripMargin,
+      "Bare.scala" ->
+        """enum Tone(val pitch: Int) {
+          |  case Low extends Tone(1)
+          |  case High extends Tone(2)
+          |}
+          |trait Voice
+          |object Voice {
+          |  def forTone(tone: Tone): Voice = tone match {
+          |    case Tone.Low  => Bass
+          |    case Tone.High => Tenor
+          |  }
+          |}
+          |object Bass extends Voice
+          |object Tenor extends Voice""".stripMargin
+    ))
+    assertEquals(
+      dispatchDetails(found).map((level, detail) => level -> detail.takeWhile(_ != ';')).sortBy(_._2),
+      Vector(
+        Finding.Level.Info -> "forMode matches its Mode parameter mode over its cases",
+        Finding.Level.Info -> "forTone matches its Tone parameter tone over its cases",
+        Finding.Level.Info -> "shared matches its Kind parameter kind over its cases"
+      )
+    )
+    assert(dispatchDetails(found).forall(!_._2.contains("split between")), dispatchDetails(found))
+  }
+
   private def satellites(found: Vector[Finding]): Vector[String] =
     found.collect { case finding if finding.rule == Finding.Rule.SatelliteType => finding.detail }.sorted
 
