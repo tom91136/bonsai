@@ -758,6 +758,40 @@ class SmellsSuite extends AnalysisSuite {
     assertNoFinding(found)(finding => finding.detail.contains("Queue.create"))
   }
 
+  private val PaceMain = Seq(
+    "Pace.scala" ->
+      """object Pace {
+        |  val Buckets: Int = 24
+        |  def series(samples: List[Double], buckets: Int = Buckets): List[Double] = {
+        |    val indexed = samples.toVector
+        |    List.tabulate(buckets)(i => indexed.lift(i).getOrElse(0.0))
+        |  }
+        |}""".stripMargin,
+    "Main.scala" ->
+      """object Main {
+        |  def run: List[List[Double]] = List(Pace.series(List(1.0)), Pace.series(List(2.0)), Pace.series(Nil))
+        |}""".stripMargin
+  )
+
+  private def paced(test: Seq[(String, String)]): Vector[Finding] = {
+    val result = extract(PaceMain, test)
+    Smells.findings(result.smells, result.algebra.products, result.graph.nodes)
+  }
+
+  test("a defaulted parameter that every call omits and whose default is a constant that tests read is tuning") {
+    val found =
+      paced(Seq("PaceCheck.scala" -> "object PaceCheck { def ok: Boolean = Pace.series(Nil).size == Pace.Buckets }"))
+    assertNoFinding(found)(finding =>
+      finding.detail.contains("Pace.series") &&
+        (finding.rule == Finding.Rule.ConstantArgument || finding.rule == Finding.Rule.FixedDefault)
+    )
+  }
+
+  test("a defaulted parameter that every call omits and whose default is a constant no test reads is fixed") {
+    val found = paced(Seq("PaceCheck.scala" -> "object PaceCheck { def ok: Boolean = Pace.series(Nil).nonEmpty }"))
+    assertFinding(found, "fixed-default", "Pace.series(samples, buckets).buckets")(using Finding.Level.Info)
+  }
+
   test("a default that a call, a copy, or a derived instance may set is not fixed") {
     val found = findings(
       "Config.scala" ->

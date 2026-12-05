@@ -379,11 +379,13 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   private def factoryTuning(callee: Symbol, parameter: Symbol)(using Context): Boolean =
     !callee.isClass && callee.owner.is(Flags.ModuleClass) && {
       val companion = callee.owner.companionClass
-      companion.exists && callee.info.finalResultType.widen.dealias.typeSymbol == companion && {
-        val tpe = parameter.info.widen.dealias
-        defn.ScalaNumericValueClasses().contains(tpe.typeSymbol) ||
-        Classes.derives(tpe, "scala.concurrent.duration.Duration", "java.time.Duration")
-      }
+      companion.exists && callee.info.finalResultType.widen.dealias.typeSymbol == companion &&
+      Tuning.measure(parameter.info)
+    }
+
+  private def constantDefault(callee: Symbol, index: Int)(using Context): Option[String] =
+    defaults.get(defaultGetter(callable(callee), index)).map(default => Calls.peel(default).symbol).collect {
+      case constant if Tuning.constant(constant) => Keys.signed(constant, qualifiedName(constant))
     }
 
   private def callable(callee: Symbol)(using Context): Symbol =
@@ -406,7 +408,8 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
             subject.suppressed,
             lines.line(callee.sourcePos),
             fixed = true,
-            tuning = factoryTuning(callee, parameter)
+            tuning = factoryTuning(callee, parameter),
+            constant = constantDefault(callee, index)
           )
       }
     } else Vector.empty

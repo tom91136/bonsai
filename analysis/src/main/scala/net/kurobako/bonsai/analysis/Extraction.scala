@@ -421,6 +421,9 @@ object Extraction {
         ))
       )
         .pinned(name => graph.nodes.get(name).exists(replacedAt(_)))
+      val tested = members.members.collect {
+        case member if member.users.exists(use => graph.nodes.get(use.node).isTest) => member.name
+      }.toSet
       val isHot     = Globs.heat(hot)
       val unmatched = {
         val beside = (concluded ++ twinRuns.map(_.own)).map(_.unusedBounds.toSet)
@@ -444,7 +447,7 @@ object Extraction {
         Right(Result(
           graph,
           algebra,
-          smells,
+          smells.tuned(tested),
           joined(head.designs, _.designs, _.joined(_), _.excluding(_), excluded = _.definitions),
           structures,
           joined(head.equality, _.equality, _.joined(_), _.excluding(_), excluded = _.definitions),

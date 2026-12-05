@@ -85,7 +85,8 @@ object Smells {
   )
 
   /** A parameter of a method that no caller leaves out, so its default is never used, or with `fixed` that every caller
-    * leaves out, so its default is the only value.
+    * leaves out, so its default is the only value. `constant` is the member that a fixed default is a read of, when it
+    * is a number or duration held by a `val` of an object.
     */
   case class Spare(
       owner: String,
@@ -95,7 +96,8 @@ object Smells {
       suppressed: Set[String],
       line: Int = 0,
       fixed: Boolean = false,
-      tuning: Boolean = false
+      tuning: Boolean = false,
+      constant: Option[String] = None
   )
 
   /** The instantiations that several runs record of one type parameter, as one. */
@@ -130,6 +132,13 @@ object Smells {
       instantiations = instantiations.filterNot(found => named(found.node)),
       defaults = defaults.filterNot(found => named(found.node)),
       spares = spares.filterNot(found => named(found.node))
+    )
+
+    /** The model with the fixed defaults that read one of the constants `read` as tuning, which a caller or a test may
+      * choose another value for.
+      */
+    def tuned(read: Set[String]): Model = copy(spares =
+      spares.map(spare => if (spare.constant.exists(read)) spare.copy(tuning = true) else spare)
     )
 
     def joined(other: Model): Model = Model(
