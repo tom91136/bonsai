@@ -11,7 +11,8 @@ object Members {
     * nothing else of the object; `field` when it is a parameter of a case class; `unlisted` when it is of the kind a
     * collection of its siblings registers and no such collection lists it; `alias` when it is a type alias, `key` is
     * the key `Keys` gives the method that stands for it, and `line` is where it is declared, or 0 when unknown; `bases`
-    * are the members it overrides, and `derived` when it is a field of a class whose derived instances read it.
+    * are the members it overrides, `derived` when it is a field of a class whose derived instances read it, and
+    * `tuning` when it is a public number or duration held by a `val` of an object.
     */
   case class Member(
       name: String,
@@ -32,7 +33,8 @@ object Members {
       key: Option[String] = None,
       line: Int = 0,
       bases: Vector[String] = Vector.empty,
-      derived: Boolean = false
+      derived: Boolean = false,
+      tuning: Boolean = false
   ) {
     def short: String = Finding.short(name)
   }
@@ -122,7 +124,7 @@ object Members {
     val (derived, plain) = written.partition(_.derived)
     anonymous(model.givens, nodes, live) ++ hidden(model.nested, nodes, live) ++
       grouped(visibility(plain, nodes, reach, support)) ++ unselected(derived, nodes, live, support, edges) ++
-      misplaced(plain, nodes, live) ++ drifted(plain, nodes, live)
+      misplaced(plain, nodes, live) ++ drifted(plain, nodes, live) ++ hiding(plain, nodes, reach)
   }
 
   private val Shown = 6
@@ -234,6 +236,36 @@ object Members {
         s"${field.short} is a field of a derived shape that $selecting; a client outside the build may read it, so " +
           "keeping it needs a reason"
       ).flatMap(at(nodes, field, Finding.Rule.UnselectedField, _)).filterNot(_.suppressedBy(field.suppressed))
+    }.toVector
+  }
+
+  /** Constants that only one method of production code reads, which tests read as well to work out what that method
+    * gives. They are the method's parameters, which a caller or a test could then choose.
+    */
+  private def hiding(members: Vector[Member], nodes: Map[String, Node], reach: Reach): Vector[Finding] = {
+    val methods = members.flatMap(member => member.key.map(_ -> member)).toMap
+    members.view.filter(member =>
+      member.tuning && member.public && !member.test && !member.overriding && !member.inherited &&
+        reach.live(member.node) && nodes.get(member.node).exists(!_.exported)
+    ).flatMap { constant =>
+      val users                   = constant.users.filterNot(_.feeding)
+      val (tests, production)     = users.partition(use => nodes.get(use.node).isTest)
+      val readers                 = production.filter(reach.mainUse(_)).map(_.method)
+      val reading: Option[Member] = readers.toVector match {
+        case Vector(Some(key)) if tests.nonEmpty => methods.get(key)
+        case _                                   => None
+      }
+      reading.filter(method => !method.overriding && !method.rooted && !method.inherited && !method.deferred).flatMap {
+        method =>
+          at(
+            nodes,
+            constant,
+            Finding.Rule.HiddenParameter,
+            s"${constant.short} is read only by ${method.short} in production code, and by tests; make it a " +
+              s"parameter of ${method.short} that defaults to ${constant.short}",
+            Finding.Level.Info
+          ).filterNot(_.suppressedBy(constant.suppressed))
+      }
     }.toVector
   }
 

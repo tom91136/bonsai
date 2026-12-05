@@ -1789,4 +1789,116 @@ class MembersSuite extends AnalysisSuite {
     )
     assertEquals(unusedMembers(found), Set("Target.foo is never referenced"))
   }
+
+  private val Pace =
+    """object Pace {
+      |  val Buckets: Int = 24
+      |  def series(samples: List[Double]): List[Double] = {
+      |    val indexed = samples.toVector
+      |    List.tabulate(Buckets)(i => indexed.lift(i).getOrElse(0.0))
+      |  }
+      |}""".stripMargin
+
+  private val PaceCheck = "PaceCheck.scala" ->
+    "object PaceCheck { def ok: Boolean = Pace.series(Nil).size == Pace.Buckets }"
+
+  private def hiddenParameters(
+      main: Seq[(String, String)],
+      test: Seq[(String, String)],
+      libraries: Set[String] = Set.empty,
+      generated: Vector[String] = Vector.empty
+  ): Vector[String] = {
+    val result = extract(main, test, libraries = libraries, generated = generated)
+    Members.findings(result.members, result.graph.nodes, result.reach).collect {
+      case finding if finding.rule.id == "hidden-parameter" => s"${finding.level.id}: ${finding.detail}"
+    }
+  }
+
+  test("a constant that one method reads and tests read is a hidden parameter of that method") {
+    assertEquals(
+      hiddenParameters(Seq(entry("println(Pace.series(Nil))"), "Pace.scala" -> Pace), Seq(PaceCheck)),
+      Vector(
+        "info: Pace.Buckets is read only by Pace.series in production code, and by tests; " +
+          "make it a parameter of Pace.series that defaults to Pace.Buckets"
+      )
+    )
+  }
+
+  test("a constant that is already the default of a parameter is not a hidden parameter") {
+    val tuned = Pace.replace("series(samples: List[Double])", "series(samples: List[Double], buckets: Int = Buckets)")
+      .replace("tabulate(Buckets)", "tabulate(buckets)")
+    assertEquals(
+      hiddenParameters(Seq(entry("println(Pace.series(Nil))"), "Pace.scala" -> tuned), Seq(PaceCheck)),
+      Vector.empty
+    )
+  }
+
+  test("a constant that two methods read is not a hidden parameter of either") {
+    val shared = Pace.replace("  def series", "  def width: Int = Buckets\n  def series")
+    assertEquals(
+      hiddenParameters(Seq(entry("println((Pace.series(Nil), Pace.width))"), "Pace.scala" -> shared), Seq(PaceCheck)),
+      Vector.empty
+    )
+  }
+
+  test("a constant that no test reads is not a hidden parameter") {
+    val unread = "PaceCheck.scala" -> "object PaceCheck { def ok: Boolean = Pace.series(Nil).nonEmpty }"
+    assertEquals(
+      hiddenParameters(Seq(entry("println(Pace.series(Nil))"), "Pace.scala" -> Pace), Seq(unread)),
+      Vector.empty
+    )
+  }
+
+  test("a constant that no method reads, but a class body does, is not a hidden parameter") {
+    val body = Pace.replace("  def series", "  val Doubled: Int = Buckets * 2\n  def series")
+    assertEquals(
+      hiddenParameters(Seq(entry("println((Pace.series(Nil), Pace.Doubled))"), "Pace.scala" -> body), Seq(PaceCheck)),
+      Vector.empty
+    )
+  }
+
+  test("a constant of a library, which code outside the build reads, is not a hidden parameter") {
+    assertEquals(
+      hiddenParameters(Seq("Pace.scala" -> Pace), Seq(PaceCheck), libraries = Set("m")),
+      Vector.empty
+    )
+  }
+
+  test("a constant of generated code is not a hidden parameter") {
+    assertEquals(
+      hiddenParameters(
+        Seq(entry("println(Pace.series(Nil))"), "src/generated/Pace.scala" -> Pace),
+        Seq(PaceCheck),
+        generated = GeneratedSources
+      ),
+      Vector.empty
+    )
+  }
+
+  test("a name or a limit that is not a number or duration is not a hidden parameter") {
+    val named = Pace.replace(
+      "val Buckets: Int = 24",
+      "val Buckets: String = \"24\""
+    ).replace("tabulate(Buckets)", "tabulate(Buckets.toInt)")
+    val check = "PaceCheck.scala" -> "object PaceCheck { def ok: Boolean = Pace.Buckets.nonEmpty }"
+    assertEquals(
+      hiddenParameters(Seq(entry("println(Pace.series(Nil))"), "Pace.scala" -> named), Seq(check)),
+      Vector.empty
+    )
+  }
+
+  test("a constant that a method reads to implement an abstract one is not a hidden parameter") {
+    val sized = Seq(
+      entry("println(Pace.size)"),
+      "Sized.scala" -> "trait Sized { def size: Int }",
+      "Pace.scala"  -> "object Pace extends Sized { val Buckets: Int = 24; def size: Int = Buckets }"
+    )
+    assertEquals(
+      hiddenParameters(
+        sized,
+        Seq("PaceCheck.scala" -> "object PaceCheck { def ok: Boolean = Pace.size == Pace.Buckets }")
+      ),
+      Vector.empty
+    )
+  }
 }

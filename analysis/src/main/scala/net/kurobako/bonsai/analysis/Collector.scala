@@ -128,7 +128,8 @@ private[analysis] object Collector {
       field: Boolean = false,
       alias: Boolean = false,
       key: Option[String] = None,
-      line: Int = 0
+      line: Int = 0,
+      tuning: Boolean = false
   )
 }
 
@@ -312,7 +313,8 @@ private[analysis] class Collector(
           definition.key,
           definition.line,
           bases.map(memberName(_)),
-          derived
+          derived,
+          definition.tuning
         )
     }
     val overridden = givens.keySet.flatMap(_.allOverriddenSymbols)
@@ -1062,7 +1064,8 @@ private[analysis] class Collector(
             field,
             symbol.isAliasType,
             Option.when(symbol.isTerm)(Keys.of(symbol)).flatten,
-            lineOf(symbol)
+            lineOf(symbol),
+            Tuning.constant(symbol)
           )
       }
   }

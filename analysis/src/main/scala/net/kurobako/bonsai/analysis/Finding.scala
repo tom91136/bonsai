@@ -112,6 +112,7 @@ object Finding {
     val BaseClassSingleSubclass: Rule = rule("base-class-single-subclass")
     val DisjointObject: Rule          = rule("disjoint-object")
     val MisplacedMember: Rule         = rule("misplaced-member")
+    val HiddenParameter: Rule         = rule("hidden-parameter")
     val SatelliteType: Rule           = rule("satellite-type")
     val EnumDispatchFunction: Rule    = rule("enum-dispatch-function")
     val ParallelFamily: Rule          = rule("parallel-family")
