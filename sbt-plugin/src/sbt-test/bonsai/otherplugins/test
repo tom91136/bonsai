@@ -1,0 +1,3 @@
+# what another plugin adds to the options of the compile itself reaches the compiler beside bonsai's own
+> coverage
+> held -coverage-out: -Xplugin:

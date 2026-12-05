@@ -441,7 +441,7 @@ object BonsaiPlugin extends AutoPlugin {
 
   // judged on the options the compile itself gets, to which the build can still add after these settings
   private def compiled: Setting[?] = compile / scalacOptions := {
-    val own = scalacOptions.value
+    val own = (compile / scalacOptions).value
     if (isMetaBuild.value || !bonsaiEnabled.value) own
     else {
       val routed = CompilerOptions.routed(own, bonsaiModeId.value == "strict", bonsaiNonfatal.value, scalaVersion.value)
