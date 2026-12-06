@@ -3733,6 +3733,18 @@ class LintSuite extends FunSuite {
     assertEquals(found, List(1, 2, 3, 10, 12, 18, 31), found.mkString("\n"))
   }
 
+  test("forwarders of export clauses are not reported, while inferred public members still are") {
+    val source =
+      """case class Decl(name: String, args: List[Int])
+        |case class Entry(decl: Decl) {
+        |  export decl.{args, name}
+        |  val kept = decl.name
+        |  def count = args.size
+        |}""".stripMargin
+    val found = spanned(source).filter(_._1.contains("missing-public-type")).map(_._2).sorted
+    assertEquals(found, List(3, 4), found.mkString("\n"))
+  }
+
   test("untyped JSON manipulation and JSON document literals are reported in main sources") {
     val withUpickle =
       ("""package upickle {

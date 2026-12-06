@@ -41,7 +41,8 @@ private class PublicTypes(checks: Checks)(using Context) {
       !symbol.isConstructor && !symbol.isAnonymousFunction &&
       !symbol.name.is(DefaultGetterName) && !symbol.is(Flags.Transparent) &&
       !symbol.isOneOf(
-        Flags.Synthetic | Flags.Accessor | Flags.Artifact | Flags.Given | Flags.Case | Flags.Enum | Flags.Macro
+        Flags.Synthetic | Flags.Accessor | Flags.Artifact | Flags.Given | Flags.Case | Flags.Enum | Flags.Macro |
+          Flags.Exported
       ) &&
       missing(definition, symbol)
     ) report(definition)
