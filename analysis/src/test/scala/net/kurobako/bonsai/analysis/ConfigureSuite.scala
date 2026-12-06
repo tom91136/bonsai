@@ -14,9 +14,9 @@ class ConfigureSuite extends FunSuite {
       Configure.lines(directory.resolve(".bonsai.conf"), module).map(_.map(_.replace(directory.toString, "<root>")))
     }
 
-  test("a missing file names only the default checks skipped over generated code") {
+  test("a missing file skips no check over generated code") {
     val missing = Scratch.using("configure")(directory => Configure.lines(directory.resolve("absent.conf"), "demo"))
-    assertEquals(missing.map(_.filterNot(_.startsWith("option\t"))), Right(Vector("generated-disable\t*")))
+    assertEquals(missing.map(_.filterNot(_.startsWith("option\t"))), Right(Vector.empty[String]))
   }
 
   test("the generated globs and the checks skipped over generated code are printed") {

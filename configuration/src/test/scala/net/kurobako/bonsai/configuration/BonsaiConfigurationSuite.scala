@@ -94,10 +94,12 @@ class BonsaiConfigurationSuite extends munit.FunSuite {
     assertEquals(read(path, "generated = [\"gen/**\"]\n").generatedDisabled, None)
   }
 
-  directory.test("every rule is disabled over generated code unless the configuration lists some") { path =>
-    assertEquals(read(path, "").disabledOverGenerated, Set("*"))
-    assertEquals(read(path, "").analysis(read(path, "").build).generatedDisabled, Set("*"))
+  directory.test("no rule is disabled over generated code unless the configuration lists some") { path =>
+    assertEquals(read(path, "").disabledOverGenerated, Set.empty[String])
+    assertEquals(read(path, "").analysis(read(path, "").build).generatedDisabled, Set.empty[String])
+    assertEquals(read(path, "generated = [\"gen/**\"]\n").disabledOverGenerated, Set.empty[String])
     assertEquals(read(path, "generated-disabled = [duplicate-code]\n").disabledOverGenerated, Set("duplicate-code"))
+    assertEquals(read(path, "generated-disabled = [\"*\"]\n").disabledOverGenerated, Set("*"))
     assertEquals(read(path, "generated-disabled = []\n").disabledOverGenerated, Set.empty[String])
   }
 

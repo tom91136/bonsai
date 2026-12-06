@@ -134,7 +134,7 @@ object BonsaiPlugin extends AutoPlugin {
         "every source is checked by default"
     )
     val bonsaiGeneratedDisabled: SettingKey[Set[String]] = settingKey[Set[String]](
-      "Rules the analysis does not report over generated code, by id, or * for all of them; all of them by default"
+      "Rules not reported over generated code, by id, or * for all of them; none by default"
     )
     val bonsaiConcurrent: SettingKey[Set[String]] =
       settingKey[Set[String]]("Methods, by qualified name, that run the functions passed to them on other threads")
@@ -359,12 +359,8 @@ object BonsaiPlugin extends AutoPlugin {
     },
     Compile / scalacOptions := {
       def option(name: String, ids: Set[String]) = (ids & Checks).toSeq.sorted.map(id => s"-P:bonsai:$name=$id")
-      def skipped(ids: Set[String])              = {
-        val named = if (ids.contains("*")) Seq("*") else (ids & Checks).toSeq.sorted
-        // an absent option skips every check over generated code
-        if (named.isEmpty) Seq("-P:bonsai:generated-disable=")
-        else named.map(id => s"-P:bonsai:generated-disable=$id")
-      }
+      def skipped(ids: Set[String])              =
+        if (ids.contains("*")) Seq("-P:bonsai:generated-disable=*") else option("generated-disable", ids)
       def escape(path: String) = path.replaceAll("""([*?\[\]{}\\])""", """\\$1""")
       val own                  = (Compile / scalacOptions).value
       val managedDirectories   = (Compile / managedSourceDirectories).value

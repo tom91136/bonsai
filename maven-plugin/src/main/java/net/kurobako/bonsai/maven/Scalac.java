@@ -112,10 +112,6 @@ public final class Scalac {
     List<String> skipped = configuration.generatedDisable().contains("*")
       ? List.of("*")
       : configuration.generatedDisable().stream().filter(ids.checks()::contains).toList();
-    if (skipped.isEmpty()) {
-      // the plugin skips every check over generated code when the option is absent
-      options.add("-P:bonsai:generated-disable=");
-    }
     for (String id : skipped) {
       options.add("-P:bonsai:generated-disable=" + id);
     }

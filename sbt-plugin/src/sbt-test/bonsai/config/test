@@ -1,5 +1,7 @@
 # the build sets nothing of bonsai's; the file at its root configures it
 > compile
+# no rule is disabled over generated code unless the file lists some
+> checkGeneratedDefault
 $ copy-file changes/errors.conf .bonsai.conf
 > reload
 -> compile

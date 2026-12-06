@@ -170,7 +170,7 @@ class ScalacTest {
   }
 
   @Test
-  void generatedCodeIsSkippedUnderTheGlobsAndTheEscapedManagedDirectories() throws IOException {
+  void generatedCodeIsLabelledUnderTheGlobsAndTheEscapedManagedDirectories() throws IOException {
     File managed = root.resolve("target/generated-sources").toFile();
     File bracketed = root.resolve("target/gen[1]").toFile();
 
@@ -197,6 +197,6 @@ class ScalacTest {
     assertTrue(named.contains("-P:bonsai:generated-disable=identity-token"), named.toString());
     assertFalse(named.contains("-P:bonsai:generated-disable=duplicate-code"), named.toString());
     assertTrue(all.contains("-P:bonsai:generated-disable=*"), all.toString());
-    assertTrue(none.contains("-P:bonsai:generated-disable="), none.toString());
+    assertTrue(none.stream().noneMatch(option -> option.startsWith("-P:bonsai:generated-disable")), none.toString());
   }
 }

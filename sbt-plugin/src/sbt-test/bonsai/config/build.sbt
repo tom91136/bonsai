@@ -6,7 +6,15 @@ lazy val checkNesting = taskKey[Unit]("Check the limits of the nesting rule the 
 
 lazy val checkGeneratedDisabled = taskKey[Unit]("Check the rules the configuration disables over generated code")
 
+lazy val checkGeneratedDefault = taskKey[Unit]("Check that no rule is disabled over generated code by default")
+
 lazy val app = project.in(file(".")).settings(
+  checkGeneratedDefault := Def.uncached {
+    val disabled = bonsaiGeneratedDisabled.value
+    assert(disabled.isEmpty, disabled.toString)
+    val options = (Compile / scalacOptions).value
+    assert(!options.exists(_.startsWith("-P:bonsai:generated-disable")), options.mkString(" "))
+  },
   checkNesting := Def.uncached {
     val limits = bonsaiNesting.value
     assert(limits == Map("depth" -> 3, "size" -> 120), limits.toString)

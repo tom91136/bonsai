@@ -13,7 +13,6 @@ option	root	-P:bonsai:mode=relaxed
 option	root	-P:bonsai:wildcards=2
 option	root	-P:bonsai:option-fold=fold
 option	root	-P:bonsai:generated=**
-option	root	-P:bonsai:generated-disable=*
 option	root	-Wunused:all
 option	root	-Wconf:id=E198:i
 option	root	-Wconf:msg=^(unused|unset)\s.*:i

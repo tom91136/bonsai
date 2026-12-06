@@ -160,6 +160,7 @@ class CLISuite extends FunSuite {
       ))
     )
     assert(CLI.parse(List("--generated-disable", "bogus")).left.exists(_.startsWith("unknown rule: bogus")))
+    assertEquals(CLI.parse(List("--generated", "**/gen/**")).map(_.disabled), Right(Set.empty[Report.Disable]))
   }
 
   test("intended pairs are carried through, and a malformed pair is rejected") {

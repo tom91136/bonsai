@@ -1,10 +1,17 @@
-# what a build generates, in its managed source directory or elsewhere, is generated code, which no rule reports
+# what a build generates, in its managed source directory or elsewhere, is generated code, which is checked like any other
+-> compile
+# the project disables rules over generated code by id, so the managed source compiles in strict mode
+> set ThisBuild / bonsaiGeneratedDisabled := Set("broad-catch", "partial-in-try")
+> compile
+# the analysis still reports the generated code under the rules left on
+-> bonsaiAnalyse
+# or all of them with *
+> set ThisBuild / bonsaiGeneratedDisabled := Set("*")
+> compile
 > bonsaiAnalyse
 # a source written by hand is reported all the same
 $ copy-file changes/Spare.scala src/main/scala/demo/Spare.scala
 -> bonsaiAnalyse
-# the compiler plugin skips generated code too, so the managed source compiles in strict mode
-> compile
 # a hand-written copy of the same code fails the compile in strict mode
 $ copy-file changes/Hand.scala src/main/scala/demo/Hand.scala
 -> compile

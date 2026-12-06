@@ -105,10 +105,8 @@ class BonsaiPlugin extends StandardPlugin {
     val escalated     = fatal ++ errors -- nonfatal
     val matchers      = Instrumented.map(Globs.matcher)
     val generated     = values("generated").map(Globs.matcher)
-    val overGenerated =
-      if (values("generated-disable").isEmpty) Check.all.toSet
-      else values("generated-disable").filter(_.nonEmpty).flatMap(named(_, problems)).toSet
-    val phaseChecks = Checks(
+    val overGenerated = checks("generated-disable")
+    val phaseChecks   = Checks(
       disabled,
       escalated,
       nonfatal,

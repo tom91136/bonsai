@@ -45,8 +45,8 @@ object BonsaiConfiguration {
 
     def library(id: String): Option[Boolean] = resolve(id).library
 
-    /** The rules not reported over generated code: those named, or every rule when none are. */
-    def disabledOverGenerated: Set[String] = generatedDisabled.getOrElse(Set("*"))
+    /** The rules not reported over generated code: those named, or none. */
+    def disabledOverGenerated: Set[String] = generatedDisabled.getOrElse(Set.empty)
 
     /** The settings of the module: its own where it names them, the build's elsewhere. */
     def resolve(id: String): Settings = projects.get(id).fold(build)(own =>
