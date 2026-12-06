@@ -148,7 +148,8 @@ class CollectionIdioms extends SemanticRule("CollectionIdioms") {
         case other                       => other
       }
       companion match {
-        case reference: (Term.Name | Term.Select) if hasEmpty(reference.symbol) =>
+        case reference: (Term.Name | Term.Select)
+            if hasEmpty(reference.symbol) && !initialising(reference.symbol, call) =>
           lint("empty-collection", "use empty for an empty collection", call.pos) +
             Patch.addLeft(call.tokens(companion.tokens.length), ".empty") + Patch.removeTokens(call.argClause.tokens)
         case _ => Patch.empty
@@ -169,6 +170,31 @@ class CollectionIdioms extends SemanticRule("CollectionIdioms") {
       case Some(ValueSignature(SingleType(_, s))) => objectOf(s)
       case _                                      => None
     }
+
+  // inside its own `empty` the rewrite would refer to itself, and what the companion runs as it initialises may read
+  // `empty` before it is set
+  private def initialising(companion: Symbol, call: Term.Apply)(using SemanticDocument): Boolean =
+    objectOf(companion).exists { owner =>
+      val enclosing = LazyList.unfold(call.parent)(_.map(tree => (tree, tree.parent)))
+      enclosing.exists {
+        case definition: Defn.Val =>
+          definition.pats.exists {
+            case Pat.Var(name) => name.value == "empty" && name.symbol.owner == owner
+            case _             => false
+          }
+        case definition: Defn.Def => definition.name.value == "empty" && definition.name.symbol.owner == owner
+        case _                    => false
+      } || enclosing.takeWhile(!deferred(_)).exists {
+        case module: Defn.Object => module.name.symbol == owner
+        case _                   => false
+      }
+    }
+
+  private def deferred(tree: Tree): Boolean = tree match {
+    case _: Defn.Def | _: Defn.Class | _: Defn.Trait => true
+    case definition: Defn.Val                        => definitions.has[Mod.Lazy](definition.mods)
+    case _                                           => false
+  }
 
   private def runtimeObject(symbol: String): Option[Class[?]] =
     load(binaryName(symbol) + "$").orElse(
