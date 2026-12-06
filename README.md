@@ -109,12 +109,38 @@ nonfatal = ["same-type-arguments"]  # reports without failing
 errors = ["acyclic"]                # fails in every mode
 baseline = "bonsai-baseline.tsv"    # recorded analysis findings report without failing
 excluded-modules = ["generated"]    # left out of the analysis
+generated = ["**/src/generated/**"] # sources labelled generated
+generated-disabled = ["test-only"]  # off over generated code only
 projects.api {
   library = true                    # other builds call its public code
 }
 ```
 
 Record the baseline with `sbt bonsaiBaselineWrite` or `BONSAI_WRITE_BASELINE=bonsai-baseline.tsv mvn verify`.
+
+Generated code is checked like any other code. bonsai labels as generated the build's managed sources, the sources a `generated` glob matches, and what a tool marks with a `@Generated` annotation, a `@generated` tag, or the ScalaPB header. `generated-disabled` turns the listed rules off over that code only, and `"*"` turns all of them off there. It covers the compiler plugin and the analysis; scalafix rules don't read it.
+
+### Suppressing a finding
+
+An annotation suppresses a finding on one definition. Compiler plugin checks and analysis findings take `bonsai:<id>`, and scalafix lints take `scalafix:<Rule>.<lint>`.
+
+```scala
+@SuppressWarnings(Array("bonsai:constant-argument"))
+def scaled(image: Image, factor: Int): Image = ???
+
+@SuppressWarnings(Array("scalafix:DisableSyntax.var"))
+def drained(queue: Queue): Int = ???
+```
+
+A project turns rules off for itself under `projects.<id>`.
+
+```hocon
+projects.kernels {
+  disabled = ["DisableSyntax.var", "FilenameConventions"]
+}
+```
+
+A project's `disabled` covers compiler plugin checks and scalafix rules, by whole rule name or by `DisableSyntax` ban. The analysis runs once over the whole build, so it reads its finding ids from the top-level `disabled` only. A single lint of a bonsai scalafix rule, such as `BannedSyntax.explicit-new`, can only be suppressed by annotation. An unknown id fails the build, and the error lists the ids bonsai accepts.
 
 ## Development
 
