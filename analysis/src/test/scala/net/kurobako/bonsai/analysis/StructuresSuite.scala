@@ -688,6 +688,27 @@ class StructuresSuite extends AnalysisSuite {
     )
   }
 
+  test("an inline match on an inline parameter is not advised into the enum, an ordinary match in an inline def is") {
+    val found = findings(Seq(
+      "Target.scala" ->
+        """enum Target { case Jdk, Offload }
+          |object Run {
+          |  inline def offload(using inline target: Target)(inline f: => Int): Int = inline target match {
+          |    case Target.Jdk     => f
+          |    case Target.Offload => f + 1
+          |  }
+          |  inline def plain(target: Target): Int = target match {
+          |    case Target.Jdk     => 0
+          |    case Target.Offload => 1
+          |  }
+          |}""".stripMargin
+    ))
+    assertEquals(
+      dispatchDetails(found).map((level, detail) => level -> detail.takeWhile(_ != ';')),
+      Vector(Finding.Level.Info -> "plain matches its Target parameter target over its cases")
+    )
+  }
+
   private def dispatchDetails(found: Vector[Finding]): Vector[(Finding.Level, String)] =
     found.collect {
       case finding if finding.rule == Finding.Rule.EnumDispatchFunction =>

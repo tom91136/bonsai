@@ -400,7 +400,8 @@ private[analysis] class StructureObserver(
   /** Records a method whose result is a match on an enum of the build that it takes as a parameter. */
   def dispatch(method: Symbol, parameters: List[Symbol], body: tpd.Tree, info: Node)(using Context): Unit =
     concluding(body) match {
-      case tpd.Match(selector, cases) =>
+      case matched @ tpd.Match(selector, cases)
+          if !(matched.isInline && Calls.peel(selector).symbol.is(Flags.Inline)) =>
         val parameter   = Calls.peel(selector).symbol
         val enumeration = parameter.info.widenDealias.typeSymbol
         // A function that needs more of its owner than the enum cannot move into it.
