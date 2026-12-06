@@ -3745,6 +3745,22 @@ class LintSuite extends FunSuite {
     assertEquals(found, List(3, 4), found.mkString("\n"))
   }
 
+  test("the conversion of an implicit class is not reported, while an inferred public method still is") {
+    val source =
+      """implicit class Top(val i: Int) {
+        |  def thrice: Int = i * 3
+        |}
+        |object Holder {
+        |  implicit class Nested(val i: Int) {
+        |    def twice: Int = i * 2
+        |  }
+        |  class Wrapped(val i: Int)
+        |  def wrap(i: Int) = new Wrapped(i)
+        |}""".stripMargin
+    val found = spanned(source).filter(_._1.contains("missing-public-type")).map(_._2).sorted
+    assertEquals(found, List(8), found.mkString("\n"))
+  }
+
   test("untyped JSON manipulation and JSON document literals are reported in main sources") {
     val withUpickle =
       ("""package upickle {

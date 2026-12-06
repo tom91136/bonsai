@@ -44,8 +44,14 @@ private class PublicTypes(checks: Checks)(using Context) {
         Flags.Synthetic | Flags.Accessor | Flags.Artifact | Flags.Given | Flags.Case | Flags.Enum | Flags.Macro |
           Flags.Exported
       ) &&
-      missing(definition, symbol)
+      !wrapping(symbol) && missing(definition, symbol)
     ) report(definition)
+  }
+
+  // the conversion the compiler writes for an implicit class has nowhere to state its type
+  private def wrapping(symbol: Symbol): Boolean = symbol.is(Flags.Implicit) && {
+    val wrapper = symbol.info.finalResultType.classSymbol
+    wrapper.is(Flags.Implicit) && wrapper.name.toTermName == symbol.name
   }
 
   private def checkVal(definition: tpd.ValDef): Unit = {
