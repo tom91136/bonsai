@@ -124,23 +124,12 @@ object Structures {
   private val Launchers     = Set("main", "run")
   private val Shown         = 4
 
-  def findings(model: Model, built: Graph): Vector[Finding] = {
-    val graph = written(built)
+  def findings(model: Model, graph: Graph): Vector[Finding] = {
     val nodes = graph.nodes
     stutters(model.stutters, nodes) ++ stale(model.mentions, nodes) ++ families(model.applied, nodes) ++
       packages(graph) ++ bases(model.concretes, nodes) ++ disjoint(model.members, nodes) ++
       satellites(model, graph) ++ dispatches(model.dispatches, nodes) ++
       Counterparts.findings(model.counterparts, nodes) ++ Wrappers.findings(model.bypasses, nodes)
-  }
-
-  /** The graph without generated code, which no one maintains, so no rule reports or counts it. */
-  private def written(graph: Graph): Graph = {
-    val nodes = graph.nodes.filterNot(_._2.generated)
-    Graph(
-      nodes,
-      graph.edges.collect { case (from, targets) if nodes.contains(from) => from -> targets.filter(nodes.contains(_)) },
-      graph.roots.filter(root => nodes.contains(root.name))
-    )
   }
 
   private def stutters(stutters: Vector[Stutter], nodes: Map[String, Node]): Vector[Finding] = stutters.flatMap {

@@ -295,7 +295,7 @@ class EqualitySuite extends AnalysisSuite {
     assertEquals(reported(found), Vector("Scope.Hidden", "Scope.Qualified"))
   }
 
-  test("a generated class is not reported, nor is one that suppresses the rule") {
+  test("a generated class is reported until generated-disable drops it, and one that suppresses the rule is not") {
     val result = extract(
       Seq(
         "src/generated/Generated.scala" -> "case class Generated(values: Array[Int])",
@@ -312,9 +312,16 @@ class EqualitySuite extends AnalysisSuite {
       generated = GeneratedSources
     )
     val found = Equality.findings(result.equality, result.graph.nodes)
-    assertEquals(reported(found), Vector("Loud", "Quiet"))
+    assertEquals(reported(found), Vector("Generated", "Loud", "Quiet"))
     val lines = Report(found, result.graph.nodes, Report.Options(Set.empty, Set.empty, Set.empty, info = true))
-    assertEquals(reported(lines.map(_.finding)), Vector("Loud"))
+    assertEquals(reported(lines.map(_.finding)), Vector("Generated", "Loud"))
+    val hidden = Report.Options(
+      Set(Report.Disable(Report.Selector.All, Report.Scope.Generated)),
+      Set.empty,
+      Set.empty,
+      info = true
+    )
+    assertEquals(reported(Report(found, result.graph.nodes, hidden).map(_.finding)), Vector("Loud"))
   }
 
   test("a class with stable fields is not reported however it is compared") {

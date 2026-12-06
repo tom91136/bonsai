@@ -40,7 +40,7 @@ object Equality {
 
   def findings(model: Model, nodes: Map[String, Node]): Vector[Finding] = {
     val reached = reaching(model)
-    model.cases.filter(found => found.fields.nonEmpty && nodes.get(found.node).exists(!_.generated)).flatMap { found =>
+    model.cases.filter(found => found.fields.nonEmpty && nodes.contains(found.node)).flatMap { found =>
       reached.get(found.name).flatMap { reach =>
         val simple = Finding.simple(found.name)
         val how    = reach.holder match {

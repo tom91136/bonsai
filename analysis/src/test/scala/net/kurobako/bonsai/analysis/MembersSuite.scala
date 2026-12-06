@@ -1887,14 +1887,17 @@ class MembersSuite extends AnalysisSuite {
     )
   }
 
-  test("a constant of generated code is not a hidden parameter") {
+  test("a constant of generated code is a hidden parameter like any other") {
     assertEquals(
       hiddenParameters(
         Seq(entry("println(Pace.series(Nil))"), "src/generated/Pace.scala" -> Pace),
         Seq(PaceCheck),
         generated = GeneratedSources
       ),
-      Vector.empty
+      Vector(
+        "info: Pace.Buckets is read only by Pace.series in production code, and by tests; " +
+          "make it a parameter of Pace.series that defaults to Pace.Buckets"
+      )
     )
   }
 

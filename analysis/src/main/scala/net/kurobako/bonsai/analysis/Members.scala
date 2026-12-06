@@ -104,8 +104,7 @@ object Members {
   }
 
   /** Members of live nodes; members of unreachable types are covered by the type-level liveness findings. A member is
-    * used when a use that `reach` runs references it. Generated members are where their generator puts them, whatever
-    * uses them. The members of a type a live macro reads by reflection are used.
+    * used when a use that `reach` runs references it. The members of a type a live macro reads by reflection are used.
     */
   def findings(
       model: Model,
@@ -114,7 +113,7 @@ object Members {
       support: Set[String] = Set.empty,
       edges: Map[String, Set[String]] = Map.empty
   ): Vector[Finding] = {
-    val written = model.members.filterNot(member => nodes.get(member.node).exists(_.generated)).map(member =>
+    val written = model.members.map(member =>
       member.copy(
         users = member.users ++ member.key.flatMap(model.calls.get(_)).getOrElse(Set.empty),
         inherited = member.inherited || reach.reflected(member.node)

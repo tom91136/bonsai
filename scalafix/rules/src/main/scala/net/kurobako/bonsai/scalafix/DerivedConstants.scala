@@ -5,23 +5,18 @@ import scalafix.v1.*
 
 /** Integer literal constants that equal an expression of the siblings declared before them: a constant moved by a power
   * of two it is aligned to, or the sum or difference of two constants. Written as the expression, the constant follows
-  * the ones it comes from. Every operand must share a word with the constant's name, a power of two is not a base, and
-  * generated sources are skipped, since round numbers and independently numbered tables coincide.
+  * the ones it comes from. Every operand must share a word with the constant's name, and a power of two is not a base.
   */
 class DerivedConstants extends SyntacticRule("DerivedConstants") {
   private val Smallest = 0x1000L
   private val Operand  = 0x100L
 
-  // generated tables number their entries independently, so their sums coincide
   override def fix(using document: SyntacticDocument): Patch =
-    if (generated(document.input)) Patch.empty
-    else document.tree.collect {
+    document.tree.collect {
       case template: Template => scope(template.body.stats)
       case source: Source     => scope(source.stats)
       case pkg: Pkg           => scope(pkg.body.stats)
     }.asPatch
-
-  private def generated(input: Input): Boolean = definitions.path(input).split("[/\\\\]").contains("generated")
 
   private def scope(stats: List[Stat]): Patch = {
     val constants = stats.flatMap {

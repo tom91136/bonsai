@@ -3,7 +3,6 @@ package net.kurobako.bonsai.java
 import com.sun.source.tree.*
 import com.sun.source.tree.Tree.Kind
 import net.kurobako.bonsai.collections.*
-import net.kurobako.bonsai.java.Javac.*
 
 /** The lints of the chains of calls on the collections, streams and optionals of the Java code.
   *
@@ -19,11 +18,9 @@ object LintChains {
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
 
     def check(context: Context, tree: Tree): Vector[Found] =
-      if (generated(context)) Vector.empty
-      else
-        ChainLifter.lift(context).toVector.flatMap { lifted =>
-          Laws.outcomes(lifted.chain).flatMap(found(context, lifted, _))
-        }
+      ChainLifter.lift(context).toVector.flatMap { lifted =>
+        Laws.outcomes(lifted.chain).flatMap(found(context, lifted, _))
+      }
 
     private def defines(context: Context, outcome: Outcome): Boolean =
       outcome.law.startsWith("size-to-") && context.ancestors.collectFirst { case method: MethodTree => method }
@@ -40,15 +37,5 @@ object LintChains {
           id = outcome.law
         )
       }
-  }
-
-  private def generated(context: Context): Boolean = {
-    val holder = context.path.withParents.find { path =>
-      path.getLeaf match {
-        case _: ClassTree | _: MethodTree => true
-        case _                            => false
-      }
-    }
-    holder.exists(path => context.trees.namedElement(path).exists(Collector.generated))
   }
 }

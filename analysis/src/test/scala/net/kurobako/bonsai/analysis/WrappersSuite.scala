@@ -51,6 +51,27 @@ class WrappersSuite extends AnalysisSuite {
     assertFinding(found, "bypassed-wrapper", "Plan.hash", "digest", "paths.sha256")(using Finding.Level.Info)
   }
 
+  test("a raw call in generated code is bypassing the wrapper like any other") {
+    val found = Report.findings(
+      extract(
+        Seq(
+          "src/generated/Plan.scala" ->
+            """import java.nio.file.Files
+              |import java.nio.file.Path
+              |import lib.paths.*
+              |object Plan {
+              |  def run(p: Path): Boolean = Files.isSymbolicLink(p)
+              |}""".stripMargin
+        ),
+        generated = GeneratedSources,
+        dependencies = Library
+      )
+    )
+    assertFinding(found, "bypassed-wrapper", "Plan.run", "Files.isSymbolicLink", "paths.isSymLink")(using
+      Finding.Level.Info
+    )
+  }
+
   test("a call with the varargs left empty is bypassing a wrapper that leaves them empty") {
     val found = findings(
       "Plan.scala" ->

@@ -242,13 +242,13 @@ private class Placements(resolver: Symbols, lines: Lines)(using Context) extends
           symbol.asClass.parentSyms.exists(_.is(Flags.Sealed))
         val instance = symbol.is(Flags.Given) || symbol.is(Flags.ModuleClass) && symbol.sourceModule.is(Flags.Given)
         val tied     = symbol.is(Flags.Trait) || sealedFamily || instance || symbol.isAllOf(Flags.EnumCase) ||
-          node.generated || quiet || opaque(symbol.owner)
+          quiet || opaque(symbol.owner)
         val fresh = Held(
           node.copy(suppressed = node.suppressed ++ all),
           extent(definition),
           symbol.owner.isClass && !symbol.owner.is(Flags.ModuleClass),
           !tied,
-          !node.generated && !quiet && !opaque(symbol),
+          !quiet && !opaque(symbol),
           nothingElse(definition)
         )
         units.updateWith(name)(known =>
@@ -273,7 +273,7 @@ private class Placements(resolver: Symbols, lines: Lines)(using Context) extends
           Node(name, node.module, node.scope, node.source, line, node.generated, exported = public, owner, all),
           extent(definition),
           inside = false,
-          !quiet && !node.generated && !opaque(symbol.owner),
+          !quiet && !opaque(symbol.owner),
           owner = false,
           bare = false
         )

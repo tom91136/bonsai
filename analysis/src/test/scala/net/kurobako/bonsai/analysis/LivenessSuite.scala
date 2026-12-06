@@ -586,7 +586,7 @@ class LivenessSuite extends AnalysisSuite {
     )
   }
 
-  test("generated definitions and members nothing uses are not reported, their handwritten users still count") {
+  test("generated definitions and members nothing uses are reported, and generated-disable drops them") {
     val result = extract(
       Seq(
         entry,
@@ -599,7 +599,18 @@ class LivenessSuite extends AnalysisSuite {
     )
     val found = Liveness.findings(result.graph, result.reach) ++
       Members.findings(result.members, result.graph.nodes, result.reach)
-    assertEquals(found.filter(_.node.generated), Vector.empty)
+    assertEquals(
+      found.filter(_.node.generated).map(finding => finding.rule.id -> finding.node.name).toSet,
+      Set("unused" -> "Table", "unused-member" -> "Keys", "misplaced-member" -> "Keys")
+    )
     assertFinding(found, "unused", "Helper is unreachable from every entry point")
+    val options =
+      Report.Options(
+        Set(Report.Disable(Report.Selector.All, Report.Scope.Generated)),
+        Set.empty,
+        Set.empty,
+        info = true
+      )
+    assertEquals(Report(found, result.graph.nodes, options).map(_.finding.node.generated).distinct, Vector(false))
   }
 }

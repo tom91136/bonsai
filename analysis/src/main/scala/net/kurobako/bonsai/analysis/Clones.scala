@@ -172,9 +172,9 @@ object Clones {
 
   /** A finding per group of copies, except that a file holding more than `MaximumPerFile` groups of one rule entirely
     * within itself gets one finding naming its largest. Copies split between main code and tests are information, as an
-    * independent test oracle is meant to repeat what it checks. Groups whose copies are all intended pairs, or all
-    * generated, or too small to be worth sharing are left out, as are those whose copies lie in modules with no module
-    * in common that they all depend on, which the `edges` between nodes show.
+    * independent test oracle is meant to repeat what it checks. Groups whose copies are all intended pairs, or too
+    * small to be worth sharing are left out, as are those whose copies lie in modules with no module in common that
+    * they all depend on, which the `edges` between nodes show.
     */
   def findings(
       groups: Vector[Group],
@@ -189,7 +189,6 @@ object Clones {
       group.helper.isDefined ||
       (group.fragments.exists(_.lines > 1) && group.cost >= MinimumCost &&
         (group.holes.isEmpty || group.fragments.forall(_.lines > 1)) &&
-        !group.fragments.forall(copy => nodes.get(copy.node).exists(_.generated)) &&
         homes.shared(group.fragments.map(_.node)))
     }
     val designed = worthy.filterNot { group =>

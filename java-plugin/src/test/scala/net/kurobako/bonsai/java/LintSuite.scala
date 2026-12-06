@@ -3311,7 +3311,7 @@ class LintSuite extends munit.FunSuite {
     assertEquals(model.lints.filter(_.id == "size-to-is-empty"), Vector.empty)
   }
 
-  test("a size compared with zero in generated code is not reported") {
+  test("a size compared with zero in generated code is reported like any other") {
     val model = compile("Sizes" -> """
       |package demo;
       |
@@ -3325,7 +3325,7 @@ class LintSuite extends munit.FunSuite {
       |}
       |""".stripMargin)
 
-    assertEquals(model.lints.filter(_.id == "size-to-is-empty"), Vector.empty)
+    assertEquals(model.lints.filter(_.id == "size-to-is-empty").size, 1)
   }
 
   test("the laws of a chain are suppressed by their ids") {

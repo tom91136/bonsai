@@ -85,7 +85,7 @@ private[analysis] class Wrappers(symbols: Symbols, lines: Lines) {
 
   /** Records the calls in the body of a method of the build that a wrapper in scope stands for. */
   def method(method: Symbol, body: tpd.Tree, info: Node)(using Context): Unit =
-    if (imported.nonEmpty && !info.test && !info.generated) {
+    if (imported.nonEmpty && !info.test) {
       val calls = mutable.LinkedHashMap.empty[Wrapper, (Int, Int)]
       Scanner(calls).traverse(body)
       calls.foreach { (wrapper, summary) =>

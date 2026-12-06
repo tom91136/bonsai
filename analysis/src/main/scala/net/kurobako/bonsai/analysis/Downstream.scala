@@ -29,13 +29,12 @@ private[analysis] object Downstream {
     * module reaches, directly or through other candidates that module alone reaches. Each candidate is judged for each
     * module that uses one of the candidates of its own, by dropping any whose users lie outside that module and outside
     * the candidates still standing, and then keeping those that a use from the module reaches. Code outside the build,
-    * entry points and generated code keep a unit in its module, and tests are users of no module, so they only move
-    * along.
+    * and entry points keep a unit in its module, and tests are users of no module, so they only move along.
     */
   def findings(structures: Structures.Model, members: Members.Model, graph: Graph): Vector[Finding] = {
     val nodes                         = graph.nodes
     def eligible(node: Node): Boolean =
-      node.outer.isEmpty && !node.test && !node.exported && !node.generated && !graph.rooted(node.name)
+      node.outer.isEmpty && !node.test && !node.exported && !graph.rooted(node.name)
     def module(site: Site): Option[String] = nodes.get(site.node).map(_.module)
     val users                              = graph.units.groupMap(_._2)(_._1)
     val wholes                             = nodes.values.toVector.filter(eligible(_)).map { node =>

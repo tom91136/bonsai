@@ -7,9 +7,10 @@ class NestingSuite extends AnalysisSuite {
   private def moves(
       main: Seq[(String, String)],
       test: Seq[(String, String)] = Nil,
-      config: Nesting.Config = Nesting.Config()
+      config: Nesting.Config = Nesting.Config(),
+      generated: Vector[String] = Vector.empty
   ): Vector[String] = {
-    val result = extract(main, test, libraries = Set("m"))
+    val result = extract(main, test, libraries = Set("m"), generated = generated)
     Nesting.plan(result.nesting, config).reported.map(describe(_)).sorted
   }
 
@@ -91,6 +92,24 @@ class NestingSuite extends AnalysisSuite {
           |  }
           |}"""
       ))
+    )
+  }
+
+  test("a constant only a nested class reads moves into that class, in generated code too") {
+    val source = file(
+      "Metadata",
+      """object CodeObjectMetadata {
+        |  private val MetadataNoteType = 32
+        |  private val MaximumDepth = 64
+        |  def read(bytes: Array[Byte]): Int = MetadataNoteType + new Reader(bytes).skip()
+        |  private class Reader(bytes: Array[Byte]) {
+        |    def skip(): Int = bytes.length + MaximumDepth
+        |  }
+        |}"""
+    )
+    assertEquals(
+      moves(Seq(source), generated = Vector("**/Metadata.scala")),
+      Vector("CodeObjectMetadata.MaximumDepth -> CodeObjectMetadata.Reader")
     )
   }
 

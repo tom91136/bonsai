@@ -102,6 +102,11 @@ class DownstreamSuite extends AnalysisSuite {
     )
   }
 
+  test("a generated object that only one module uses in production moves like any other") {
+    val found = build(shared = Seq("src/generated/Sparkline.scala" -> Sparkline), frontend = Seq("Page.scala" -> Page))
+    assertEquals(found, Vector("Sparkline in shared is used in production only by frontend; move it to frontend"))
+  }
+
   test("an object that no test uses moves on its own") {
     val found = build(shared = Seq("Sparkline.scala" -> Sparkline), frontend = Seq("Page.scala" -> Page))
     assertEquals(found, Vector("Sparkline in shared is used in production only by frontend; move it to frontend"))

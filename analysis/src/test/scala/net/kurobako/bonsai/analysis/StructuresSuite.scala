@@ -629,7 +629,7 @@ class StructuresSuite extends AnalysisSuite {
     )
   }
 
-  test("generated types are neither reported nor counted as satellites") {
+  test("generated types are reported like handwritten ones, and generated-disable drops them") {
     val found = findings(
       Seq(
         "src/generated/Tags.scala"  -> "object Tags { val all: Int = 1 }",
@@ -638,8 +638,19 @@ class StructuresSuite extends AnalysisSuite {
       ),
       generated = GeneratedSources
     )
-    assertEquals(of(found, Finding.Rule.SatelliteType), Vector.empty)
-    assertEquals(of(found, Finding.Rule.FieldStutter), Vector.empty)
+    assertEquals(
+      of(found, Finding.Rule.FieldStutter),
+      Vector("Nodes.nodes is named like Nodes, so code reads nodes.nodes")
+    )
+    assert(found.exists(_.node.generated), found.mkString("\n"))
+    val options =
+      Report.Options(
+        Set(Report.Disable(Report.Selector.All, Report.Scope.Generated)),
+        Set.empty,
+        Set.empty,
+        info = true
+      )
+    assertEquals(Report(found, Map.empty, options), Vector.empty)
   }
 
   test("functions matching over an enum beside it are methods of the enum") {

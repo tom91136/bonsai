@@ -538,7 +538,7 @@ private[analysis] class StructureObserver(
   /** Records the raw calls a library wrapper stands for, and the matches of production code that translate cases. */
   def method(method: Symbol, body: tpd.Tree, info: Node)(using Context): Unit = {
     wrapping.method(method, body, info)
-    if (!info.test && !info.generated) {
+    if (!info.test) {
       body.foreachSubTree {
         case tpd.Match(_, cases) => mirror(method, info, cases)
         case _                   => ()
@@ -619,7 +619,7 @@ private[analysis] class StructureObserver(
         !cls.isOneOf(Flags.ModuleClass | Flags.Synthetic | Flags.Private) && !cls.isAllOf(Flags.EnumCase)
     ).groupBy(_.owner).toVector.flatMap((owner, nested) =>
       for {
-        info <- nodeOf(owner) if !info.test && !info.generated
+        info <- nodeOf(owner) if !info.test
       } yield Counterparts.Family(
         qualifiedName(owner),
         info.name,

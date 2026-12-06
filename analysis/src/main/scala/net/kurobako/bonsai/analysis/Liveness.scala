@@ -3,11 +3,10 @@ package net.kurobako.bonsai.analysis
 object Liveness {
 
   /** Main definitions no entry point reaches, reported at their outermost unreachable enclosure. A type is reached when
-    * the program runs one of its methods or instantiates it. Generated definitions mirror the table they come from,
-    * whose own consumers decide which entries live.
+    * the program runs one of its methods or instantiates it.
     */
   def findings(graph: Graph, reach: Reach): Vector[Finding] = {
-    val mainNodes = graph.nodes.values.filter(node => !node.test && !node.generated).toVector
+    val mainNodes = graph.nodes.values.filter(!_.test).toVector
     val support   = testSupport(graph, reach)
     val findings  = mainNodes.collect {
       case node if !reach.live(node.name) =>

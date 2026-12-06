@@ -175,12 +175,14 @@ class ClonesSuite extends AnalysisSuite {
     )
   }
 
-  test("copies that are all generated are not reported, while a handwritten copy among them keeps the finding") {
+  test("copies that are all generated are reported like handwritten ones, as is a copy that is handwritten in part") {
     val sources = Seq(
       "First.scala"  -> average("First", "items", "kept", "scaled"),
       "Second.scala" -> average("Second", "values", "chosen", "twice")
     )
-    assertEquals(findings(sources.map((name, code) => s"src/generated/$name" -> code)), Vector.empty)
+    val all = findings(sources.map((name, code) => s"src/generated/$name" -> code))
+    assertFinding(all, "duplicate-code", "2 copies of")
+    assert(all.forall(_.node.generated), all.mkString("\n"))
     val mixed = findings(Seq(sources.head, s"src/generated/${sources(1)._1}" -> sources(1)._2))
     assertFinding(mixed, "duplicate-code", "2 copies of")
   }
