@@ -1477,6 +1477,29 @@ class MembersSuite extends AnalysisSuite {
     )
   }
 
+  test("a companion's derived given is named by the derives clauses, other givens are still reported") {
+    val found = findings(Seq(
+      entry("println(summon[Show[Point]].show(Point(1, 2))); println(Show.label); println(Plain.label)"),
+      "Shows.scala" ->
+        """case class Point(x: Int, y: Int) derives Show
+          |trait Show[A] { def show(a: A): String }
+          |object Show {
+          |  def label: String = "show"
+          |  inline given derived[A](using m: scala.deriving.Mirror.Of[A]): Show[A] = a => a.toString
+          |  given rounded: Show[Double] = d => d.toString
+          |}
+          |object Plain {
+          |  def label: String = "plain"
+          |  given derived: Show[Int] = i => i.toString
+          |}""".stripMargin
+    ))
+    assertFinding(found, "anonymous-given", "Show.rounded is never referenced by name")(using Finding.Level.Info)
+    assertFinding(found, "anonymous-given", "Plain.derived is never referenced by name")(using Finding.Level.Info)
+    assertNoFinding(found)(finding =>
+      finding.rule == Finding.Rule.AnonymousGiven && finding.detail.contains("Show.derived")
+    )
+  }
+
   test("qualified private givens are reported here and private ones are left to scalafix") {
     val found = findings(Seq(
       entry("println(Hidden.touch)"),

@@ -320,7 +320,7 @@ private[analysis] class Collector(
     val overridden = givens.keySet.flatMap(_.allOverriddenSymbols)
     givenList ++= givens.collect {
       case (symbol, (name, info)) if symbol.allOverriddenSymbols.isEmpty && !overridden(symbol) && !clashes(symbol) =>
-        Members.Given(name, info.name, named(symbol) || others.named(name), suppressions(symbol))
+        Members.Given(name, info.name, named(symbol) || others.named(name) || derivable(symbol), suppressions(symbol))
     }
     val incoming = symbols.incoming
     nestedList ++= nested.flatMap(inner =>
@@ -1126,6 +1126,10 @@ private[analysis] class Collector(
 
   // Anonymous givens are named `given_T` and derived ones `derived$T`.
   private def invented(name: String): Boolean = name.startsWith("given_") || name.contains('$')
+
+  // derives clauses resolve a companion's derived without a tree naming it
+  private def derivable(symbol: Symbol)(using Context): Boolean =
+    symbol.name.toString == "derived" && symbol.owner.is(Flags.ModuleClass) && symbol.owner.companionClass.exists
 
   /** Records a reference to a given by name; inferred arguments carry synthetic spans. */
   def mention(tree: tpd.Tree)(using Context): Unit = tree match {
