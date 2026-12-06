@@ -340,6 +340,8 @@ object Axioms {
     else if (derives(Outputs) || Logging.exists(owner.startsWith(_)) || owner == "scala.Predef" && Printing(name))
       effect(Kind.Output)
     else if (Values(owner)) none
+    else if (full == "java.net.URL.toURI") effect(Kind.Throws)
+    else if (full == "java.lang.Class.descriptorString") none
     else if (Acting.exists(owner.startsWith(_)))
       if (!Queries.exists(name.startsWith(_))) effect(Kind.Output)
       else if (Local.exists(owner.startsWith(_)) && !Displays.exists(owner.startsWith(_)))

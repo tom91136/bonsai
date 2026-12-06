@@ -1269,6 +1269,30 @@ class PuritySuite extends AnalysisSuite {
     )
   }
 
+  test("descriptor strings and URIs are values, where loading a class or opening a URL is reported") {
+    val described = analysed(
+      "Described",
+      """object Described {
+        |  def descriptors(methods: List[java.lang.reflect.Method]): List[String] =
+        |    methods.map(_.getReturnType.descriptorString)
+        |  def locations(urls: List[java.net.URL]): List[java.net.URI] = urls.map(_.toURI)
+        |  def opened(urls: List[java.net.URL]): List[java.io.InputStream] = urls.map(_.openStream())
+        |  def loaded(names: List[String]): List[Class[?]] = names.map(Class.forName(_))
+        |}""".stripMargin,
+      Seq.empty
+    )
+    val advice = "; keep transformations pure and perform effects in foreach or a loop"
+    assertEquals(
+      Purity.findings(described.purity, described.graph.nodes).collect {
+        case finding if finding.rule == Finding.Rule.EffectfulTransform => Located.replaceAllIn(finding.detail, "")
+      }.sorted,
+      Vector(
+        "the function passed to map calls java.lang.Class.forName" + advice,
+        "the function passed to map calls java.net.URL.openStream" + advice
+      )
+    )
+  }
+
   test("a function handed down a long chain of methods that each call the next twice is followed once per method") {
     val depth   = 40
     val methods = (1 to depth).map(n => s"  private def m$n(f: Int => Int): Int = m${n - 1}(f) + m${n - 1}(f)")
