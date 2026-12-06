@@ -112,13 +112,16 @@ object Algebra {
     */
   case class Derivation(sources: Vector[Int], template: String)
 
-  /** The arguments of one construction aligned with the product's fields, and where it happens. */
+  /** The arguments of one construction aligned with the product's fields, and where it happens; `copied` when it is a
+    * `copy` of a value that is not known, which keeps the fields it does not name.
+    */
   case class Site(
       arguments: Vector[Argument],
       test: Boolean,
       own: Boolean,
       location: String,
-      derivations: Map[Int, Derivation] = Map.empty
+      derivations: Map[Int, Derivation] = Map.empty,
+      copied: Boolean = false
   )
 
   /** Whether every site is test code, so a conclusion drawn from them says more about tests than the design. */
@@ -369,11 +372,13 @@ object Algebra {
     for {
       (tag, index) <- product.fields.zipWithIndex if tag.kind.isInstanceOf[Kind.Tag]
       (field, at)  <- product.fields.zipWithIndex if at != index && field.kind != Kind.Other
+      kept = sites.filter(site => site.copied && site.arguments(index) == Argument.Unknown)
+        .map(_.arguments(at)).toSet - Argument.Unknown
       fixed = sites.groupBy(_.arguments(index)).toVector.sortBy(_._1.shown).collect {
         case (Argument.Word(Wording.Tag, label), group)
             if group.sizeIs >= MinimumDetermined && group.map(_.arguments(at)).distinct.sizeIs == 1 =>
           (group.head.arguments(at), label, group.size)
-      }.filter((value, _, _) => value != Argument.Unknown && value != Argument.Present)
+      }.filter((value, _, _) => value != Argument.Unknown && value != Argument.Present && (kept - value).isEmpty)
       (value, cases) <- fixed.groupMap(_._1)(entry => (entry._2, entry._3)).toVector.sortBy(_._1.shown)
       if sites.exists(_.arguments(at) != value)
     } yield s"$name.${field.name} is always ${value.shown} when ${tag.name} is ${cases.map(_._1).sorted.mkString(", ")} " +

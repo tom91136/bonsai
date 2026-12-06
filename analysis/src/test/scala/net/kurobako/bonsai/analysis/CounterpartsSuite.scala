@@ -163,4 +163,24 @@ class CounterpartsSuite extends AnalysisSuite {
     assertEquals(determined(1), Vector.empty)
     assertEquals(determined(2), Vector.empty)
   }
+
+  test("a field that copies set on spines of either case is not determined by the case, one no copy sets still is") {
+    val result = extract(Seq("Spine.scala" ->
+      """package spine
+        |enum Via { case Jdk, Par }
+        |case class Spine(via: Via, stages: List[Int], context: Option[String], parallel: Option[Boolean], note: Option[String])
+        |object Spine {
+        |  def source(via: Via): Spine = Spine(via, Nil, None, None, None)
+        |  def jdk(): Vector[Spine] =
+        |    Vector(Spine(Via.Jdk, Nil, None, None, None), Spine(Via.Jdk, List(1), None, None, None), Spine(Via.Jdk, List(2), None, None, None))
+        |  def par(): Spine = Spine(Via.Par, Nil, None, None, Some("p"))
+        |  def parallel(s: Spine): Spine = s.copy(parallel = Some(true))
+        |  def on(s: Spine, c: String): Spine = s.copy(context = Some(c))
+        |}""".stripMargin))
+    assertEquals(
+      of(Algebra.findings(result.algebra, result.graph.nodes), Finding.Rule.CaseDeterminedField)
+        .map(_.detail.takeWhile(_ != ';')),
+      Vector("Spine.note is always Absent when via is Jdk across 3 constructions")
+    )
+  }
 }

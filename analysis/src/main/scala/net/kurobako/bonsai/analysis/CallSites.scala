@@ -219,7 +219,8 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       call: Pending,
       arguments: Vector[Algebra.Argument] = Vector.empty,
       derivations: Map[Int, Algebra.Derivation] = Map.empty
-  ): Algebra.Site = Algebra.Site(arguments, call.test, call.own, call.location, derivations)
+  )(using Context): Algebra.Site =
+    Algebra.Site(arguments, call.test, call.own, call.location, derivations, copied = call.method.name == nme.copy)
 
   /** The evidence of this run: its calls and constructions of `callees` and of the callees that `foreign` holds, the
     * counts of its calls to methods that return values, and the defaults its calls repeat.
@@ -318,7 +319,13 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
           val arguments = direct.arguments.zip(passed).map((value, index) =>
             caller.site.arguments.lift(index).getOrElse(value)
           )
-          Algebra.Site(arguments, call.site.test || caller.site.test, call.site.own, call.site.location)
+          Algebra.Site(
+            arguments,
+            call.site.test || caller.site.test,
+            call.site.own,
+            call.site.location,
+            copied = call.site.copied
+          )
         }
       case _ => Vector(direct)
     }
