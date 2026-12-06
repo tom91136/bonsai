@@ -227,6 +227,71 @@ class LivenessSuite extends AnalysisSuite {
     )
   }
 
+  private def bytecodeFindings(
+      main: String,
+      test: String,
+      call: String = "Queue.check()"
+  ): Set[(String, String)] = {
+    val result = bytecodeJava(
+      Seq("demo/Queue.java" -> main),
+      Seq("demo/App.scala"  -> s"package demo\n\nobject App {\n  def main(args: Array[String]): Unit = $call\n}\n"),
+      Seq("demo/QueueSuite.scala" -> test)
+    )
+    Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name).toSet
+  }
+
+  test("a nested Java interface of bytecode main code called through a field tests assign is reached from main") {
+    assertEquals(
+      bytecodeFindings(
+        """package demo;
+          |
+          |public final class Queue {
+          |  interface Hook { void at(String point); }
+          |  static volatile Hook hook = point -> {};
+          |  public static void check() {}
+          |  public void copy() { hook.at("copy.begin"); }
+          |}
+          |""".stripMargin,
+        "package demo\n\nclass QueueSuite {\n  def check(): Unit = { Queue.hook = (point: String) => (); Queue.check() }\n}\n"
+      ),
+      Set.empty[(String, String)]
+    )
+  }
+
+  test("a nested Java interface of bytecode main code that main code calls is reached from main") {
+    assertEquals(
+      bytecodeFindings(
+        """package demo;
+          |
+          |public final class Queue {
+          |  interface Hook { void at(String point); }
+          |  static volatile Hook hook = null;
+          |  public void copy() { hook.at("copy.begin"); }
+          |}
+          |""".stripMargin,
+        "package demo\n\nclass QueueSuite {\n  def check(): Unit = { Queue.hook = (point: String) => (); Queue().copy() }\n}\n",
+        "Queue().copy()"
+      ),
+      Set.empty[(String, String)]
+    )
+  }
+
+  test("a nested Java interface of bytecode main code that only tests use is test-only") {
+    assertEquals(
+      bytecodeFindings(
+        """package demo;
+          |
+          |public final class Queue {
+          |  interface Hook { void at(String point); }
+          |  public static void check() {}
+          |}
+          |""".stripMargin,
+        "package demo\n\nclass QueueSuite {\n  def check(): Unit = { val h: Queue.Hook = point => (); h.at(\"x\"); Queue.check() }\n}\n"
+      ),
+      Set("test-only" -> "demo.Queue.Hook")
+    )
+  }
+
   test("the producers say how each root is entered") {
     val result = extract(
       Seq(

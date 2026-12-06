@@ -199,6 +199,36 @@ trait AnalysisSuite extends FunSuite {
       Extraction.read(manifest, reflective = reflective).fold(errors => fail(errors.mkString("\n")), identity)
     }
 
+  /** Java main sources compiled to classes without a javac model, as a Java module built without the javac plugin
+    * appears, with Scala main and test sources compiled against them in modules of their own.
+    */
+  protected def bytecodeJava(
+      sources: Seq[(String, String)],
+      main: Seq[(String, String)],
+      tests: Seq[(String, String)]
+  ): Extraction.Result =
+    Scratch.using("bonsai-") { directory =>
+      write(directory.resolve("java").resolve("src"), sources)
+      val classes = Files.createDirectories(directory.resolve("java").resolve("classes"))
+      javac(sources.map((name, _) => directory.resolve("java").resolve("src").resolve(name)), classes, classpath): Unit
+      val mainClasses = compile(directory.resolve("main"), main, Vector(classes))
+      val testClasses = compile(directory.resolve("test"), tests, Vector(classes))
+      def located(root: String, scope: Output.Scope, module: String, files: Seq[(String, String)]) =
+        files.map((name, _) => Output(module, scope, directory.resolve(root).resolve(name))).toVector
+      val manifest = Manifest(
+        Vector(
+          Output("j", Output.Scope.Main, classes),
+          Output("s", Output.Scope.Main, mainClasses),
+          Output("s", Output.Scope.Test, testClasses)
+        ),
+        scoped(Map("j" -> classpath, "s" -> classpath)),
+        Set("j"),
+        sources = located("main", Output.Scope.Main, "s", main) ++ located("test", Output.Scope.Test, "s", tests),
+        jdk = targetJdk
+      )
+      Extraction.read(manifest).fold(errors => fail(errors.mkString("\n")), identity)
+    }
+
   /** The model of the Java code of a build, read as the analysis reads it. */
   protected def readJavaModel(
       model: Vector[String],

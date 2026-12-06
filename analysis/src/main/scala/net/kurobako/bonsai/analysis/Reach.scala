@@ -2,6 +2,7 @@ package net.kurobako.bonsai.analysis
 
 import java.nio.file.Path
 import net.kurobako.bonsai.analysis.ClassFiles.*
+import org.objectweb.asm.Type
 import scala.collection.mutable
 import scala.reflect.NameTransformer
 
@@ -116,12 +117,18 @@ object Reach {
     val methods = mutable.Map.empty[String, Status]
     val reached = mutable.Set.empty[String]
     val ran     = mutable.Set.empty[String]
+    val named   = mutable.Set.empty[String]
     classes.keys.foreach { name =>
       val states = bodied(name).map { method =>
         val reference = Reference(name, method.name, method.descriptor)
         if (!calls.reachable(reference)) Status.Dead
         else if (calls.testOnly(reference)) Status.Tested
         else Status.Main
+      }
+      world.get(name).filterNot(_.tasty).foreach { file =>
+        bodied(name).zip(states).filter(_._2 == Status.Main).foreach((method, _) => named ++= referenced(method))
+        if (states.contains(Status.Main) || calls.instantiated(name) && !calls.testInstantiated(name))
+          named ++= file.fields.flatMap(field => typeNames(Type.getType(field.descriptor)))
       }
       bodied(name).zip(states).foreach { (method, state) =>
         if (!method.isAbstract) {
@@ -139,6 +146,10 @@ object Reach {
         if ((created && !calls.testInstantiated(name)) || states.contains(Status.Main)) ran += node
       }
     }
+    named.flatMap(naming.ofClass(_)).foreach { node =>
+      reached += node
+      ran += node
+    }
     val keys   = methods.groupMap(_._2)(_._1).view.mapValues(_.toSet).toMap
     val dead   = keys.getOrElse(Status.Dead, Set.empty)
     val tested = keys.getOrElse(Status.Tested, Set.empty)
@@ -147,6 +158,19 @@ object Reach {
     val every  = closure(reached ++ rooted ++ checks, graph, use => use.method.forall(!dead(_)))
     val main   = closure(ran ++ rooted, graph, use => use.method.forall(key => !dead(key) && !tested(key)))
     Survey(dead, tested, every, main)
+  }
+
+  /** The classes a method of a class without TASTy names: those it calls, creates a lambda of, and reads fields of. */
+  private def referenced(method: Method): Set[String] =
+    method.invocations.map(_.owner).toSet ++ method.lambdas.flatMap(lambda => lambda.interface +: lambda.markers) ++
+      method.fields.flatMap(access => access.owner +: typeNames(Type.getType(access.descriptor))) ++
+      typeNames(Type.getMethodType(method.descriptor))
+
+  private def typeNames(tpe: Type): Seq[String] = tpe.getSort match {
+    case Type.OBJECT => Seq(tpe.getInternalName)
+    case Type.ARRAY  => typeNames(tpe.getElementType)
+    case Type.METHOD => (tpe.getReturnType +: tpe.getArgumentTypes.toSeq).flatMap(typeNames(_))
+    case _           => Seq.empty
   }
 
   private def reading(graph: Graph, expansion: Expansion, world: ClassWorld): Set[Reference] =
