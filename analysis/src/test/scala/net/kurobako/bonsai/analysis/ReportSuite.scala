@@ -102,7 +102,7 @@ class ReportSuite extends AnalysisSuite {
           |object Main { def main(args: Array[String]): Unit = println(List[Shape](Circle(null, null), Square(null, null))) }
           |""".stripMargin
     ))
-    val found = Report(Report.findings(wide), wide.graph.nodes, defaults.copy(info = true))
+    val found = Report(Report.findings(wide), wide.graph.nodes, defaults)
     assert(found.exists(_.finding.rule == Finding.Rule.IdenticalCases), found.mkString("\n"))
     assert(found.forall(line => !line.show.contains('\n') && !line.finding.key.contains('\n')), found.mkString("\n"))
   }
@@ -124,7 +124,15 @@ class ReportSuite extends AnalysisSuite {
           |@unused class Spare""".stripMargin
     ))
     val found = Report(Report.findings(annotated), annotated.graph.nodes, defaults).map(_.finding.detail)
-    assertEquals(found.sorted, Vector("Tools.deprecated is never referenced", "Tools.other is never referenced"))
+    assertEquals(
+      found.sorted,
+      Vector(
+        "Main is an entry point of 1 line that only runs Tools; nest it in the companion of Tools",
+        "Tools.deprecated is never referenced",
+        "Tools.other is never referenced",
+        "Tools.used is used only by Main; move it there"
+      )
+    )
   }
 
   test("lines render as tab-separated fields with the category of their node") {

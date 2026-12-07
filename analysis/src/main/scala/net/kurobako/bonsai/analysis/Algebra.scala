@@ -226,7 +226,7 @@ object Algebra {
       val factors =
         if (sum.cases.size < MinimumFactorCases) Vector.empty
         else commonFactors(sum, groups).take(MaxReportedFactors)
-      repeated.flatMap(Finding.at(nodes, sum.node, Finding.Rule.IdenticalCases, _, Finding.Level.Info)) ++
+      repeated.flatMap(Finding.at(nodes, sum.node, Finding.Rule.IdenticalCases, _)) ++
         factors.flatMap { factor =>
           // Fields every alternative carries hoist out cleanly; a partial factor needs a new type and judgement.
           val level  = if (factor.cases.size == sum.variants.size) Finding.Level.Warning else Finding.Level.Info

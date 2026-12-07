@@ -242,8 +242,8 @@ class AlgebraSuite extends AnalysisSuite {
     assert(localFound.nonEmpty, "private types in the same module must keep firing")
   }
 
-  test("alternatives of the same shape are reported together as information") {
-    given Finding.Level = Finding.Level.Info
+  test("alternatives of the same shape are reported together as warnings") {
+    given Finding.Level = Finding.Level.Warning
     assertFinding(
       findings("Op.scala" ->
         "enum Op { case Add(l: Int, r: Int); case Sub(a: Int, b: Int); case Neg(v: Int); case Nop }"),

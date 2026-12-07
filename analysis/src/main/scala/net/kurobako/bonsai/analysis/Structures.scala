@@ -222,8 +222,7 @@ object Structures {
           members.collect { case node if group(node.source) => node.name }.min,
           Finding.Rule.PackageSplitCandidate,
           s"in $pkg, ${group.size} files (${Finding.listed(group.toVector.map(base(_)).sorted, Shown)}) depend on " +
-            s"${rest.size} others through ${Finding.counted(crossing, "reference")}, which never depend back; give them a subpackage",
-          Finding.Level.Info
+            s"${rest.size} others through ${Finding.counted(crossing, "reference")}, which never depend back; give them a subpackage"
         )
       }
     }
@@ -430,8 +429,7 @@ object Structures {
           nodes,
           move.node,
           Finding.Rule.SatelliteType,
-          s"${move.why}; nest it in the companion of ${move.host.fold("the type it belongs with")(Finding.simple(_))}",
-          Finding.Level.Info
+          s"${move.why}; nest it in the companion of ${move.host.fold("the type it belongs with")(Finding.simple(_))}"
         )
       )
     )

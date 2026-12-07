@@ -141,12 +141,14 @@ class StructuresSuite extends AnalysisSuite {
   )
 
   test("files of a package that depend on the rest, never the other way, can be a subpackage") {
+    val split = findings(core ++ ui)
     assertEquals(
-      of(findings(core ++ ui), Finding.Rule.PackageSplitCandidate),
+      of(split, Finding.Rule.PackageSplitCandidate),
       Vector(
         "in app, 3 files (X.scala, Y.scala, Z.scala) depend on 3 others through 1 reference, which never depend back"
       )
     )
+    assertFinding(split, "package-split-candidate", "in app, 3 files (X.scala, Y.scala, Z.scala)")
     val tangled = core.tail :+ ("A.scala" -> "package app\nclass A { def b: B = B(); def x: X = X() }")
     assertEquals(of(findings(tangled ++ ui), Finding.Rule.PackageSplitCandidate), Vector.empty)
     val leaning = ui.map((name, source) => name -> source.replace(" }", "; def all = (A(), B(), C()) }"))
@@ -790,6 +792,7 @@ class StructuresSuite extends AnalysisSuite {
         "Wide is 12 lines in a file of its own, used only by Uses"
       )
     )
+    assertFinding(found, "satellite-type", "Small is 1 line in a file of its own, used only by Big")
   }
 
   test("generated types are reported like handwritten ones, and generated-disable drops them") {

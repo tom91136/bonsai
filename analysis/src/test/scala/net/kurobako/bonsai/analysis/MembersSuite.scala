@@ -910,7 +910,7 @@ class MembersSuite extends AnalysisSuite {
           |class Worker { def run: Int = Tools.helper + Tools.shared + Tools.local }
           |class Pair { def run: Int = Tools.shared }""".stripMargin
     ))
-    assertFinding(found, "misplaced-member", "Tools.helper is used only by Worker")(using Finding.Level.Info)
+    assertFinding(found, "misplaced-member", "Tools.helper is used only by Worker")(using Finding.Level.Warning)
     assertNoFinding(found)(finding =>
       finding.rule == Finding.Rule.MisplacedMember && !finding.detail.startsWith("Tools.helper")
     )
@@ -925,7 +925,7 @@ class MembersSuite extends AnalysisSuite {
           |object Third { def only: Int = 3 }
           |class Runner { def run: Int = First.checks + Second.checks + Third.only }""".stripMargin
     ))
-    assertFinding(found, "misplaced-member", "Third.only is used only by Runner")(using Finding.Level.Info)
+    assertFinding(found, "misplaced-member", "Third.only is used only by Runner")(using Finding.Level.Warning)
     assertNoFinding(found)(finding =>
       finding.rule == Finding.Rule.MisplacedMember && !finding.detail.startsWith("Third.only")
     )
@@ -938,7 +938,7 @@ class MembersSuite extends AnalysisSuite {
       "scala/demo/Near.scala"   -> "package demo\nobject Near { def close: Int = 1 }",
       "scala-3/demo/Shim.scala" -> "package demo\nobject Shim { def only: Int = 3 }"
     ))
-    assertFinding(found, "misplaced-member", "Near.close is used only by Runner")(using Finding.Level.Info)
+    assertFinding(found, "misplaced-member", "Near.close is used only by Runner")(using Finding.Level.Warning)
     assertNoFinding(found)(finding =>
       finding.rule == Finding.Rule.MisplacedMember && !finding.detail.startsWith("Near.close")
     )
@@ -957,7 +957,7 @@ class MembersSuite extends AnalysisSuite {
           |class Worker { def run: Int = Table.bare.length + Table.qualified.length }
           |class Pair { def run: Int = Table.plain }""".stripMargin
     ))
-    assertFinding(found, "misplaced-member", "Table.plain is used only by Pair")(using Finding.Level.Info)
+    assertFinding(found, "misplaced-member", "Table.plain is used only by Pair")(using Finding.Level.Warning)
     assertNoFinding(found)(finding =>
       finding.rule == Finding.Rule.MisplacedMember && !finding.detail.startsWith("Table.plain")
     )

@@ -332,7 +332,6 @@ object Smells {
           spare.node,
           if (spare.fixed) Finding.Rule.FixedDefault else Finding.Rule.UnusedDefault,
           detail,
-          if (spare.fixed) Finding.Level.Info else Finding.Level.Warning,
           onlyTests = Algebra.onlyTests(spare.sites),
           suppressed = spare.suppressed,
           line = spare.line

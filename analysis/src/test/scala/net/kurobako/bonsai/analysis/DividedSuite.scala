@@ -164,7 +164,7 @@ class DividedSuite extends AnalysisSuite {
       "def two: String = base.Util.pad(\"b\")"
     )(result =>
       assertFinding(smells(result), "fixed-default", "is never set, as its default is the value at all 2 calls")(
-        using Finding.Level.Info
+        using Finding.Level.Warning
       )
     )
   }

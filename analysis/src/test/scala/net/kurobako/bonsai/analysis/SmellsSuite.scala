@@ -716,9 +716,9 @@ class SmellsSuite extends AnalysisSuite {
         """case class Config(roots: Int, ffmpeg: String = "ffmpeg", jobs: Int = 4)
           |object Use { val one = Config(1, jobs = 8) }""".stripMargin
     )
-    assertFinding(found, "fixed-default", "Tools.run(name, floor).floor")(using Finding.Level.Info)
-    assertFinding(found, "fixed-default", "Twice.run(name, floor).floor")(using Finding.Level.Info)
-    assertFinding(found, "fixed-default", "Config.ffmpeg")(using Finding.Level.Info)
+    assertFinding(found, "fixed-default", "Tools.run(name, floor).floor")(using Finding.Level.Warning)
+    assertFinding(found, "fixed-default", "Twice.run(name, floor).floor")(using Finding.Level.Warning)
+    assertFinding(found, "fixed-default", "Config.ffmpeg")(using Finding.Level.Warning)
     assertNoFinding(found)(finding => finding.rule.id == "fixed-default" && finding.detail.contains("jobs"))
     assertNoFinding(found)(finding => finding.rule.id == "constant-argument" && finding.detail.contains("Twice"))
   }
@@ -752,8 +752,10 @@ class SmellsSuite extends AnalysisSuite {
           |  )
           |}""".stripMargin
     )
-    assertFinding(found, "fixed-default", "Spec.render(paths, title, version).title")(using Finding.Level.Info)
-    assertFinding(found, "fixed-default", "require the argument where the method is general")(using Finding.Level.Info)
+    assertFinding(found, "fixed-default", "Spec.render(paths, title, version).title")(using Finding.Level.Warning)
+    assertFinding(found, "fixed-default", "require the argument where the method is general")(using
+      Finding.Level.Warning
+    )
     assertNoFinding(found)(finding => finding.rule.id == "constant-argument" && finding.detail.contains("Spec.render"))
     assertNoFinding(found)(finding => finding.detail.contains("Queue.create"))
   }
@@ -789,7 +791,7 @@ class SmellsSuite extends AnalysisSuite {
 
   test("a defaulted parameter that every call omits and whose default is a constant no test reads is fixed") {
     val found = paced(Seq("PaceCheck.scala" -> "object PaceCheck { def ok: Boolean = Pace.series(Nil).nonEmpty }"))
-    assertFinding(found, "fixed-default", "Pace.series(samples, buckets).buckets")(using Finding.Level.Info)
+    assertFinding(found, "fixed-default", "Pace.series(samples, buckets).buckets")(using Finding.Level.Warning)
   }
 
   test("a default that a call, a copy, or a derived instance may set is not fixed") {

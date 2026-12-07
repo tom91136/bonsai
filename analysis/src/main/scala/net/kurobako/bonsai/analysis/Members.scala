@@ -299,8 +299,7 @@ object Members {
         nodes,
         member,
         Finding.Rule.MisplacedMember,
-        s"${member.short} is used only by ${Finding.simple(user)}; move it there",
-        Finding.Level.Info
+        s"${member.short} is used only by ${Finding.simple(user)}; move it there"
       ).filterNot(_.suppressedBy(member.suppressed))
     )
   }
