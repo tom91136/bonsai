@@ -86,6 +86,7 @@ object Report {
       () => Affixes.findings(result.affixes, nodes),
       () => CaseParameters.findings(result.caseParameters, nodes),
       () => Tuples.findings(result.tuples, nodes, result.members.calls),
+      () => TimeUnits.findings(result.timeUnits, nodes),
       () => Purity.findings(result.purity, nodes),
       () => Validators.findings(result.designs, result.purity, nodes),
       () => JavaLints.findings(result.lints, nodes),

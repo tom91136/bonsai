@@ -108,7 +108,8 @@ private[analysis] object Collector {
       nesting: Set[String] => Nesting.Model,
       affixes: Affixes.Model,
       caseParameters: CaseParameters.Model,
-      tuples: Tuples.Model = Tuples.Model.empty
+      tuples: Tuples.Model = Tuples.Model.empty,
+      timeUnits: TimeUnits.Model = TimeUnits.Model.empty
   ) {
 
     /** The file and line the node of the given name is declared at. */
@@ -166,6 +167,7 @@ private[analysis] class Collector(
   private val comparing   = Comparisons(symbols, () => dispatching.classes, lines)
   private val affixing    = AffixObserver(symbols, lines)
   private val enumerating = CaseArguments(symbols, callSites)
+  private val timing      = TimeFields(symbols, callSites)
   import symbols.*
 
   private val products       = mutable.Map.empty[Symbol, Algebra.Product]
@@ -239,6 +241,7 @@ private[analysis] class Collector(
         dictionary,
         affixing,
         enumerating,
+        timing,
         this
       )
     placements = Some(placing)
@@ -417,7 +420,8 @@ private[analysis] class Collector(
     placements.fold((_: Set[String]) => Nesting.Model.empty)(_.found.model),
     affixing.model,
     enumerating.model,
-    tupleModels.foldLeft(Tuples.Model.empty)(_.joined(_))
+    tupleModels.foldLeft(Tuples.Model.empty)(_.joined(_)),
+    timing.model
   )
 
   /** The nodes with an edge to each node, with those of the runs this collector absorbed. */

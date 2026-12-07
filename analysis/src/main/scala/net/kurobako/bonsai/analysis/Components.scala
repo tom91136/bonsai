@@ -13,5 +13,6 @@ private[analysis] case class Components(
     dictionaries: Dictionaries,
     affixes: AffixObserver,
     cases: CaseArguments,
+    timing: TimeFields,
     recorder: Recorder
 )

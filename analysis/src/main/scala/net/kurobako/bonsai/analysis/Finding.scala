@@ -85,6 +85,7 @@ object Finding {
     val IdenticalCases: Rule          = rule("identical-cases")
     val EnumCandidate: Rule           = rule("enum-candidate")
     val StringEnum: Rule              = rule("string-enum")
+    val MixedTimeUnits: Rule          = rule("mixed-time-units")
     val HugeMethod: Rule              = rule("huge-method", fatal = true)
     val MethodLimit: Rule             = rule("method-limit", fatal = true)
     val Complexity: Rule              = rule("complexity")

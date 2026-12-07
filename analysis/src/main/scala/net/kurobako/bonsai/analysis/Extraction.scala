@@ -53,7 +53,8 @@ object Extraction {
       status: Vector[String] = Vector.empty,
       affixes: Affixes.Model = Affixes.Model.empty,
       caseParameters: CaseParameters.Model = CaseParameters.Model.empty,
-      tuples: Tuples.Model = Tuples.Model.empty
+      tuples: Tuples.Model = Tuples.Model.empty,
+      timeUnits: TimeUnits.Model = TimeUnits.Model.empty
   )
 
   private[analysis] case class Settings(
@@ -482,7 +483,8 @@ object Extraction {
           status,
           joined(head.affixes, _.affixes, _.joined(_)),
           joined(head.caseParameters, _.caseParameters, _.joined(_)),
-          joined(head.tuples, _.tuples, _.joined(_), _.excluding(_))
+          joined(head.tuples, _.tuples, _.joined(_), _.excluding(_)),
+          joined(head.timeUnits, _.timeUnits, _.joined(_))
         ))
       }
     }
