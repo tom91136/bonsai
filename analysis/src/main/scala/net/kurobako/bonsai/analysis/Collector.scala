@@ -886,7 +886,8 @@ private[analysis] class Collector(
           ),
           info.test,
           lines.line(method.sourcePos),
-          produced = producedType(method.info.finalResultType)
+          produced = producedType(method.info.finalResultType),
+          identity = Validators.identifying(method, body)
         )
         structure.method(method, body, info)
         if (!method.is(Flags.ExtensionMethod)) structure.dispatch(method, parameters, body, info)

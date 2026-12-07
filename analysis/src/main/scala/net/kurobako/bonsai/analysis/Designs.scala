@@ -9,7 +9,7 @@ object Designs {
   /** A method of a type of the build. `module` holds when its owner is an object, and `instance` when that object
     * implements a trait, as a type-class instance does; `first` is the class of its first parameter, and `receiving`
     * whether its body calls nothing but that parameter and nothing of its owner, and that parameter is neither a
-    * primitive nor a `String`.
+    * primitive nor a `String`. `identity` holds when it takes nothing, checks its instance, and returns it.
     */
   case class Method(
       name: String,
@@ -25,7 +25,8 @@ object Designs {
       test: Boolean,
       line: Int = 0,
       produced: Option[String] = None,
-      accessor: Boolean = false
+      accessor: Boolean = false,
+      identity: Boolean = false
   ) {
     def short: String = Finding.simple(name)
   }

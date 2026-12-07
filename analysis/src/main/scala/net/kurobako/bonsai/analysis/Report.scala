@@ -87,6 +87,7 @@ object Report {
       () => CaseParameters.findings(result.caseParameters, nodes),
       () => Tuples.findings(result.tuples, nodes, result.members.calls),
       () => Purity.findings(result.purity, nodes),
+      () => Validators.findings(result.designs, result.purity, nodes),
       () => JavaLints.findings(result.lints, nodes),
       () => Nesting.findings(result.nesting, nesting)
     )

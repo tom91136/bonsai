@@ -125,6 +125,7 @@ object Finding {
     val DerivedField: Rule            = rule("derived-field")
     val ParameterPerCase: Rule        = rule("parameter-per-case")
     val StrippedAffix: Rule           = rule("stripped-affix")
+    val IdentityValidator: Rule       = rule("identity-validator")
     val Nesting: Rule                 = rule("nesting")
     val ForbiddenTerm: Rule           = rule("forbidden-term")
     val ForbiddenPattern: Rule        = rule("forbidden-pattern")
