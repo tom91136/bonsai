@@ -21,11 +21,23 @@ private object definitions {
     case _ => false
   }
 
+  private val TestSuffixes = Vector("Suite.scala", "Spec.scala", "Test.scala", "Tests.scala", ".test.scala")
+  private val TestSegments = Vector("/src/test/", "/src/it/", "/src/sbt-test/")
+  private val TestPrefixes = Vector("src/test/", "src/it/", "src/sbt-test/")
+
   /** The path of the file an input names, or nothing for an input that is not a file. */
   def path(input: Input): String = input match {
     case file: Input.File        => file.path.toString
     case file: Input.VirtualFile => file.path
     case _                       => ""
+  }
+
+  /** Whether `input` names a test source, by its directory or Scala test file suffix. */
+  def testSource(input: Input): Boolean = {
+    val normalized = path(input).replace('\\', '/')
+    TestSegments.exists(normalized.contains) ||
+    TestPrefixes.exists(normalized.startsWith) ||
+    TestSuffixes.exists(normalized.endsWith)
   }
 
   def has[M <: Mod](mods: List[Mod])(using tag: scala.reflect.ClassTag[M]): Boolean =
