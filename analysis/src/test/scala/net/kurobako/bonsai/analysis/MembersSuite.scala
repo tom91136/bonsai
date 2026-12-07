@@ -931,7 +931,7 @@ class MembersSuite extends AnalysisSuite {
     )
   }
 
-  test("a member in a source directory beside that of its only user stays, as the build compiles it apart") {
+  test("a member in the source directory of one version stays, as every version has its own") {
     val found = findings(Seq(
       entry("println(demo.Runner().run)"),
       "scala/demo/Runner.scala" -> "package demo\nclass Runner { def run: Int = Shim.only + Near.close }",

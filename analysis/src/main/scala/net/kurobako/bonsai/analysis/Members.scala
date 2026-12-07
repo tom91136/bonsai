@@ -1,5 +1,7 @@
 package net.kurobako.bonsai.analysis
 
+import java.nio.file.Path
+
 /** Liveness and visibility of the methods and values of build classes, from every reference in the build. */
 object Members {
 
@@ -273,10 +275,15 @@ object Members {
     }.toVector
   }
 
+  private def versioned(root: Path, shared: Path): Boolean =
+    root.getParent == shared.getParent && Option(shared.getFileName).exists(name =>
+      Option(root.getFileName).exists(_.toString.startsWith(s"$name-"))
+    )
+
   /** Members of objects that need nothing else of their object and that one other type of the build uses, and nothing
     * else, not even their own object. Members of one name that the type reads from several objects stay, as it has room
-    * for one of them, and so does a member in a source directory beside that of its user, which the build compiles once
-    * per version or platform.
+    * for one of them, and so does a member in a source directory the build keeps for one version beside that of its
+    * user, as `scala-3` is beside `scala`: every version has its own.
     */
   private def misplaced(members: Vector[Member], nodes: Map[String, Node], live: String => Boolean): Vector[Finding] = {
     val moves = members.filter(member =>
@@ -287,7 +294,7 @@ object Members {
         case Vector(user)
             if !Node.within(nodes, user, member.node) && !Node.within(nodes, member.node, user) &&
               nodes.get(user).exists(node => !node.test) &&
-              Node.root(nodes, member.node).forall(root => Node.root(nodes, user).forall(_ == root)) =>
+              !Node.root(nodes, member.node).exists(root => Node.root(nodes, user).exists(versioned(root, _))) =>
           Some(member -> user)
         case _ => None
       }
