@@ -26,7 +26,7 @@ object LintChains {
       outcome.law.startsWith("size-to-") && context.ancestors.collectFirst { case method: MethodTree => method }
         .exists(method => method.getName.contentEquals("isEmpty") && method.getParameters.isEmpty)
 
-    private def found(context: Context, lifted: Lifted, outcome: Outcome): Option[Found] =
+    private def found(context: Context, lifted: ChainLifter.Lifted, outcome: Outcome): Option[Found] =
       outcome.java.filterNot(_ => defines(context, outcome)).map { java =>
         val replacement = java.render.map(render => render(lifted.receiver(outcome.from))).map { code =>
           if (lifted.implicitThis && outcome.from == 0) code.replaceFirst("^(!?)this\\.", "$1") else code

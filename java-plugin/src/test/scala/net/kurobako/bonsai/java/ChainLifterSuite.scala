@@ -11,6 +11,7 @@ import javax.tools.JavaFileObject
 import javax.tools.SimpleJavaFileObject
 import javax.tools.ToolProvider
 import net.kurobako.bonsai.collections.*
+import net.kurobako.bonsai.java.ChainLifter.*
 import net.kurobako.bonsai.java.Javac.*
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*

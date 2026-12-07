@@ -519,7 +519,9 @@ class Collector(trees: Trees) {
 
   /** The model of the compilation, which holds the nodes of every unit the compiler compiled. */
   def model: Model.Model = {
-    val found = edges.toVector.flatMap { case ((from, method), tos) => tos.toVector.map(to => Edge(from, to, method)) }
+    val found = edges.toVector.flatMap { case ((from, method), tos) =>
+      tos.toVector.map(to => Model.Edge(from, to, method))
+    }
     Model.Model(
       nodes.values.toVector,
       methods.values.toVector,

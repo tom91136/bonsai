@@ -7,8 +7,6 @@ import net.kurobako.bonsai.java.Javac.*
 import scala.jdk.CollectionConverters.*
 
 private object ClassArrays {
-  def apply(context: Context): ClassArrays = new ClassArrays(context)
-
   private type Env = Map[Element, Known]
 
   /** What the evaluation knows of a value. */

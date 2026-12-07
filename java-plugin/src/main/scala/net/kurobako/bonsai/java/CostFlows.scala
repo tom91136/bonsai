@@ -11,6 +11,20 @@ import net.kurobako.bonsai.java.Javac.*
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
+private object CostFlows {
+
+  extension (tree: CaseTree) {
+    def body: Option[Tree]                                     = Option(tree.getBody)
+    def guard: Option[ExpressionTree]                          = Option(tree.getGuard)
+    def statements: Option[java.util.List[? <: StatementTree]] = Option(tree.getStatements)
+  }
+
+  /** The sinks of the expressions of a method. */
+  private[java] class CostFlow(sinks: collection.Map[Tree, Sink]) {
+    def of(tree: Tree): Sink = sinks.getOrElse(tree, Sink.Returned)
+  }
+}
+
 /** Escape analysis over the body of a Java method: for each expression, whether its value is kept past the point it is
   * built at. A value is kept when the method returns it, stores it in a field or a variable of an outer method, or
   * accumulates it in a collection or variable that outlives the turn of a loop. A value that only reaches a call that
@@ -28,6 +42,8 @@ private class CostFlows(
     root: TreePath,
     assigned: collection.Set[Element]
 ) {
+  import CostFlows.*
+
   private val sinks    = mutable.Map.empty[Tree, Sink]
   private val uses     = mutable.Map.empty[Element, Sink]
   private val declared = mutable.Map.empty[Element, Int]

@@ -60,6 +60,17 @@ object Model {
       constructible: Boolean = false
   )
 
+  /** A reference from one type to another, which the graph of the build holds.
+    *
+    * @param from
+    *   the type that makes the reference
+    * @param to
+    *   the type the reference names
+    * @param method
+    *   the key of the method the reference is inside, or empty outside any method
+    */
+  case class Edge(from: String, to: String, method: String = "")
+
   /** A method of a type, with the parameters it takes, the type it returns and whether it overrides a method of a
     * supertype. The key tells apart the overloads that share a name, which findings do not show.
     */

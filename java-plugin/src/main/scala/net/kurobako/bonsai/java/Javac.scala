@@ -27,13 +27,6 @@ private object Javac {
 
   extension (tree: NewArrayTree) {
     def initializers: Option[java.util.List[? <: ExpressionTree]] = Option(tree.getInitializers)
-    def elementType: Option[Tree]                                 = Option(tree.getType)
-  }
-
-  extension (tree: CaseTree) {
-    def body: Option[Tree]                                     = Option(tree.getBody)
-    def guard: Option[ExpressionTree]                          = Option(tree.getGuard)
-    def statements: Option[java.util.List[? <: StatementTree]] = Option(tree.getStatements)
   }
 
   extension (tree: IfTree) {

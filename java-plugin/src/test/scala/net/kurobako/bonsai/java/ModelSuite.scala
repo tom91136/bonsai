@@ -90,7 +90,7 @@ class ModelSuite extends munit.FunSuite {
     fields = Vector(Model.Field("demo.Outer", count)),
     sites =
       Vector(Model.Site("demo.Outer.run", "demo.Outer.stop", Vector("unknown", "a,b"), "Outer.java:6", true, true)),
-    edges = Vector(Edge("demo.Outer", "demo.Outer.Inner")),
+    edges = Vector(Model.Edge("demo.Outer", "demo.Outer.Inner")),
     fragments = Vector(
       Model.Fragment("demo.Outer", "Outer.java", 1, 4, 10, 80, 60, 7L, -9L, Vector("a,b", "c\td")),
       Model.Fragment(

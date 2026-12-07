@@ -8,7 +8,9 @@ import javax.lang.model.`type`.ArrayType
 import javax.lang.model.`type`.DeclaredType
 import javax.lang.model.`type`.TypeMirror
 import javax.lang.model.element.Element
+import javax.lang.model.element.ExecutableElement
 import net.kurobako.bonsai.java.Javac.*
+import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
 /** The lints of the loops of the Java code whose work a stream, a single loop, or the code before the loop states
@@ -54,7 +56,7 @@ object LintLoops {
       }
       element.exists { variable =>
         val method = context.enclosing(Set(Tree.Kind.METHOD))
-        !Effects.writes(TreePath(context.path, condition)).nonEmpty && !Effects.throwsChecked(context, condition) &&
+        !Effects.writes(TreePath(context.path, condition)).nonEmpty && !throwsChecked(context, condition) &&
         (Effects.locals(context, condition) - variable).forall(captured =>
           method.exists(scope => !Effects.assigns(context, TreePath(context.path, scope), captured))
         )
@@ -64,6 +66,36 @@ object LintLoops {
     private def streamable(context: Context, tpe: TypeMirror): Boolean = tpe match {
       case array: ArrayType => !array.getComponentType.getKind.isPrimitive
       case _                => derives(context, tpe, "java.util.Collection")
+    }
+
+    /** Whether the code of the tree calls a method or a constructor that declares a checked exception. */
+    // A javac visitor is an abstract class, so it is written inline.
+    // The state is updated as the walk proceeds.
+    @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
+    private def throwsChecked(context: Context, tree: Tree): Boolean = {
+      var thrown    = false
+      val unchecked = Vector("java.lang.RuntimeException", "java.lang.Error").flatMap(name =>
+        context.elements.typeNamed(name).map(_.asType)
+      )
+      def check(path: TreePath): Unit =
+        context.trees.getElement(path) match {
+          case method: ExecutableElement =>
+            if (method.getThrownTypes.asScala.exists(tpe => !unchecked.exists(context.types.isSubtype(tpe, _))))
+              thrown = true
+          case _ => ()
+        }
+      new TreePathScanner[Unit, Unit] {
+        override def visitMethodInvocation(node: MethodInvocationTree, unused: Unit): Unit = {
+          check(getCurrentPath)
+          super.visitMethodInvocation(node, unused)
+        }
+
+        override def visitNewClass(node: NewClassTree, unused: Unit): Unit = {
+          check(getCurrentPath)
+          super.visitNewClass(node, unused)
+        }
+      }.scan(TreePath(context.path, tree), ())
+      thrown
     }
 
     /** The index of a loop that walks a list from some start to its size, when the condition reads the list by it. */
@@ -161,6 +193,20 @@ object LintLoops {
 
     private val lists = Set("java.util.ArrayList", "java.util.LinkedList")
 
+    /** The variables the code of the tree declares. */
+    // A javac visitor is an abstract class, so it is written inline.
+    @SuppressWarnings(Array("bonsai:anonymous-allocation"))
+    private def declared(context: Context, tree: Tree): Set[Element] = {
+      val declared = mutable.Set.empty[Element]
+      new TreePathScanner[Unit, Unit] {
+        override def visitVariable(node: VariableTree, unused: Unit): Unit = {
+          context.trees.namedElement(getCurrentPath).foreach(declared += _)
+          super.visitVariable(node, unused)
+        }
+      }.scan(TreePath(context.path, tree), ())
+      declared.toSet
+    }
+
     def check(context: Context, tree: Tree): Vector[Found] = {
       val declaration = tree.asInstanceOf[VariableTree]
       val found       = for {
@@ -228,7 +274,7 @@ object LintLoops {
         list: Element
     ): Boolean = {
       def outside(tree: Tree): Set[Element] =
-        Effects.locals(context, tree) -- Effects.declared(context, tree) - list
+        Effects.locals(context, tree) -- declared(context, tree) - list
       val fields =
         Effects.variables(context, fill).exists(variable => !Effects.local(variable) && !Lints.constant(variable))
       val shared = outside(fill).intersect(outside(read))

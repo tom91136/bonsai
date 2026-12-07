@@ -42,6 +42,27 @@ object ChainLifter {
       implicitThis: Boolean = false
   )
 
+  /** An argument of a step, which is a function written in place, a reference to a method or a plain expression. */
+  private class ChainArg(
+      val text: String,
+      val pure: Boolean,
+      override val identity: Boolean,
+      override val literal: Option[Any],
+      override val comparison: Option[Comparison] = None
+  ) extends Arg {
+    def applied(value: String): String = if (identity) value else s"($text).apply($value)"
+  }
+
+  /** A chain of calls as the laws see it, with the expression that runs each step: `ends(i)` is the call, or the
+    * comparison or negation of one, that completes step `i`. A chain whose first call names no receiver runs on `this`,
+    * which `chain.source` then stands for.
+    */
+  case class Lifted(chain: Chain, ends: Vector[ExpressionTree], implicitThis: Boolean = false) {
+
+    /** The text of the expression the step `from` runs on. */
+    def receiver(from: Int): String = if (from == 0) chain.source.text else ends(from - 1).toString
+  }
+
   private class Roots(elements: Elements, val types: Types) {
     private def erased(name: String): Option[TypeMirror] =
       elements.typeNamed(name).map(element => types.erasure(element.asType))

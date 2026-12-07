@@ -322,36 +322,6 @@ object Effects {
     found.toList
   }
 
-  /** Whether the code of the tree calls a method or a constructor that declares a checked exception. */
-  // A javac visitor is an abstract class, so it is written inline.
-  // The state is updated as the walk proceeds.
-  @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
-  def throwsChecked(context: Context, tree: Tree): Boolean = {
-    var thrown    = false
-    val unchecked = Vector("java.lang.RuntimeException", "java.lang.Error").flatMap(name =>
-      context.elements.typeNamed(name).map(_.asType)
-    )
-    def check(path: TreePath): Unit =
-      context.trees.getElement(path) match {
-        case method: ExecutableElement =>
-          if (method.getThrownTypes.asScala.exists(tpe => !unchecked.exists(context.types.isSubtype(tpe, _))))
-            thrown = true
-        case _ => ()
-      }
-    new TreePathScanner[Unit, Unit] {
-      override def visitMethodInvocation(node: MethodInvocationTree, unused: Unit): Unit = {
-        check(getCurrentPath)
-        super.visitMethodInvocation(node, unused)
-      }
-
-      override def visitNewClass(node: NewClassTree, unused: Unit): Unit = {
-        check(getCurrentPath)
-        super.visitNewClass(node, unused)
-      }
-    }.scan(TreePath(context.path, tree), ())
-    thrown
-  }
-
   /** The variables the code of the tree names. */
   // A javac visitor is an abstract class, so it is written inline.
   @SuppressWarnings(Array("bonsai:anonymous-allocation"))
@@ -375,20 +345,6 @@ object Effects {
 
   /** The variables of a method the code of the tree names. */
   def locals(context: Context, tree: Tree): Set[Element] = variables(context, tree).filter(local(_))
-
-  /** The variables the code of the tree declares. */
-  // A javac visitor is an abstract class, so it is written inline.
-  @SuppressWarnings(Array("bonsai:anonymous-allocation"))
-  def declared(context: Context, tree: Tree): Set[Element] = {
-    val declared = mutable.Set.empty[Element]
-    new TreePathScanner[Unit, Unit] {
-      override def visitVariable(node: VariableTree, unused: Unit): Unit = {
-        context.trees.namedElement(getCurrentPath).foreach(declared += _)
-        super.visitVariable(node, unused)
-      }
-    }.scan(TreePath(context.path, tree), ())
-    declared.toSet
-  }
 
   private def written(scope: TreePath): java.util.Set[Tree] = {
     val trees = Identities.trees
@@ -435,5 +391,14 @@ object Effects {
       }
     }
     climb(path)
+  }
+
+  private[java] object Identities {
+
+    // scalafix:off NoBoxedPrimitives.boxed-type
+    /** A set that holds the trees of a compilation by identity. */
+    def trees: java.util.Set[Tree] =
+      java.util.Collections.newSetFromMap(java.util.IdentityHashMap[Tree, java.lang.Boolean]())
+    // scalafix:on NoBoxedPrimitives.boxed-type
   }
 }

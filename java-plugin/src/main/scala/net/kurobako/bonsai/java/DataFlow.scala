@@ -53,6 +53,10 @@ private object DataFlow {
   private type Ref = Effects.AccessPath
   private val Ref = Effects.AccessPath
 
+  extension (tree: NewArrayTree) {
+    def elementType: Option[Tree] = Option(tree.getType)
+  }
+
   private val NonNullResults = Map(
     "java.util.Objects"  -> Set("requireNonNull", "requireNonNullElse", "toString"),
     "java.util.Optional" -> Set("of"),
