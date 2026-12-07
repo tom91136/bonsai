@@ -161,7 +161,7 @@ trait AnalysisSuite extends FunSuite {
         platforms = platforms.map(_._1.module).toSet,
         jdk = targetJdk,
         resources =
-          resourced.map((name, _) => Resource(name, directory.resolve("resources").resolve(name))).toVector,
+          resourced.map((name, _) => Manifest.Resource(name, directory.resolve("resources").resolve(name))).toVector,
         resourced = if (marked || resourced.nonEmpty) Set("m") else Set.empty
       )
       val result =

@@ -25,7 +25,7 @@ private[analysis] object Outputs {
     Vector(directory.resolve("sbt/sbt.autoplugins"))
   )
 
-  def entryPoints(resources: Vector[Resource]): Vector[Root] = {
+  def entryPoints(resources: Vector[Manifest.Resource]): Vector[Root] = {
     def named(accepts: String => Boolean) = resources.filter(resource => accepts(resource.name)).map(_.path).sorted
     registered(
       named(_.startsWith("META-INF/services/")),

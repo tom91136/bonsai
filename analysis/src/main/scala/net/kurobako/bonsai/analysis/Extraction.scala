@@ -24,6 +24,10 @@ import scala.util.control.NonFatal
 /** Builds the reference graph and algebraic model of a whole build from the TASTy in its outputs. */
 object Extraction {
 
+  private def unresolved(names: Set[String]): Vector[String] = names.toVector.sorted.map(name =>
+    s"$name is a class and a package on the classpath, which the compiler cannot read together"
+  )
+
   /** The extracted model, with classes that could not be read or analysed listed as problems, and what the classpath
     * lacks as notes; `hot` holds the nodes of the classes the build marks hot, when it marks any.
     */
@@ -137,7 +141,7 @@ object Extraction {
     val read     = Quiet.attempt(extract(manifest, settings, world, division, known))(clashing(_).diff(known).nonEmpty)
     val reported = clashing(read)
     if (reported.isEmpty) read
-    else if (reported.subsetOf(known)) Left(Clashes.unresolved(reported))
+    else if (reported.subsetOf(known)) Left(unresolved(reported))
     else settled(manifest, settings, world, division, known ++ reported)
   }
 
@@ -590,5 +594,35 @@ object Extraction {
       }
       collector.runOn(read)
     }
+  }
+
+  /** The purity model of a build whose code has no TASTy to read, from the bytecode summaries of its classes. */
+  private[analysis] object BytecodePurity {
+
+    /** The methods of the classes of `nodes`, which name the types of the build, with their verdicts. */
+    def model(summaries: BytecodeEffects.Summaries, nodes: Map[String, Node]): Purity.Model =
+      Purity.Model(
+        Vector.empty,
+        Vector.empty,
+        Vector.empty,
+        summaries.owned((method, synthetic) =>
+          !synthetic && method.name != "<clinit>" && nodes.contains(Keys.dotted(method.owner))
+        ).flatMap { entry =>
+          val owner = Keys.dotted(entry.method.owner)
+          nodes.get(owner).map { node =>
+            val ordered = Purity.ranked(entry.summary.certain)
+            entry.key -> Purity.Method(
+              owner,
+              entry.key,
+              0,
+              Purity.verdictOf(ordered),
+              Purity.observedOf(ordered),
+              entry.role,
+              node.suppressed
+            )
+          }
+        }.toMap,
+        library = 0
+      )
   }
 }

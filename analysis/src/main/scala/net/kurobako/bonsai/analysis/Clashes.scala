@@ -50,10 +50,6 @@ private[analysis] object Clashes {
     if (found.group(1).startsWith("<")) found.group(2) else s"${found.group(1)}.${found.group(2)}"
   }).toSet
 
-  def unresolved(names: Set[String]): Vector[String] = names.toVector.sorted.map(name =>
-    s"$name is a class and a package on the classpath, which the compiler cannot read together"
-  )
-
   private def mayBePackage(segments: Vector[String]): Boolean =
     segments.forall(segment => segment.nonEmpty && segment != "META-INF" && !segment.startsWith("."))
 

@@ -78,7 +78,7 @@ class JavaModelSuite extends AnalysisSuite {
 
     assert(result.graph.rooted("demo.Service"), "the type the native code names is used")
     assert(!result.graph.rooted("demo.Other"), "the other type is not used from outside")
-    val findings = Liveness.findings(result.graph, result.reach)
+    val findings = Report.Liveness.findings(result.graph, result.reach)
     assert(
       findings.exists(finding => finding.rule.id == "unused" && finding.node.name == "demo.Other"),
       findings.mkString("\n")

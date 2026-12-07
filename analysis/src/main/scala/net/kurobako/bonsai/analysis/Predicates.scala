@@ -21,25 +21,6 @@ object Predicates {
     conditions.map(reader.read(_)).reduceOption(_.and(_)).getOrElse(Predicate.Known(true))
   }
 
-  /** Whether the predicate says something of the values, and more than a probe of one, which makes a method that
-    * requires it a check of its argument rather than a function of it.
-    */
-  def constrains(predicate: Predicate): Boolean = {
-    @annotation.tailrec
-    def probe(predicate: Predicate): Boolean = predicate match {
-      case Predicate.Holds(_, _) => true
-      case Predicate.Not(inner)  => probe(inner)
-      case _                     => false
-    }
-    def informative(predicate: Predicate): Boolean = predicate match {
-      case Predicate.Not(inner)                   => informative(inner)
-      case Predicate.Connective(_, left, right)   => informative(left) || informative(right)
-      case Predicate.Known(_) | Predicate.Unknown => false
-      case _                                      => true
-    }
-    informative(predicate) && !probe(predicate)
-  }
-
   /** The arguments of a call with each varargs sequence spread into its elements. */
   def spread(arguments: List[tpd.Tree])(using Context): List[tpd.Tree] =
     arguments.flatMap(Calls.peel(_) match {

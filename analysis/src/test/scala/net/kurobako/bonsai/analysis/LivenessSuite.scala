@@ -10,7 +10,7 @@ class LivenessSuite extends AnalysisSuite {
       marked: Boolean = false
   ): Set[(String, String)] = {
     val result = extract(main, test, resources, resourced = resourced, unlisted = unlisted, marked = marked)
-    Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name).toSet
+    Report.Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name).toSet
   }
 
   private val entry = "src/main/scala/Main.scala" -> "object Main { def main(args: Array[String]): Unit = Used.run() }"
@@ -29,7 +29,7 @@ class LivenessSuite extends AnalysisSuite {
     )
 
     assertEquals(
-      Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name),
+      Report.Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name),
       Vector.empty
     )
   }
@@ -50,7 +50,7 @@ class LivenessSuite extends AnalysisSuite {
     )
 
     assertEquals(
-      Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name),
+      Report.Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name),
       Vector.empty
     )
   }
@@ -168,7 +168,7 @@ class LivenessSuite extends AnalysisSuite {
     )
 
   private def testOnly(nodes: Map[String, Node], declared: Map[String, Set[String]], tested: Set[String]): Set[String] =
-    Liveness.findings(Graph(nodes, declared, Set.empty), Reach(Set.empty, tested, Set.empty, Set.empty))
+    Report.Liveness.findings(Graph(nodes, declared, Set.empty), Reach(Set.empty, tested, Set.empty, Set.empty))
       .collect { case finding if finding.rule == Finding.Rule.TestOnly => finding.node.name }.toSet
 
   private val kit = Map(node("kit.Fake", "kit"), node("app.Main", "app"), node("app.Spec", "app", test = true))
@@ -222,7 +222,7 @@ class LivenessSuite extends AnalysisSuite {
       "demo/Orphan.java" -> "package demo;\n\nclass Orphan {}\n"
     )
     assertEquals(
-      Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name).toSet,
+      Report.Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name).toSet,
       Set("unused" -> "demo.Orphan")
     )
   }
@@ -237,7 +237,7 @@ class LivenessSuite extends AnalysisSuite {
       Seq("demo/App.scala"  -> s"package demo\n\nobject App {\n  def main(args: Array[String]): Unit = $call\n}\n"),
       Seq("demo/QueueSuite.scala" -> test)
     )
-    Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name).toSet
+    Report.Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name).toSet
   }
 
   test("a nested Java interface of bytecode main code called through a field tests assign is reached from main") {
@@ -548,7 +548,8 @@ class LivenessSuite extends AnalysisSuite {
       Seq("ClientCheck.scala" -> "class ClientCheck { val value = lib.Client.fetch }"),
       libraries = Set("m")
     )
-    val found = Liveness.findings(result.graph, result.reach).map(finding => s"${finding.rule.id} ${finding.node.name}")
+    val found =
+      Report.Liveness.findings(result.graph, result.reach).map(finding => s"${finding.rule.id} ${finding.node.name}")
     assertEquals(found.sorted, Vector("unused lib.Hidden", "unused lib.Internal", "unused lib.Outer.Inner"))
   }
 
@@ -567,7 +568,8 @@ class LivenessSuite extends AnalysisSuite {
       Seq("GateCheck.scala" -> "class GateCheck { def run(gate: lib.Gate): lib.Gate = gate.wrap(1) }"),
       libraries = Set("m")
     )
-    val found = Liveness.findings(result.graph, result.reach).map(finding => s"${finding.rule.id} ${finding.node.name}")
+    val found =
+      Report.Liveness.findings(result.graph, result.reach).map(finding => s"${finding.rule.id} ${finding.node.name}")
     assertEquals(found.sorted, Vector.empty[String])
   }
 
@@ -597,7 +599,7 @@ class LivenessSuite extends AnalysisSuite {
       ),
       generated = GeneratedSources
     )
-    val found = Liveness.findings(result.graph, result.reach) ++
+    val found = Report.Liveness.findings(result.graph, result.reach) ++
       Members.findings(result.members, result.graph.nodes, result.reach)
     assertEquals(
       found.filter(_.node.generated).map(finding => finding.rule.id -> finding.node.name).toSet,

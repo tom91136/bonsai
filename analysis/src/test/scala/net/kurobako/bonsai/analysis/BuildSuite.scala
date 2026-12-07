@@ -42,7 +42,7 @@ class BuildSuite extends FunSuite {
     )
     assertEquals(
       Manifest.read(manifest).map(_.resources),
-      Right(Vector(Resource("META-INF/services/a.Spi", Path.of("/core/res/META-INF/services/a.Spi"))))
+      Right(Vector(Manifest.Resource("META-INF/services/a.Spi", Path.of("/core/res/META-INF/services/a.Spi"))))
     )
   }
 
@@ -139,7 +139,7 @@ class BuildSuite extends FunSuite {
         Output(module, Output.Scope.Main, Path.of(s"$module.scala"))
       )
     )
-    assertEquals(Build.fatal(manifest).map(_.node.name), Vector("api"))
+    assertEquals(CLI.Build.fatal(manifest).map(_.node.name), Vector("api"))
   }
 
   test("the finding about fatal warnings speaks of the compiler's own warnings, which the findings of bonsai are not") {
@@ -150,7 +150,7 @@ class BuildSuite extends FunSuite {
       options = Map("api" -> Vector("-deprecation")),
       sources = Vector(Output("api", Output.Scope.Main, Path.of("api.scala")))
     )
-    val message = Build.fatal(manifest).map(_.detail).mkString
+    val message = CLI.Build.fatal(manifest).map(_.detail).mkString
     assert(message.contains("its own compiler warnings"), message)
     assert(!message.contains("strict mode"), message)
   }
@@ -176,7 +176,7 @@ class BuildSuite extends FunSuite {
         root = Some(root)
       )
       assertEquals(
-        Build.duplicates(manifest).map(finding => (finding.node.name, finding.level)),
+        CLI.Build.duplicates(manifest).map(finding => (finding.node.name, finding.level)),
         Vector(
           "api/src/main/scalajvm/Digest.scala" -> Finding.Level.Warning,
           "api/src/main/scalajvm/Mixed.scala"  -> Finding.Level.Warning,
@@ -196,7 +196,7 @@ class BuildSuite extends FunSuite {
       root = Some(root)
     )
     assertEquals(
-      Build.duplicates(manifest).map(_.detail),
+      CLI.Build.duplicates(manifest).map(_.detail),
       Vector("Build.scala is identical in ., api; move it to a directory every platform compiles")
     )
   }

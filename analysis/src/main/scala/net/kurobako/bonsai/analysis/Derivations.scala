@@ -21,15 +21,6 @@ private[analysis] object Derivations {
   /** The case classes a type is built from. */
   def cases(tpe: Type)(using Context): Set[Symbol] = classes(tpe)(_.is(Flags.CaseClass))
 
-  /** Whether an annotation beyond the standard ones marks a field of `cls`, as one that spells the field for a format
-    * defined outside the build does.
-    */
-  def annotated(cls: Symbol)(using Context): Boolean =
-    cls.primaryConstructor.paramSymss.flatten.exists(_.annotations.exists { annotation =>
-      val name = annotation.symbol.fullName.toString
-      !name.startsWith("scala.") && !name.startsWith("java.")
-    })
-
   private def classes(tpe: Type)(accept: Symbol => Boolean)(using Context): Set[Symbol] = {
     val traverser = Classes(accept)
     traverser.traverse(tpe.widen)

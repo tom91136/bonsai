@@ -219,7 +219,7 @@ class MembersSuite extends AnalysisSuite {
             |""".stripMargin
       )
     )
-    val found = Liveness.findings(result.graph, result.reach) ++
+    val found = Report.Liveness.findings(result.graph, result.reach) ++
       Members.findings(result.members, result.graph.nodes, result.reach)
     val liveness = Set("unused", "test-only", "unused-member", "test-only-member", "unread-field")
     assertEquals(
@@ -1087,7 +1087,7 @@ class MembersSuite extends AnalysisSuite {
     )
     def found(reflective: Vector[String]) = {
       val result = extract(sources, reflective = reflective)
-      Liveness.findings(result.graph, result.reach) ++
+      Report.Liveness.findings(result.graph, result.reach) ++
         Members.findings(result.members, result.graph.nodes, result.reach)
     }
     def unused(reflective: Vector[String]) =
@@ -1110,7 +1110,7 @@ class MembersSuite extends AnalysisSuite {
     assertEquals(result.graph.nodes.get("Model").map(_.module), Some("m"))
     assertEquals(result.graph.nodes.get("Explorer").map(_.module), Some("t0"))
     assertEquals(
-      Liveness.findings(result.graph, result.reach) ++
+      Report.Liveness.findings(result.graph, result.reach) ++
         Members.findings(result.members, result.graph.nodes, result.reach)
           .filterNot(finding => finding.rule == Finding.Rule.MisplacedMember || finding.level == Finding.Level.Info),
       Vector.empty
@@ -1128,7 +1128,7 @@ class MembersSuite extends AnalysisSuite {
     )
     assertEquals(result.graph.nodes.get("Workarounds").map(_.module), Some("m"))
     val found =
-      (Liveness.findings(result.graph, result.reach) ++
+      (Report.Liveness.findings(result.graph, result.reach) ++
         Members.findings(result.members, result.graph.nodes, result.reach))
         .filterNot(_.rule == Finding.Rule.MisplacedMember)
     assertEquals(
@@ -1152,7 +1152,7 @@ class MembersSuite extends AnalysisSuite {
       ))
     )
     val found =
-      (Liveness.findings(result.graph, result.reach) ++
+      (Report.Liveness.findings(result.graph, result.reach) ++
         Members.findings(result.members, result.graph.nodes, result.reach))
         .filterNot(_.rule == Finding.Rule.MisplacedMember)
     assertEquals(
@@ -1716,7 +1716,7 @@ class MembersSuite extends AnalysisSuite {
                                    |  val frames = "probe.Frames"
                                    |}""".stripMargin
     val result = extract(Seq(entry("println(probe.Names.frames)"), names))
-    assertEquals(Liveness.findings(result.graph, result.reach), Vector.empty)
+    assertEquals(Report.Liveness.findings(result.graph, result.reach), Vector.empty)
     assertEquals(
       Members.findings(result.members, result.graph.nodes, result.reach)
         .filterNot(_.rule == Finding.Rule.MisplacedMember),
@@ -1731,7 +1731,7 @@ class MembersSuite extends AnalysisSuite {
                                    |  val note = "Frames"
                                    |}""".stripMargin
     val result = extract(Seq(entry("println(probe.Names.note)"), names))
-    assertEquals(Liveness.findings(result.graph, result.reach).map(_.node.name), Vector("probe.Frames"))
+    assertEquals(Report.Liveness.findings(result.graph, result.reach).map(_.node.name), Vector("probe.Frames"))
   }
 
   private val reading = "Reading.scala" ->
@@ -1799,7 +1799,7 @@ class MembersSuite extends AnalysisSuite {
         "Helper.scala" -> "object Helper { def bar: Int = 1 }"
       )
     )
-    assertEquals(Liveness.findings(result.graph, result.reach), Vector.empty)
+    assertEquals(Report.Liveness.findings(result.graph, result.reach), Vector.empty)
     assertEquals(unusedMembers(Members.findings(result.members, result.graph.nodes, result.reach)), Set.empty[String])
   }
 

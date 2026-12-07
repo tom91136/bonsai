@@ -29,9 +29,6 @@ private[analysis] object Reuse {
 
   /** Starts the line of something the analysis could not do, and of something it did without. */
   val Problem = "problem: "
-  val Note    = "note: "
-
-  def store(manifest: Path): Path = manifest.resolveSibling("report.reuse")
 
   /** The scan of the texts in the form the key reads. */
   def rendered(texts: Either[String, Vector[Finding]], excluded: Vector[Finding]): Vector[String] =

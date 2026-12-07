@@ -10,14 +10,75 @@ import dotty.tools.dotc.core.StdNames.nme
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Symbols.requiredClass
+import dotty.tools.dotc.core.Types.NamedType
+import dotty.tools.dotc.core.Types.Type
+import dotty.tools.dotc.core.Types.TypeTraverser
 import dotty.tools.dotc.util.Spans.Span
 import net.kurobako.bonsai.analysis.Placements.*
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
+private[analysis] object References {
+
+  /** The classes a type names, with their parents, not those only its prefixes name. */
+  private[analysis] object ClassesNamed {
+    def of(tpe: Type)(using Context): Vector[Symbol] = {
+      val found = mutable.LinkedHashSet.empty[Symbol]
+      Traverser(found).traverse(tpe)
+      found.toVector
+    }
+
+    private class Traverser(found: mutable.Set[Symbol])(using Context) extends TypeTraverser {
+      def traverse(tpe: Type): Unit = tpe.dealias match {
+        case named: NamedType =>
+          val symbol =
+            if (named.symbol.isTerm && named.symbol.is(Flags.Module)) named.symbol.moduleClass else named.symbol
+          if (symbol.isClass) found ++= symbol.asClass.baseClasses
+        case other => traverseChildren(other)
+      }
+    }
+  }
+
+  /** Methods returning an effect that run again until the effect stops: one that continues into itself through
+    * `flatMap` or `>>`, repeats itself with `foreverM`, or steps with `tailRecM`. Each pass of such a loop runs the
+    * whole body, as a pass of a `while` does. Only a continuation that names the method itself counts, so a recursion
+    * through another method, mutual recursion among them, is not found.
+    */
+  private[analysis] object Recursion {
+    private val Continuing = Set("flatMap", ">>")
+    private val Repeating  = Set("foreverM", "tailRecM")
+
+    /** Whether `method`, whose body is `body`, loops. */
+    def loop(method: Symbol, body: tpd.Tree, library: Library)(using Context): Boolean =
+      method.is(Flags.Method) && library.deferred(method.info) && body.existsSubTree(continues(_, method, library))
+
+    private def continues(tree: tpd.Tree, method: Symbol, library: Library)(using Context): Boolean = tree match {
+      case application: tpd.Apply =>
+        Continuing(called(application.fun)) && library.deferred(application.tpe) &&
+        application.args.exists(refers(_, method))
+      case reference @ (tpd.Ident(_) | tpd.Select(_, _)) => Repeating(reference.symbol.name.decode.toString)
+      case _                                             => false
+    }
+
+    private def refers(tree: tpd.Tree, method: Symbol)(using Context): Boolean = tree.existsSubTree {
+      case reference @ (tpd.Ident(_) | tpd.Select(_, _)) => reference.symbol == method
+      case _                                             => false
+    }
+
+    @annotation.tailrec
+    private def called(function: tpd.Tree)(using Context): String = function match {
+      case tpd.Apply(inner, _)     => called(inner)
+      case tpd.TypeApply(inner, _) => called(inner)
+      case other                   => other.symbol.name.decode.toString
+    }
+  }
+}
+
 private[analysis] class References(components: Components, fragments: Fragments)(using Context)
     extends tpd.TreeTraverser {
+  import References.*
   import components.*
+
   private val owners                          = mutable.Stack.empty[Option[String]]
   private val uses                            = mutable.Stack.empty[Option[Use]]
   private val methodKeys                      = mutable.Map.empty[Symbol, Option[String]]

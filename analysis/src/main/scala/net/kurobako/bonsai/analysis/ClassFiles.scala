@@ -17,6 +17,9 @@ private[analysis] object ClassFiles {
   private[analysis] final val ObjectClass   = "java/lang/Object"
   private[analysis] final val Concatenation = "java/lang/invoke/StringConcatFactory"
 
+  private val none: Trace =
+    Trace(Vector.empty, Vector.empty, Vector.empty, Set.empty, Set.empty, Set.empty, false, false, false)
+
   enum Kind {
     case Virtual, Interface, Static, Special
   }
@@ -133,7 +136,7 @@ private[analysis] object ClassFiles {
     selected.view.map { node =>
       val method = wanted((node.name, node.desc))
       (node.name, node.desc) ->
-        (if (node.instructions.size == 0) Provenance.none
+        (if (node.instructions.size == 0) none
          else Provenance.of(owner, node, method.invocations.size, method.fields.size))
     }.toMap
   }

@@ -376,25 +376,6 @@ object Purity {
       Ids(if (n == merged.length) merged else java.util.Arrays.copyOf(merged, n))
     }
 
-    /** The members of `now` that `before` lacks, when `now` holds all of `before`. */
-    def gained(before: Ids, now: Ids): Option[Ids] = {
-      val (old, current) = (before.values, now.values)
-      val added          = Array.ofDim[Int]((current.length - old.length).max(0))
-      var (i, j, k)      = (0, 0, 0)
-      var contained      = old.length <= current.length
-      while (contained && j < current.length)
-        if (i < old.length && old(i) == current(j)) {
-          i += 1
-          j += 1
-        } else if (i < old.length && old(i) < current(j)) contained = false
-        else if (k < added.length) {
-          added(k) = current(j)
-          k += 1
-          j += 1
-        } else contained = false
-      Option.when(contained && i == old.length && k == added.length)(Ids(added))
-    }
-
     /** Collects members in any order, with repeats. */
     class Builder {
       private var members = Array.ofDim[Int](16)
@@ -481,6 +462,27 @@ object Purity {
     }
 
     override def hashCode: Int = java.util.Arrays.hashCode(values)
+  }
+
+  /** The members of `now` that `before` lacks, when `now` holds all of `before`. */
+  object Inference {
+    private def gained(before: Ids, now: Ids): Option[Ids] = {
+      val (old, current) = (before.values, now.values)
+      val added          = Array.ofDim[Int]((current.length - old.length).max(0))
+      var (i, j, k)      = (0, 0, 0)
+      var contained      = old.length <= current.length
+      while (contained && j < current.length)
+        if (i < old.length && old(i) == current(j)) {
+          i += 1
+          j += 1
+        } else if (i < old.length && old(i) < current(j)) contained = false
+        else if (k < added.length) {
+          added(k) = current(j)
+          k += 1
+          j += 1
+        } else contained = false
+      Option.when(contained && i == old.length && k == added.length)(Ids(added))
+    }
   }
   // scalafix:on DisableSyntax.var
 
@@ -1333,7 +1335,7 @@ object Purity {
         val via     = Some(if (library) short(target) else Finding.short(Keys.shown(target, qualified(target))))
         // A summary that lost nothing needs viewing only for what it gained.
         val (before, gained) = views.get(key).flatMap((earlier, view) =>
-          Ids.gained(earlier.effects, part.effects).map(view.effects -> _)
+          Inference.gained(earlier.effects, part.effects).map(view.effects -> _)
         ).getOrElse(Ids.Empty -> part.effects)
         val own                                     = positions(target)
         def visible(effect: Effect): Option[Symbol] =

@@ -256,7 +256,7 @@ class ReuseSuite extends AnalysisSuite {
       Set.empty,
       sources = Vector(Output("a", Output.Scope.Main, Path.of("s"))),
       models = Vector(Output("a", Output.Scope.Main, Path.of("m"))),
-      resources = Vector(Resource("r", Path.of("r")))
+      resources = Vector(Manifest.Resource("r", Path.of("r")))
     )
     assertEquals(Reuse.paths(manifest).map(_.toString).toSet, Set("o", "c", "s", "m", "r"))
     assertEquals(

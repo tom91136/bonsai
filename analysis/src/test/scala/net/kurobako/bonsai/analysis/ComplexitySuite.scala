@@ -224,7 +224,7 @@ class ComplexitySuite extends AnalysisSuite {
       result.unusedBounds,
       Vector(Complexity.Bounded("Encoding.extra", 3, "an instruction has at most three extra fields"))
     )
-    assertFinding(Build.unused(result.unusedBounds), "unused-bound", "Encoding.extra")
+    assertFinding(CLI.Build.unused(result.unusedBounds), "unused-bound", "Encoding.extra")
   }
 
   test("a bounded member of a class nested in an object, selected by this or through a parameter, is a constant") {
@@ -385,7 +385,7 @@ class ComplexitySuite extends AnalysisSuite {
       result.unusedBounds,
       Vector(Complexity.Bounded("Validation.bounded.amounts", 4, "four amounts at most"))
     )
-    assertFinding(Build.unused(result.unusedBounds), "unused-bound", "Validation.bounded.amounts")
+    assertFinding(CLI.Build.unused(result.unusedBounds), "unused-bound", "Validation.bounded.amounts")
   }
 
   test("a return in a loop is no call of its method") {

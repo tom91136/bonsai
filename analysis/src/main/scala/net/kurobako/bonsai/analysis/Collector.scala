@@ -29,6 +29,7 @@ import scala.util.control.NonFatal
 import scala.util.matching.Regex
 
 private[analysis] object Collector {
+  import Algebra.*
 
   /** What a twin's collector leaves for the collector it joins. */
   object Absorbed {
@@ -135,6 +136,74 @@ private[analysis] object Collector {
       line: Int = 0,
       tuning: Boolean = false
   )
+
+  /** Whether an annotation beyond the standard ones marks a field of `cls`, as one that spells the field for a format
+    * defined outside the build does.
+    */
+  private def annotated(cls: Symbol)(using Context): Boolean =
+    cls.primaryConstructor.paramSymss.flatten.exists(_.annotations.exists { annotation =>
+      val name = annotation.symbol.fullName.toString
+      !name.startsWith("scala.") && !name.startsWith("java.")
+    })
+
+  /** Whether the predicate says something of the values, and more than a probe of one, which makes a method that
+    * requires it a check of its argument rather than a function of it.
+    */
+  private def constrains(predicate: Predicate): Boolean = {
+    @annotation.tailrec
+    def probe(predicate: Predicate): Boolean = predicate match {
+      case Predicate.Holds(_, _) => true
+      case Predicate.Not(inner)  => probe(inner)
+      case _                     => false
+    }
+    def informative(predicate: Predicate): Boolean = predicate match {
+      case Predicate.Not(inner)                   => informative(inner)
+      case Predicate.Connective(_, left, right)   => informative(left) || informative(right)
+      case Predicate.Known(_) | Predicate.Unknown => false
+      case _                                      => true
+    }
+    informative(predicate) && !probe(predicate)
+  }
+
+  /** Values of one type that a collection literal of their siblings, all of one type constructor, registers. */
+  private object Registries {
+    private val Collections     = Set("Vector", "Seq", "List", "Set", "IndexedSeq")
+    private val MinimumRegistry = 2
+
+    /** The values of a class of the kind such a registry collects that none of the registries lists. */
+    def unlisted(template: tpd.Template)(using Context): Set[Symbol] = {
+      val values = template.body.collect {
+        case value: tpd.ValDef
+            if !value.symbol.isOneOf(Flags.Synthetic | Flags.Mutable | Flags.ParamAccessor | Flags.Module) => value
+      }
+      val kinds = values.flatMap { value =>
+        val kind = value.symbol.info.widen.dealias.typeSymbol
+        Option.when(kind.exists)(value.symbol -> kind)
+      }.toMap
+      val listed = values.flatMap(value => registered(value.rhs, kinds)).groupMapReduce(_._1)(_._2)(_ ++ _)
+      kinds.collect { case (symbol, kind) if listed.get(kind).exists(!_(symbol)) => symbol }.toSet
+    }
+
+    private def registered(tree: tpd.Tree, kinds: Map[Symbol, Symbol])(using Context): Option[(Symbol, Set[Symbol])] =
+      tree match {
+        case tpd.Apply(function, arguments) if collection(function) =>
+          val members = Predicates.spread(arguments).map(element => Calls.peel(element).symbol)
+          Option.when(
+            members.size >= MinimumRegistry && members.forall(kinds.contains(_)) &&
+              members.map(kinds).distinct.size == 1
+          )(kinds(members.head) -> members.toSet)
+        case _ => None
+      }
+
+    @annotation.tailrec
+    private def collection(function: tpd.Tree)(using Context): Boolean = function match {
+      case tpd.TypeApply(inner, _)                          => collection(inner)
+      case tpd.Select(qualifier, name) if name == nme.apply =>
+        val factory = qualifier.symbol
+        Collections(factory.name.toString) && factory.fullName.toString.startsWith("scala.")
+      case _ => false
+    }
+  }
 }
 
 private[analysis] class Collector(
@@ -213,7 +282,7 @@ private[analysis] class Collector(
   private val bodied       = mutable.Set.empty[Symbol]
   private val enumerations = mutable.ArrayBuffer.empty[Algebra.Enumeration]
   private var placements   = Option.empty[Placements]                    // scalafix:ok DisableSyntax.var
-  private val callees      = mutable.Map.empty[Symbol, Callee]
+  private val callees      = mutable.Map.empty[Symbol, CallSites.Callee]
   private var concluded    = false                                       // scalafix:ok DisableSyntax.var
   private var read         = Option.empty[(Context, Fragments, Library)] // scalafix:ok DisableSyntax.var
   private var received     = Collector.Evidence.empty                    // scalafix:ok DisableSyntax.var
@@ -264,9 +333,11 @@ private[analysis] class Collector(
     }
     throwing.finish()
     callees ++= products.view.map((cls, product) =>
-      cls -> Callee(product.key, product.fields.size, Finding.simple(product.name), product.node, Set.empty, 0)
+      cls ->
+        CallSites.Callee(product.key, product.fields.size, Finding.simple(product.name), product.node, Set.empty, 0)
     ).toMap ++ methods.view.map((symbol, method) =>
-      symbol -> Callee(method.key, method.fields.size, method.short, method.node, method.suppressed, method.line)
+      symbol ->
+        CallSites.Callee(method.key, method.fields.size, method.short, method.node, method.suppressed, method.line)
     )
     gathered = callSites.collect(callees, isForeign(_))
     if (deferred)
@@ -309,7 +380,7 @@ private[analysis] class Collector(
       (symbol, definition, definition.field && derivations.derived(symbol.owner))
     ).collect {
       case (symbol, definition, derived)
-          if !(derived && (libraries(definition.info.module) || Derivations.annotated(symbol.owner))) =>
+          if !(derived && (libraries(definition.info.module) || annotated(symbol.owner))) =>
         val bases = (symbol.allOverriddenSymbols ++ dispatching.overridden(symbol)).toVector
         Members.Member(
           definition.name,
@@ -717,7 +788,7 @@ private[analysis] class Collector(
         }.toSet,
         method.is(Flags.Inline) || method.owner.isTerm && method.owner.is(Flags.Inline),
         suppressed = suppressions(method),
-        rest = Shapes.clauses(method).drop(1).flatten,
+        rest = Algebra.Shapes.clauses(method).drop(1).flatten,
         tested = Some(tested(method, body)),
         folded = folded(method, body),
         line = lines.line(method.sourcePos),
@@ -731,7 +802,7 @@ private[analysis] class Collector(
   private def entry(method: Symbol)(using Context): Vector[String] =
     if (!commandLine(method)) Vector.empty
     else {
-      val shapes = Shapes.clauses(method).flatten.map(field => field.name -> field.shape).toMap
+      val shapes = Algebra.Shapes.clauses(method).flatten.map(field => field.name -> field.shape).toMap
       Calls.termClauses(method).flatten.toVector.flatMap { parameter =>
         parameter.annotations.find(_.symbol.fullName.toString == "mainargs.arg").map { annotation =>
           val shape = shapes.get(parameter.name.toString).fold(parameter.info.widenExpr.show)(_.toString)
@@ -1003,7 +1074,7 @@ private[analysis] class Collector(
     val constructor = cls.primaryConstructor
     if (isRestricted(constructor) || isRestricted(cls)) Algebra.Access.Private
     else {
-      val wrappers = Set[Symbol](defn.OptionClass, Shapes.either(), requiredClass("scala.util.Try"))
+      val wrappers = Set[Symbol](defn.OptionClass, Algebra.Shapes.either(), requiredClass("scala.util.Try"))
       val shapes   = fields.map(_.shape.key).sorted
       // A smart constructor takes the fields it validates; other effectful factories parse different inputs.
       val factories = cls.companionModule.moduleClass.info.decls.toList.filter { method =>
@@ -1074,7 +1145,7 @@ private[analysis] class Collector(
     if (conditions.nonEmpty) register(node(method)).foreach { key =>
       val fields    = fieldsOf(method)
       val condition = Predicates.required(method, conditions, fields)
-      if (condition != Algebra.Predicate.Known(true) && (stated.nonEmpty || Predicates.constrains(condition))) {
+      if (condition != Algebra.Predicate.Known(true) && (stated.nonEmpty || constrains(condition))) {
         val requiredKey = methodKey(method, fields)
         required(method) = requiredKey -> Algebra.Product(
           methodName(method, fields),

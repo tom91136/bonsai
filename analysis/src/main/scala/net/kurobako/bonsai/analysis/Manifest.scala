@@ -136,6 +136,8 @@ object Manifest {
             }
           }
       }
+
+  case class Resource(name: String, path: Path)
 }
 
 /** Compiled outputs of a build and the external classpath each module's scope compiled with, needed to read them; the
@@ -165,7 +167,7 @@ case class Manifest(
     jdk: Option[Path] = None,
     generated: Vector[Path] = Vector.empty,
     recorded: Set[String] = Set.empty,
-    resources: Vector[Resource] = Vector.empty,
+    resources: Vector[Manifest.Resource] = Vector.empty,
     resourced: Set[String] = Set.empty,
     dependencies: Map[String, Set[String]] = Map.empty,
     products: Vector[Output] = Vector.empty

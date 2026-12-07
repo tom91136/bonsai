@@ -128,7 +128,10 @@ private[analysis] class Symbols(
     Keys.unique(method).getOrElse(methodName(method, fields))
 
   def fieldsOf(symbol: Symbol)(using Context): Vector[Algebra.Field] =
-    parameters.getOrElseUpdate(symbol, if (symbol.isClass) Shapes.fields(symbol) else Shapes.parameters(symbol))
+    parameters.getOrElseUpdate(
+      symbol,
+      if (symbol.isClass) Algebra.Shapes.fields(symbol) else Algebra.Shapes.parameters(symbol)
+    )
 
   def refer(from: Option[Use], symbol: Symbol)(using Context): Unit =
     from.foreach { user =>
