@@ -28,8 +28,14 @@ private[sbt] object CompilerOptions {
   def routed(own: Seq[String], strict: Boolean, nonfatal: Set[String], scala: String): Seq[String] =
     if (ScalaVersions.plugin(scala).isEmpty) Nil
     else if (strict) tagged("[a-z0-9-]+", "e") +: (nonfatal & BonsaiArtifacts.checks).toSeq.sorted.map(tagged(_, "i"))
-    else if (fatal(own)) Seq(tagged("[a-z0-9-]+", "i"))
+    else if (fatal(own)) Seq(Demotion)
     else Nil
+
+  /** The option that demotes every finding of the compiler plugin, which a build that fails on warnings gets outside
+    * the strict mode. It goes when scalafix, run on its own, drops the options that make warnings fatal, and it changes
+    * no output, so the incremental compiler is told to ignore it.
+    */
+  val Demotion: String = tagged("[a-z0-9-]+", "i")
 
   // The compiler lets the last -Wconf that matches decide, so these go before the options of the build, whose own
   // -Wconf can then override them. A regex of the option cannot hold a colon, which the compiler splits it on, so the

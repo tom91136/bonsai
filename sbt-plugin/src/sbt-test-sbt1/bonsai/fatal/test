@@ -3,6 +3,10 @@
 > testing -P:bonsai:mode=relaxed
 # a finding that only warns in relaxed mode does not fail a build with fatal warnings
 > compile
+# scalafix run on its own afterwards finds the build compiled, though it drops the option that makes warnings fatal
+> recordClasses
+> scalafixAll --check
+> checkClasses
 # a finding the build makes an error still fails it, with bonsai's setting or the compiler's own
 > set bonsaiErrors += "acyclic"
 -> compile

@@ -1,5 +1,6 @@
 package net.kurobako.bonsai.sbt
 
+import java.util.regex.Pattern
 import lmcoursier.CoursierDependencyResolution
 import sbt.*
 import sbt.Keys.*
@@ -302,7 +303,7 @@ object BonsaiPlugin extends AutoPlugin {
     bonsaiAnalysisJavaHome := ManifestLines.defaultJdk
   )
 
-  override def projectSettings: Seq[Setting[?]] = Seq(Compile, Test).flatMap(inConfig(_)(Seq(compiled))) ++ Seq(
+  override def projectSettings: Seq[Setting[?]] = Seq(Compile, Test).flatMap(inConfig(_)(configured)) ++ Seq(
     bonsaiEnabled      := !bonsaiConfiguration.value.excludedModules.contains(thisProject.value.id),
     bonsaiDisabled     := ownOr(bonsaiDisabled)(_.disabled).value,
     bonsaiEnabledRules := ownOr(bonsaiEnabledRules)(_.enabled).value,
@@ -445,6 +446,13 @@ object BonsaiPlugin extends AutoPlugin {
       routed ++ own ++ unused
     }
   }
+
+  private def unchanged: Setting[?] = incOptions := Compat.uncached {
+    val options = incOptions.value
+    options.withIgnoredScalacOptions(options.ignoredScalacOptions() :+ Pattern.quote(CompilerOptions.Demotion))
+  }
+
+  private def configured: Seq[Setting[?]] = Seq(compiled, unchanged)
 
   private def supported(rule: String, scala: String): Boolean = rule match {
     case "RemoveUnused"        => ScalaVersions.removeUnusedRule(scala, _root_.scalafix.sbt.BuildInfo.scalafixVersion)
