@@ -125,6 +125,25 @@ private[analysis] object CallGraph {
       drain()
     }
 
+    /** A walk that continues from what this one has entered, and leaves this one as it is. */
+    def fork(): Walk = {
+      val forked = Walk(world, build)
+      forked.reachable ++= reachable
+      forked.targets ++= targets.view.mapValues(_.clone())
+      forked.instances ++= instances
+      forked.closures ++= closures
+      forked.visited ++= visited
+      forked.initialised ++= initialised
+      forked.sitesByOwner ++= sitesByOwner.view.mapValues(_.clone())
+      forked.receivers ++= receivers.view.mapValues(_.clone())
+      forked.mainMethods ++= mainMethods
+      forked.testMethods ++= testMethods
+      forked.mainClasses ++= mainClasses
+      forked.testClasses ++= testClasses
+      forked.started = started
+      forked
+    }
+
     def result(): CallGraph = CallGraph(
       reachable.toSet,
       targets.view.mapValues(_.map(_._1).toSet).toMap,
@@ -193,10 +212,14 @@ private[analysis] object CallGraph {
 
     private def site(callee: Reference): Unit = {
       val phase = testing
-      if (sitesByOwner.getOrElseUpdate(callee.owner, mutable.Set.empty).add((callee, phase)))
+      val sites = sitesByOwner.getOrElseUpdate(callee.owner, mutable.Set.empty)
+      if (sites.add((callee, phase))) {
+        // a site the tests hold is already linked, in their phase, with every receiver they hold
+        val linked = !phase && sites((callee, true))
         receivers.getOrElse(callee.owner, mutable.Set.empty).toVector.foreach { (receiver, receiverPhase) =>
-          link(callee, receiver, phase || receiverPhase)
+          if (!(linked && receiverPhase)) link(callee, receiver, phase || receiverPhase)
         }
+      }
     }
 
     private def link(callee: Reference, receiver: Receiver, phase: Boolean): Unit = {
@@ -260,11 +283,12 @@ private[analysis] object CallGraph {
       val phase = testing
       val entry = (receiver, phase)
       types.foreach(receivers.getOrElseUpdate(_, mutable.Set.empty) += entry)
-      types.foreach(tpe =>
+      types.foreach { tpe =>
+        val linked = !phase && receivers(tpe)((receiver, true))
         sitesByOwner.getOrElse(tpe, mutable.Set.empty).toVector.foreach { (callee, sitePhase) =>
-          link(callee, receiver, sitePhase || phase)
+          if (!(linked && sitePhase)) link(callee, receiver, sitePhase || phase)
         }
-      )
+      }
     }
 
     private def initialise(name: String): Unit =

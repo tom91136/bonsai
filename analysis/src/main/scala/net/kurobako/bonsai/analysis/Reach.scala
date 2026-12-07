@@ -41,7 +41,7 @@ object Reach {
     }.values.flatten.toVector.distinct
 
   /** The program of a build as its class files run it: the calls from where the roots of its graph enter it, and the
-    * effects of the methods they reach that have no TASTy. The one call graph of a run.
+    * effects of the methods they reach that have no TASTy.
     */
   case class Calls(
       world: ClassWorld,
@@ -52,33 +52,48 @@ object Reach {
       entered: Set[Root]
   )
 
-  def link(manifest: Manifest, graph: Graph, world: ClassWorld): Calls = {
-    val classes = classesOf(outputsOf(manifest))
-    val bodied  = classes.keys.toVector.map(name => name -> world.get(name).toVector.flatMap(_.methods)).toMap
-    val entered = graph.roots.filter(root => graph.nodes.get(root.name).isProduction)
-    val tests   = for {
+  /** Links the classes of a build to the graphs read from its sources. Every graph enters all the tests of the build,
+    * so the walk from them runs once and each link continues from a copy of it.
+    */
+  private[analysis] class Linker(manifest: Manifest, world: ClassWorld) {
+    private lazy val classes = classesOf(outputsOf(manifest))
+
+    private lazy val bodied =
+      classes.keys.toVector.map(name => name -> world.get(name).toVector.flatMap(_.methods)).toMap
+
+    private lazy val tests = (for {
       (name, scope) <- classes.toVector if scope == Output.Scope.Test
       method        <- bodied(name) if !method.isAbstract
-    } yield Reference(name, method.name, method.descriptor)
-    val roots = CallGraph.roots(
-      graph.copy(roots = entered ++ twinned(graph, manifest.platforms, Output.Scope.Main)),
-      world
-    )
-    val testRoots = tests.toSet ++
-      CallGraph.roots(graph.copy(roots = twinned(graph, manifest.platforms, Output.Scope.Test)), world)
-    val walk = CallGraph.Walk(world, classes.contains(_))
-    @annotation.tailrec
-    def settle(mains: Set[Reference], testing: Set[Reference]): CallGraph = {
-      walk.extend(mains, testing)
-      val calls = walk.result()
-      val state = survey(world, calls, classes, bodied, entered, graph)
-      val more  = reading(graph, Expansion(graph, state.main, state.dead ++ state.tested), world)
-      val extra = reading(graph, Expansion(graph, state.every, state.dead), world)
-      if (more.subsetOf(mains) && extra.subsetOf(testing)) calls
-      else settle(mains ++ more, testing ++ extra)
+    } yield Reference(name, method.name, method.descriptor)).toSet
+
+    private lazy val tested = {
+      val walk = CallGraph.Walk(world, classes.contains(_))
+      walk.extend(Set.empty, tests)
+      walk
     }
-    val callGraph = settle(roots, testRoots)
-    Calls(world, callGraph, BytecodeEffects.summarise(world, callGraph), classes, bodied, entered)
+
+    def link(graph: Graph): Calls = {
+      val entered = graph.roots.filter(root => graph.nodes.get(root.name).isProduction)
+      val roots   = CallGraph.roots(
+        graph.copy(roots = entered ++ twinned(graph, manifest.platforms, Output.Scope.Main)),
+        world
+      )
+      val testRoots = tests ++
+        CallGraph.roots(graph.copy(roots = twinned(graph, manifest.platforms, Output.Scope.Test)), world)
+      val walk = tested.fork()
+      @annotation.tailrec
+      def settle(mains: Set[Reference], testing: Set[Reference]): CallGraph = {
+        walk.extend(mains, testing)
+        val calls = walk.result()
+        val state = survey(world, calls, classes, bodied, entered, graph)
+        val more  = reading(graph, Expansion(graph, state.main, state.dead ++ state.tested), world)
+        val extra = reading(graph, Expansion(graph, state.every, state.dead), world)
+        if (more.subsetOf(mains) && extra.subsetOf(testing)) calls
+        else settle(mains ++ more, testing ++ extra)
+      }
+      val callGraph = settle(roots, testRoots)
+      Calls(world, callGraph, BytecodeEffects.summarise(world, callGraph), classes, bodied, entered)
+    }
   }
 
   private def classesOf(outputs: Vector[Output]): Map[String, Output.Scope] =

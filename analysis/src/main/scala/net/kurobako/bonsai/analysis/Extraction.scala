@@ -90,13 +90,14 @@ object Extraction {
   private[analysis] def readDivided(
       manifest: Manifest,
       settings: Settings,
-      division: Clashes.Division
+      division: Clashes.Division,
+      worlds: ClassSource => ClassWorld = source => ClassWorld(source.bytes(_))
   ): Either[Vector[String], Result] =
     Reach.source(manifest).fold(
       error => Left(Vector(error)),
       source =>
         Using.resource(source) { source =>
-          val world  = ClassWorld(source.bytes(_))
+          val world  = worlds(source)
           val result = Promise[Either[Vector[String], Result]]()
           val thread = Thread(
             Thread.currentThread.getThreadGroup,
@@ -184,6 +185,7 @@ object Extraction {
     val moduleUses      = Modules.uses(manifest, java.nodes, java.reflections)
     val javaCosts       = JavaCosts(java.costs, Complexity.Declared(bounded))
     val clashes         = division.left.getOrElse(Vector.empty)
+    val linker          = Reach.Linker(manifest, world)
     val status          = division.toOption.filter(_.runs.size > 1).map(divided =>
       s"read in ${divided.runs.size} groups: ${divided.because.mkString("; ")}"
     ).toVector
@@ -193,7 +195,7 @@ object Extraction {
     else if (tasty.isEmpty) {
       // A build of Java code alone has no TASTy to read, so the model the javac plugin collected is all of it.
       val graph                        = Graph(java.nodes, java.edges, roots ++ java.roots, java.bodies)
-      val linked                       = Reach.link(manifest, graph, world)
+      val linked                       = linker.link(graph)
       val Reach.Reached(reach, unread) = Reach.of(linked, graph)
       Right(Result(
         graph,
@@ -272,7 +274,7 @@ object Extraction {
           outputsOf(readings.required(run.map(_.part))).filterNot(output => manifest.platforms(output.module))
         (primary.filter(run) ++ beside).map(_.path).distinct ++ readings.of(run.map(_.part) ++ unbuilt)
       }
-      val linking    = Some((graph: Graph) => Reach.link(manifest, JavaConversion.merge(graph, java), world))
+      val linking    = Some((graph: Graph) => linker.link(JavaConversion.merge(graph, java)))
       val everything = manifest.outputs.toSet
       val phase      = collector(java.costs, roots, linking, separate, apart.nonEmpty, keepCalls = true)
       val jvmModules = primary.map(_.module).toSet
@@ -431,7 +433,7 @@ object Extraction {
       }
       if (graph.nodes.isEmpty && problems.nonEmpty) Left(problems ++ notes)
       else {
-        val linked                       = head.calls.getOrElse(Reach.link(manifest, graph, world))
+        val linked                       = head.calls.getOrElse(linker.link(graph))
         val Reach.Reached(reach, unread) = Reach.of(linked, graph)
         val hotNames                     = graph.nodes.values.view.map(_.name).filter(isHot).toSet
         // Megamorphic calls cost only where the JVM compiles hot code, which a platform twin never runs on.

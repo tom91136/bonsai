@@ -5,6 +5,7 @@ import java.nio.file.Path
 import net.kurobako.bonsai.analysis.ClassFiles.*
 import net.kurobako.bonsai.testing.*
 import org.objectweb.asm.Opcodes
+import scala.collection.mutable
 import scala.util.Using
 
 class CallGraphSuite extends AnalysisSuite {
@@ -548,12 +549,16 @@ public class $bslash$amp$div {
   private def jdk(name: String): Option[Array[Byte]] =
     Option(platform.getResourceAsStream(s"$name.class")).map(stream => Using.resource(stream)(_.readAllBytes()))
 
-  private def withWorld[A](absent: Set[String] = Set.empty, home: Option[Path] = None)(body: ClassWorld => A): A =
+  private def withWorld[A](
+      absent: Set[String] = Set.empty,
+      home: Option[Path] = None,
+      worlds: (String => Option[Array[Byte]]) => ClassWorld = ClassWorld(_)
+  )(body: ClassWorld => A): A =
     ClassSource.of(built, classpath, home) match {
       case Left(error)   => fail(error)
       case Right(source) =>
         Using.resource(source) { source =>
-          body(ClassWorld(name => if (absent(name)) None else source.bytes(name).orElse(jdk(name))))
+          body(worlds(name => if (absent(name)) None else source.bytes(name).orElse(jdk(name))))
         }
     }
 
@@ -1027,6 +1032,40 @@ public class $bslash$amp$div {
       assertEquals(grown, whole)
       assert(!grown.testOnly(mainMethod))
       assert(!grown.testInstantiated("fixture/Hosted"))
+    }
+  }
+
+  test("a forked walk extends to the graph of a single walk and leaves its origin and the other forks as they were") {
+    withWorld() { world =>
+      val tested = ref("Orders", "siteThenNew", "(Lfixture/Shape;)I")
+      val mains  = Vector(ref("Orders", "circles"), ref("Hosting", "hosted", "()Ljava/lang/Object;"))
+      val origin = CallGraph.Walk(world, _ => false)
+      origin.extend(Set.empty[Reference], Set(tested))
+      val before = origin.result()
+      val forks  = mains.map { main =>
+        val fork = origin.fork()
+        fork.extend(Set(main), Set(tested))
+        fork
+      }
+      assertEquals(forks.map(_.result()), mains.map(main => CallGraphs.build(world, Set(main), tests = Set(tested))))
+      assertEquals(origin.result(), before)
+    }
+  }
+
+  test("a forked walk dispatches nothing its origin dispatched for the tests") {
+    val dispatched = mutable.ArrayBuffer.empty[String]
+    class Counting(load: String => Option[Array[Byte]]) extends ClassWorld(load) {
+      override def select(receiver: String, reference: Reference): Option[ClassWorld.Target] = {
+        if (reference.name == "area") dispatched += receiver
+        super.select(receiver, reference)
+      }
+    }
+    withWorld(worlds = Counting(_)) { world =>
+      val origin = CallGraph.Walk(world, _ => false)
+      origin.extend(Set.empty[Reference], Set(ref("Orders", "siteThenNew", "(Lfixture/Shape;)I")))
+      val mains = Vector(ref("Orders", "call", "(Lfixture/Shape;)I"), ref("Orders", "make", "()Lfixture/Shape;"))
+      mains.foreach(main => origin.fork().extend(Set(main), Set.empty[Reference]))
+      assertEquals(dispatched.toVector, Vector("fixture/Square"))
     }
   }
 
