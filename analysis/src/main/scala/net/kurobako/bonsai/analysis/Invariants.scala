@@ -23,6 +23,10 @@ object Invariants {
         case Argument.Number(actual) => Some(compare(actual, operator, bound))
         case _                       => None
       }
+    case Predicate.CompareFields(left, operator, right) => (value(left), value(right)) match {
+        case (Argument.Number(first), Argument.Number(second)) => Some(compare(first, operator, second))
+        case _                                                 => None
+      }
     case Predicate.SameSize(_, _) | Predicate.Unknown    => None
     case Predicate.Not(inner)                            => evaluate(inner, value).map(!_)
     case Predicate.Connective(Junction.And, left, right) =>

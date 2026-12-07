@@ -611,6 +611,56 @@ class JavaParitySuite extends AnalysisSuite {
     assertFinding(Report.findings(result), "constant-field", "Inner.owned is always False across 2 constructions")
   }
 
+  private val RelationViolations = Vector(
+    "Span: 1 constructions violate the invariant",
+    "Ranges.width(min, max): 1 calls violate the precondition"
+  )
+
+  test("a Java guard that relates two parameters is violated by literal arguments") {
+    val result = javaBuild(Seq(
+      "demo/Span.java" -> """
+        |package demo;
+        |
+        |public record Span(int start, int end) {
+        |  public Span {
+        |    if (start > end) throw new IllegalArgumentException("inverted");
+        |  }
+        |}
+        |""".stripMargin,
+      "demo/Ranges.java" -> """
+        |package demo;
+        |
+        |public final class Ranges {
+        |  static int width(int min, int max) {
+        |    if (min >= max) throw new IllegalArgumentException("empty");
+        |    return max - min;
+        |  }
+        |  Object spans() { return java.util.List.of(new Span(3, 5), new Span(5, 3)); }
+        |  int widths() { return width(1, 2) + width(2, 2); }
+        |}
+        |""".stripMargin
+    ))
+
+    val found = Report.findings(result)
+    RelationViolations.foreach(assertFinding(found, "invariant-violation", _))
+  }
+
+  test("a Scala requirement that relates two parameters is violated by literal arguments") {
+    val result = extract(Seq(
+      "demo/Ranges.scala" ->
+        """package demo
+          |case class Span(start: Int, end: Int) { require(start <= end) }
+          |object Ranges {
+          |  def width(min: Int, max: Int): Int = { require(min < max); max - min }
+          |  val spans  = List(Span(3, 5), Span(5, 3))
+          |  val widths = width(1, 2) + width(2, 2)
+          |}""".stripMargin
+    ))
+
+    val found = Report.findings(result)
+    RelationViolations.foreach(assertFinding(found, "invariant-violation", _))
+  }
+
   test("an overload of a Java method does not share the result of the method it overloads") {
     val result = javaBuild(Seq(
       "demo/Thing.java" -> """

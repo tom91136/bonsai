@@ -114,10 +114,10 @@ private object Guards {
   }
 
   private def informative(guard: Guard): Boolean = guard match {
-    case _: (Guard.Holds | Guard.Is | Guard.Compare) => true
-    case Guard.Not(inner)                            => informative(inner)
-    case Guard.Connective(_, left, right)            => informative(left) || informative(right)
-    case _                                           => false
+    case _: (Guard.Holds | Guard.Is | Guard.Compare | Guard.CompareFields) => true
+    case Guard.Not(inner)                                                  => informative(inner)
+    case Guard.Connective(_, left, right)                                  => informative(left) || informative(right)
+    case _                                                                 => false
   }
 
   /** The guard every constructor that does not delegate to another one starts with, which is not known when they
@@ -484,10 +484,14 @@ private object Guards {
       def negate(guard: Guard)      = if (operator == "!=") Guard.Not(guard) else guard
       def comparison(path: TreePath, value: TreePath, operator: String) =
         for {
-          held  <- parameter(path)
+          held  <- stored(path, "number")
           known <- number(value)
-          if Collector.parameter(held).kind == "number"
         } yield Guard.Compare(stored(held), operator, known)
+      def between =
+        for {
+          first  <- stored(left, "number")
+          second <- stored(right, "number")
+        } yield Guard.CompareFields(stored(first), operator, stored(second))
       def tag(path: TreePath, value: TreePath) =
         for {
           held <- parameter(path)
@@ -499,7 +503,7 @@ private object Guards {
       else if (equality && nullLiteral(left)) parameter(right).fold[Guard](Guard.Unknown)(nonNull(_, operator == "!="))
       else if (equality && booleans) negate(same(condition(left), condition(right)))
       else
-        comparison(left, right, operator).orElse(comparison(right, left, Flipped(operator))).orElse(
+        comparison(left, right, operator).orElse(comparison(right, left, Flipped(operator))).orElse(between).orElse(
           if (equality) tag(left, right).orElse(tag(right, left)) else None
         ).getOrElse(Guard.Unknown)
     }

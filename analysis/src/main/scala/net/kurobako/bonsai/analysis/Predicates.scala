@@ -129,9 +129,10 @@ object Predicates {
         Some(compare(left, operator, right, equality)).filter(_ != Predicate.Unknown)
           .getOrElse(compare(right, Flipped(operator), left, equality)) match {
           // Non-numeric relations are read as equalities and negated here; numeric ones carry their operator.
-          case known @ (Predicate.Unknown | Predicate.Compare(_, _, _)) => known
-          case known if operator == "!="                                => Predicate.Not(known)
-          case known                                                    => known
+          case known @ (Predicate.Unknown | Predicate.Compare(_, _, _) | Predicate.CompareFields(_, _, _)) => known
+          case known if operator == "!="                                                                   =>
+            Predicate.Not(known)
+          case known => known
         }
     }
 
@@ -149,10 +150,21 @@ object Predicates {
                 case Some(Argument.False) => Predicate.Not(Predicate.Holds(index, Probe.Flag))
                 case _                    => Predicate.Unknown
               }
-            case Algebra.Kind.Number => number(value).fold(Predicate.Unknown)(Predicate.Compare(index, operator, _))
-            case _                   => Predicate.Unknown
+            case Algebra.Kind.Number =>
+              number(value).fold(between(subject, index, operator, value))(Predicate.Compare(index, operator, _))
+            case _ => Predicate.Unknown
           }
         case _ => Predicate.Unknown
       }
+
+    private def between(subject: tpd.Tree, index: Int, operator: String, value: tpd.Tree): Predicate = {
+      def isFloat(tree: tpd.Tree) = tree.tpe.widen.isRef(defn.FloatClass)
+      value match {
+        // A Float rounds what it is compared with, which the exact values of the arguments do not show.
+        case Field(other) if fields(other).kind == Algebra.Kind.Number && isFloat(subject) == isFloat(value) =>
+          Predicate.CompareFields(index, operator, other)
+        case _ => Predicate.Unknown
+      }
+    }
   }
 }

@@ -22,7 +22,7 @@ class ModelSuite extends munit.FunSuite {
         Model.Guard.Connective(
           Model.Junction.And,
           Model.Guard.Compare("d", ">=", BigDecimal("-1.5")),
-          Model.Guard.Known(false)
+          Model.Guard.Known(false).or(Model.Guard.CompareFields("e", "<=", "f"))
         )
       )
     )

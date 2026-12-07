@@ -840,6 +840,28 @@ class BonsaiPluginSuite extends munit.FunSuite {
     )
   }
 
+  test("a guard relates two numbers that are stored unchanged, and no other pair") {
+    val found = constructions("Span" -> """
+      |package demo;
+      |
+      |public record Span(int start, long end, Integer low, Integer high, int moved) {
+      |  public Span {
+      |    if (start > end) throw new IllegalArgumentException();
+      |    if (low == high) throw new IllegalArgumentException();
+      |    if (start > end + 1) throw new IllegalArgumentException();
+      |    if (start > moved) throw new IllegalArgumentException();
+      |    moved = -moved;
+      |  }
+      |}
+      |""".stripMargin)
+
+    val unread = Model.Guard.Not(Model.Guard.Unknown)
+    assertEquals(
+      found("demo.Span").guard,
+      Model.Guard.Not(Model.Guard.CompareFields("start", ">", "end")).and(unread).and(unread).and(unread)
+    )
+  }
+
   test("a type whose constructors are all private is private, and one with a factory for it is a factory") {
     val found = constructions(
       "Token" -> """
@@ -926,7 +948,7 @@ class BonsaiPluginSuite extends munit.FunSuite {
       Model.Guard.Connective(
         Model.Junction.And,
         Model.Guard.Compare("count", ">=", BigDecimal(0)),
-        Model.Guard.Unknown
+        Model.Guard.CompareFields("limit", ">", "count")
       )
     )
   }
@@ -1041,7 +1063,7 @@ class BonsaiPluginSuite extends munit.FunSuite {
     def guard(owner: String) = model.constructions.find(_.owner == owner).get.guard
     assertEquals(
       guard("demo.Slot"),
-      Model.Guard.Compare("index", ">=", BigDecimal(0)).and(Model.Guard.Unknown)
+      Model.Guard.Compare("index", ">=", BigDecimal(0)).and(Model.Guard.CompareFields("index", "<", "size"))
     )
     assertEquals(
       guard("demo.Fixed"),
@@ -1369,7 +1391,8 @@ class BonsaiPluginSuite extends munit.FunSuite {
 
     assertEquals(
       found("demo.Service.take(II)I").guard,
-      Model.Guard.Compare("count", ">=", BigDecimal(0)).and(Model.Guard.Not(Model.Guard.Unknown))
+      Model.Guard.Compare("count", ">=", BigDecimal(0))
+        .and(Model.Guard.Not(Model.Guard.CompareFields("limit", "<", "count")))
     )
     assertEquals(found("demo.Service.give(I)I").guard, Model.Guard.Compare("step", ">", BigDecimal(1)))
     assertEquals(found("demo.Service.keep(I)I").guard, Model.Guard.Compare("count", ">", BigDecimal(3)))

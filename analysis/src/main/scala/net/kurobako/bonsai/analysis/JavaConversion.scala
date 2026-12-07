@@ -392,6 +392,9 @@ private[analysis] object JavaConversion {
           operator,
           value
         ))
+      case JavaModel.Guard.CompareFields(left, operator, right) =>
+        of(left)(_ == Algebra.Kind.Number).zip(of(right)(_ == Algebra.Kind.Number))
+          .fold(Algebra.Predicate.Unknown)((first, second) => Algebra.Predicate.CompareFields(first, operator, second))
       case JavaModel.Guard.Not(inner)                                      => Algebra.Predicate.Not(read(inner))
       case JavaModel.Guard.Connective(JavaModel.Junction.And, left, right) => read(left).and(read(right))
       case JavaModel.Guard.Connective(JavaModel.Junction.Or, left, right)  => read(left).or(read(right))

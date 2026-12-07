@@ -189,6 +189,63 @@ class InvariantsSuite extends AnalysisSuite {
     )
   }
 
+  test("constructions whose literal arguments break a relation between two fields are violations") {
+    assertFinding(
+      findings(
+        "Span.scala" -> "case class Span(start: Int, end: Long) { require(start <= end) }",
+        "Main.scala" -> "object Main {\n  val ok = Span(3, 5)\n  val empty = Span(3, 3)\n  val inverted = Span(5, 3)\n}"
+      ),
+      "invariant-violation",
+      "Span: 1 constructions violate the invariant",
+      "Main.scala:4"
+    )
+  }
+
+  test("equality and inequality between two fields are decided as written") {
+    val found = findings(
+      "Pairs.scala" ->
+        """case class Distinct(left: Int, right: Int) { require(left != right) }
+          |case class Square(width: Double, height: Double) { require(width == height) }""".stripMargin,
+      "Main.scala" ->
+        """object Main {
+          |  val distinct = Distinct(1, 2)
+          |  val same = Distinct(1, 1)
+          |  val square = Square(2.5, 2.5)
+          |  val oblong = Square(2.5, 3.5)
+          |}""".stripMargin
+    )
+    assertFinding(found, "invariant-violation", "Distinct: 1 constructions violate the invariant", "Main.scala:3")
+    assertFinding(found, "invariant-violation", "Square: 1 constructions violate the invariant", "Main.scala:5")
+  }
+
+  test("calls that break a relation between two parameters violate the precondition") {
+    assertFinding(
+      findings(
+        "Ranges.scala" -> "object Ranges { def width(min: Int, max: Int): Int = { require(min < max); max - min } }",
+        "Main.scala"   -> "object Main {\n  val ok = Ranges.width(1, 2)\n  val bad = Ranges.width(2, 2)\n}"
+      ),
+      "invariant-violation",
+      "1 calls violate the precondition",
+      "Main.scala:3"
+    )
+  }
+
+  test("a relation with an unknown side, a computed side, or a Float against a Double is undecided") {
+    val found = findings(
+      "Spans.scala" ->
+        """case class Span(start: Int, end: Int) { require(start <= end) }
+          |case class Loose(start: Int, end: Int) { require(start <= end + 10) }
+          |case class Mixed(narrow: Float, wide: Double) { require(narrow != wide) }""".stripMargin,
+      "Main.scala" ->
+        """object Main {
+          |  def span(n: Int) = Span(n, 3)
+          |  val loose = Loose(5, 3)
+          |  val mixed = Mixed(0.1f, 0.1)
+          |}""".stripMargin
+    )
+    assertEquals(found, Vector.empty)
+  }
+
   test("the state space a decomposition enumerates is capped") {
     def flags(names: String)   = names.map(letter => s"$letter: Boolean").mkString(", ")
     def rejects(names: String) = names.map(letter => s"$letter == false").mkString(" || ")

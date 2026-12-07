@@ -156,6 +156,8 @@ object Model {
         case "(" :: "is" :: field :: value :: ")" :: tail                  => Some((Is(field, value), tail))
         case "(" :: "compare" :: field :: operator :: value :: ")" :: tail =>
           value.toDoubleOption.map(_ => (Compare(field, operator, BigDecimal(value)), tail))
+        case "(" :: "relate" :: left :: operator :: right :: ")" :: tail =>
+          Some((CompareFields(left, operator, right), tail))
         case "(" :: "not" :: tail =>
           one(tail).collect { case (inner, ")" :: after) => (Not(inner), after) }
         case "(" :: (name @ ("and" | "or")) :: tail =>
@@ -178,6 +180,7 @@ object Model {
     case Holds(field: String, probe: Probe)
     case Is(field: String, value: String)
     case Compare(field: String, operator: String, value: BigDecimal)
+    case CompareFields(left: String, operator: String, right: String)
     case Not(guard: Guard)
     case Connective(junction: Junction, left: Guard, right: Guard)
     case Unknown
@@ -189,6 +192,7 @@ object Model {
       case Holds(field, Probe.Flag)       => s"(flag $field)"
       case Is(field, value)               => s"(is $field $value)"
       case Compare(field, operator, at)   => s"(compare $field $operator ${at.bigDecimal.toPlainString})"
+      case CompareFields(l, operator, r)  => s"(relate $l $operator $r)"
       case Not(guard)                     => s"(not ${guard.render})"
       case Connective(Junction.And, l, r) => s"(and ${l.render} ${r.render})"
       case Connective(Junction.Or, l, r)  => s"(or ${l.render} ${r.render})"

@@ -29,6 +29,7 @@ object Algebra {
     case Holds(field: Int, probe: Probe)
     case Is(field: Int, value: String)
     case Compare(field: Int, operator: String, value: BigDecimal)
+    case CompareFields(left: Int, operator: String, right: Int)
     case SameSize(left: Int, right: Int)
     case Not(predicate: Predicate)
     case Connective(junction: Junction, left: Predicate, right: Predicate)
