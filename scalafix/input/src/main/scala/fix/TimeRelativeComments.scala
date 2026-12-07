@@ -48,6 +48,18 @@ the comment states a point in time that the code outlives; say what the code doe
   // yet another loop over the same table
   val Conjunction = 16
 
+  // refuses a connection that asks while another writes to a file not yet in that mode
+  val State = 19
+
+  /** Skips every row not yet
+    * written to the journal.
+    */
+  val Wrapped = 20
+
+  val Status = 21 /* assert: TimeRelativeComments.time-relative-comment*/ // the parser does not yet read escapes
+
+  val Contracted = 22 /* assert: TimeRelativeComments.time-relative-comment*/ // the index doesn't cover deletes yet
+
   //> using option "-Wconf:msg=not yet:s"
   val Directive = 18
 
