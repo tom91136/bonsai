@@ -8,6 +8,9 @@ object BonsaiIds {
   /** The ids the compiler plugin knows, by the id its messages and options use. */
   val Checks: Regex = """= check\("([a-z-]+)"""".r
 
+  /** The ids of the checks that fail in the strict mode, and so of the laws of collection chains too. */
+  val FatalChecks: Regex = """= check\("([a-z-]+)", fatal = true""".r
+
   /** The ids the analysis knows, by the id its findings and options use. */
   // the meta-build compiles before the analysis, so the ids are read from source, which FindingIdsSuite checks
   val Findings: Regex = """= rule\("([a-z0-9-]+)"""".r

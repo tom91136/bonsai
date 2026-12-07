@@ -172,6 +172,9 @@ object BonsaiPlugin extends AutoPlugin {
     val bonsaiAnalyse: TaskKey[Unit] = taskKey[Unit]("Analyse this project and the projects it aggregates as one build")
     val bonsaiAnalyseInfo: TaskKey[Unit] =
       taskKey[Unit]("Analyse this project and the projects it aggregates as one build, including info findings")
+    val bonsaiStrictCounts: TaskKey[Map[String, Int]] = taskKey[Map[String, Int]](
+      "The findings strict mode would fail on, by tool, as the last bonsaiCheck, scalafix check or analysis reported them"
+    )
     val bonsaiBaselineWrite: TaskKey[File] = taskKey[File]("Record the current analysis warnings in bonsaiBaseline")
     val bonsaiPurityWrite: TaskKey[File]   =
       taskKey[File]("Record the methods of main code that are pure in bonsaiPurity")
@@ -213,6 +216,8 @@ object BonsaiPlugin extends AutoPlugin {
     taskKey[Unit]("Run scalafix --check, which only warns on failure outside strict mode").withRank(KeyRanks.Invisible)
   private val bonsaiValidated =
     settingKey[Unit]("Reject ids no tool knows when the build loads").withRank(KeyRanks.Invisible)
+  private val bonsaiStrictSummary =
+    taskKey[Unit]("Log how many findings strict mode would have failed on").withRank(KeyRanks.Invisible)
   private val bonsaiModeId =
     settingKey[String]("The bonsaiMode option value the tools read").withRank(KeyRanks.Invisible)
   private val bonsaiEnabled =
@@ -239,9 +244,11 @@ object BonsaiPlugin extends AutoPlugin {
         sys.env.contains("CI")
       ).fold(sys.error, { case (id, _) => modeOf(id) }),
     commands += Command.args("bonsaiCheck", "[relaxed|strict|audit]") { (state, args) =>
-      val extracted = Project.extract(state)
-      val active    = modeId(extracted.get(extracted.currentRef / bonsaiMode))
-      val steps     = List("Test/compile", "bonsaiScalafixCheck", "bonsaiAnalyse")
+      val extracted             = Project.extract(state)
+      val active                = modeId(extracted.get(extracted.currentRef / bonsaiMode))
+      val steps                 = List("Test/compile", "bonsaiScalafixCheck", "bonsaiAnalyse")
+      def closing(mode: String) = if (mode == "relaxed") List("bonsaiStrictSummary") else Nil
+      StrictCount.reset()
       args.toList match {
         case Nil =>
           ModeResolution.mismatch(active, sys.props.get("bonsai.mode")).foreach(Compat.fail)
@@ -253,15 +260,16 @@ object BonsaiPlugin extends AutoPlugin {
               sys.env.contains("CI")
             )
           )
-          steps ::: state
+          (steps ::: closing(active)) ::: state
         case List(raw) =>
           val requested = ModeResolution.parse(raw, "bonsaiCheck").fold(Compat.fail, identity)
           if (requested != active) {
             state.log.info(s"bonsai: switching from $active mode to $requested mode")
-            (s"set ThisBuild / bonsaiMode := BonsaiMode.${ModeResolution.title(requested)}" :: steps) ::: state
+            (s"set ThisBuild / bonsaiMode := BonsaiMode.${ModeResolution.title(requested)}" :: steps :::
+              closing(requested)) ::: state
           } else {
             state.log.info(s"bonsai: $active mode")
-            steps ::: state
+            (steps ::: closing(active)) ::: state
           }
         case _ =>
           Compat.fail("bonsaiCheck takes at most one mode argument: relaxed, strict, or audit")
@@ -271,6 +279,8 @@ object BonsaiPlugin extends AutoPlugin {
 
   // Defaults live in ThisBuild so one assignment there configures every project, and a project can still override.
   override def buildSettings: Seq[Setting[?]] = Seq(
+    Compat.capture(StrictCount.appenders),
+    scalafixCallback    := StrictCount.callback((Global / scalafixCallback).value),
     bonsaiConfiguration := BonsaiConfiguration.read(baseDirectory.value / ".bonsai.conf"),
     bonsaiDisabled      := bonsaiConfiguration.value.build.disabled.getOrElse(Set.empty),
     bonsaiEnabledRules  := bonsaiConfiguration.value.build.enabled.getOrElse(Set.empty),
@@ -396,8 +406,8 @@ object BonsaiPlugin extends AutoPlugin {
         Rules.filter(rule => !OptIn(rule) || bonsaiEnabledRules.value(rule)).filterNot(bonsaiDisabled.value)
           .filter(supported(_, scalaVersion.value))
       else Seq("DisableSyntax"),
-      (if (bonsaiMode.value != BonsaiMode.Strict) Rules ++ Bans else (Rules ++ Bans).filter(bonsaiNonfatal.value))
-        .flatMap(id => BanLints.getOrElse(id, Seq(id))),
+      if (bonsaiMode.value != BonsaiMode.Strict) (Rules ++ Bans).flatMap(id => BanLints.getOrElse(id, Seq(id)))
+      else keptLints(bonsaiNonfatal.value),
       banSettings(bonsaiDisabled.value)
     )),
     Compile / scalafix / unmanagedSources :=
@@ -424,7 +434,11 @@ object BonsaiPlugin extends AutoPlugin {
         case Left(incomplete) => throw incomplete
       }
     },
-    bonsaiBaselineWrite := Compat.uncached {
+    bonsaiStrictCounts              := Compat.uncached(strictCounts.value.toMap),
+    bonsaiStrictCounts / aggregate  := false,
+    bonsaiStrictSummary             := Compat.uncached(streams.value.log.info(StrictCount.line(strictCounts.value))),
+    bonsaiStrictSummary / aggregate := false,
+    bonsaiBaselineWrite             := Compat.uncached {
       val _ = analyse((baseline, _) => Seq("--write-baseline", baseline.getAbsolutePath)).value
       bonsaiBaseline.value
     },
@@ -435,6 +449,27 @@ object BonsaiPlugin extends AutoPlugin {
     },
     bonsaiPurityWrite / aggregate := false
   )
+
+  // the scalafix lints a build keeps as warnings in the strict mode
+  private def keptLints(nonfatal: Set[String]): Seq[String] = (Rules ++ Bans).filter(nonfatal).flatMap(id =>
+    BanLints.getOrElse(id, Seq(id))
+  )
+
+  private def compilerFindings: Def.Initialize[Task[Int]] = Def.task {
+    StrictCount.compiler(Analyses.problems.value, BonsaiArtifacts.fatalChecks, bonsaiNonfatal.value)
+  }
+
+  // Aggregated projects share the logs of scalafix and the analysis, so the lints kept as warnings are those of any.
+  private def strictCounts: Def.Initialize[Task[StrictCount.Counts]] = Def.task {
+    val nonfatal = bonsaiNonfatal.all(ScopeFilter(inAggregates(ThisProject))).value.flatten.toSet
+    val compiler =
+      compilerFindings.all(ScopeFilter(inAggregates(ThisProject), inConfigurations(Compile, Test))).value.sum
+    StrictCount.Counts(
+      compiler,
+      StrictCount.scalafix(StrictCount.scalafixOutput(), keptLints(nonfatal).toSet),
+      StrictCount.analysis(StrictCount.analysisOutput())
+    )
+  }
 
   // judged on the options the compile itself gets, to which the build can still add after these settings
   private def compiled: Setting[?] = compile / scalacOptions := {
@@ -698,12 +733,14 @@ object BonsaiPlugin extends AutoPlugin {
         ).options(Findings, baseline, purity) ++
         extra(baseline, purity)
       val heap = bonsaiAnalysisHeap.value
+      StrictCount.resetAnalysis()
       bonsaiPrepared.value match {
         case None           => 0
         case Some(prepared) =>
           val tool = analysisClasspath(prepared.resolution, prepared.versions, prepared.directory, prepared.log)
           Fork.java(
-            ForkOptions().withJavaHome(analysisJdk).withRunJVMOptions(Vector(s"-Xmx$heap")),
+            ForkOptions().withJavaHome(analysisJdk).withRunJVMOptions(Vector(s"-Xmx$heap"))
+              .withOutputStrategy(OutputStrategy.LoggedOutput(StrictCount.analysisLogger)),
             Seq(
               "-cp",
               tool.mkString(java.io.File.pathSeparator),

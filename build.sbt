@@ -462,6 +462,8 @@ lazy val sbtBonsai = linted(project.in(file("sbt-plugin")))
       val base = (ThisBuild / baseDirectory).value
       // The ids each tool accepts, read from the tools themselves so the sbt plugin cannot drift from them.
       val checks = checkIds.value.map(id => s"\"$id\"")
+      val fatal  = (BonsaiIds.of(base / checkSource, BonsaiIds.FatalChecks) ++ (collections / lawIds).value)
+        .map(id => s"\"$id\"")
       // The lints of the Java code are reported as findings of their own, so their ids are published alike.
       val findings = findingIds.value.map(id => s"\"$id\"")
       val scalafix = ruleIds(base).map(id => s"\"$id\"")
@@ -483,6 +485,7 @@ lazy val sbtBonsai = linted(project.in(file("sbt-plugin")))
           ).mkString(", ")})
            |  val analysisScala: String      = "$scala3Version"
            |  val checks: Set[String]        = Set(${checks.mkString(", ")})
+           |  val fatalChecks: Set[String]   = Set(${fatal.mkString(", ")})
            |  val findings: Set[String]      = Set(${findings.mkString(", ")})
            |  val rules: Seq[String]         = Seq(${scalafix.mkString(", ")})
            |  val builtin: Seq[String]       = Seq(${builtin.mkString(", ")})

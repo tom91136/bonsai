@@ -11,13 +11,27 @@ import scala.util.Using
 class ProblemsSuite extends AnalysisSuite {
   override def munitTimeout: scala.concurrent.duration.Duration = scala.concurrent.duration.Duration(2, "min")
 
-  private case class Ran(status: Int, err: String) {
+  private case class Ran(status: Int, out: String, err: String) {
     def problems: Vector[String] = err.linesIterator.filter(_.startsWith("problem: ")).toVector
+
+    def strictNotes: Vector[String] =
+      err.linesIterator.filter(_.startsWith("bonsai: analysis findings that fail in strict mode")).toVector
+
+    def errors: Int = out.linesIterator.count(_.startsWith("error\t"))
   }
 
   private val compiled: Path = compile(
     Scratch.directory("bonsai-problems-"),
     Seq("Main.scala" -> "object Main { def main(args: Array[String]): Unit = println(1) }"),
+    Vector.empty
+  )
+
+  private val withDead: Path = compile(
+    Scratch.directory("bonsai-problems-"),
+    Seq(
+      "Main.scala" -> "object Main { def main(args: Array[String]): Unit = println(1) }",
+      "Dead.scala" -> "class Dead { def spare: Int = 1 }"
+    ),
     Vector.empty
   )
 
@@ -27,12 +41,12 @@ class ProblemsSuite extends AnalysisSuite {
       if (Files.isDirectory(path)) Files.createDirectories(target) else Files.copy(path, target): Unit
     })
 
-  private class Fixture(extra: Path => Seq[String]) {
+  private class Fixture(extra: Path => Seq[String], source: Path = compiled) {
     val dir: Path      = Scratch.directory("bonsai-problems-run-")
     val classes: Path  = Files.createDirectories(dir.resolve("classes"))
     val manifest: Path = Files.createDirectories(dir.resolve("target/bonsai")).resolve("manifest.tsv")
 
-    copy(compiled, classes)
+    copy(source, classes)
     Files.writeString(
       manifest,
       (Seq(s"output\tm\tmain\t$classes", s"jdk\t${targetJdk.get}", s"root\t$dir") ++
@@ -44,11 +58,12 @@ class ProblemsSuite extends AnalysisSuite {
     )
 
     def run(mode: String, more: String*): Ran = {
+      val out    = ByteArrayOutputStream()
       val err    = ByteArrayOutputStream()
-      val status = Console.withOut(ByteArrayOutputStream())(Console.withErr(err)(CLI.run(
+      val status = Console.withOut(out)(Console.withErr(err)(CLI.run(
         List("--manifest", manifest.toString, "--parallelism", "4", "--mode", mode) ++ more
       )))
-      Ran(status, err.toString(UTF_8))
+      Ran(status, out.toString(UTF_8), err.toString(UTF_8))
     }
   }
 
@@ -119,5 +134,36 @@ class ProblemsSuite extends AnalysisSuite {
     assert(Reuse.Record(Vector("note: could not read library bodies of a.B in c.jar"), Vector.empty).problems.isEmpty)
     assert(Reuse.Record(Vector("purity: 3 pure"), Vector.empty).problems.isEmpty)
     assertEquals(Reuse.Record(Vector("note: x", "problem: y"), Vector.empty).problems, Vector("problem: y"))
+  }
+
+  test("the relaxed mode counts the findings the strict mode fails on, and the strict mode prints no count") {
+    val f       = Fixture(_ => Nil, withDead)
+    val relaxed = f.run("relaxed")
+    val strict  = f.run("strict")
+    assertEquals(relaxed.status, 0)
+    assertEquals(strict.status, 1)
+    assert(strict.errors > 0, strict.out)
+    assertEquals(relaxed.strictNotes, Vector(s"bonsai: analysis findings that fail in strict mode: ${strict.errors}"))
+    assertEquals(strict.strictNotes, Vector.empty)
+  }
+
+  test("the count of a reused report is kept, and a build that strict mode passes prints none") {
+    val f     = Fixture(_ => Nil, withDead)
+    val first = f.run("relaxed")
+    val again = f.run("relaxed")
+    assertEquals(first.strictNotes.size, 1)
+    assert(again.err.linesIterator.contains(Reuse.Marker), again.err)
+    assertEquals(again.strictNotes, first.strictNotes)
+    assertEquals(Fixture(_ => Nil).run("relaxed").strictNotes, Vector.empty)
+  }
+
+  test("a finding the baseline holds back is not counted") {
+    val f        = Fixture(_ => Nil, withDead)
+    val baseline = f.dir.resolve("baseline.tsv")
+    assertEquals(f.run("relaxed", "--write-baseline", baseline.toString).status, 0)
+    assertEquals(f.run("relaxed").strictNotes.size, 1)
+    val held = f.run("relaxed", "--baseline", baseline.toString)
+    assertEquals(held.strictNotes, Vector.empty)
+    assertEquals(f.run("strict", "--baseline", baseline.toString).status, 0)
   }
 }

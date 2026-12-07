@@ -13,4 +13,9 @@ private[sbt] object Analyses {
       relations.allProducts.toSeq.map(entry => converter.toPath(entry).toString).sorted
     )
   }
+
+  /** The messages of the warnings the compiler reported for this configuration. */
+  def problems: Def.Initialize[Task[Seq[String]]] = Def.task {
+    compile.value.asInstanceOf[Analysis].infos.allInfos.values.toSeq.flatMap(_.getReportedProblems.toSeq.map(_.message))
+  }
 }

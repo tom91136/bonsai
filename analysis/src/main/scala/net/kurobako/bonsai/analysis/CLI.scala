@@ -69,6 +69,8 @@ object CLI {
     }
   }
 
+  val StrictCount: String = "bonsai: analysis findings that fail in strict mode: "
+
   private val KnownRules    = Finding.Rule.values.map(_.id).toSet
   private val RuleFlags     = Set("--disable", "--generated-disable", "--warn", "--error")
   private val WildcardFlags = Set("--generated-disable", "--error")
@@ -181,10 +183,27 @@ object CLI {
             result.status ++
               result.problems.map(problem => s"${Reuse.Problem}$problem") ++
               result.notes.map(note => s"${Reuse.Note}$note") ++
-              (if (options.purity) Purity.summary(result.purity) else Vector.empty),
+              (if (options.purity) Purity.summary(result.purity) else Vector.empty) ++
+              strictCount(manifest, options, findings, result.graph.nodes, report),
             Report(findings, result.graph.nodes, report).map(line => Reuse.Shown(line.failing, line.show))
           )
         }
+    }
+
+  /** The line that says how many findings the strict mode would fail on, which only the relaxed mode prints. */
+  private def strictCount(
+      manifest: Manifest,
+      options: Options,
+      findings: Vector[Finding],
+      nodes: Map[String, Node],
+      report: Report.Options
+  ): Vector[String] =
+    if (options.mode.strict) Vector.empty
+    else {
+      val strict  = findings ++ Build.fatal(manifest).map(relocated(manifest, _))
+      val failing =
+        Report(strict, nodes, report.copy(failing = options.copy(mode = Mode.Strict).failing)).count(_.failing)
+      if (failing == 0) Vector.empty else Vector(s"$StrictCount$failing")
     }
 
   private def relocated(manifest: Manifest, finding: Finding): Finding =
