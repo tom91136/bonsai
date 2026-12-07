@@ -121,7 +121,8 @@ object Smells {
       defaults: Vector[Default],
       moduleUses: Vector[Modules.Use] = Vector.empty,
       spares: Vector[Spare] = Vector.empty,
-      comparedLiterals: Map[(String, String), Set[String]] = Map.empty
+      comparedLiterals: Map[(String, String), Set[String]] = Map.empty,
+      throwers: Throwers.Model = Throwers.Model.empty
   ) {
 
     /** The model without what it records of the types `named`, which another declaration of the name stands for. */
@@ -131,7 +132,8 @@ object Smells {
       abstractions = abstractions.filterNot(found => named(found.node)),
       instantiations = instantiations.filterNot(found => named(found.node)),
       defaults = defaults.filterNot(found => named(found.node)),
-      spares = spares.filterNot(found => named(found.node))
+      spares = spares.filterNot(found => named(found.node)),
+      throwers = throwers.excluding(named)
     )
 
     /** The model with the fixed defaults that read one of the constants `read` as tuning, which a caller or a test may
@@ -150,7 +152,8 @@ object Smells {
       defaults ++ other.defaults,
       moduleUses ++ other.moduleUses,
       spares ++ other.spares,
-      Maps.join(comparedLiterals, other.comparedLiterals)(_ ++ _)
+      Maps.join(comparedLiterals, other.comparedLiterals)(_ ++ _),
+      throwers.joined(other.throwers)
     )
   }
 

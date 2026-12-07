@@ -162,6 +162,7 @@ private[analysis] class Collector(
   private val dispatching = Dispatch(symbols, bodies.contains(_), foreign)
   private val dictionary  = Dictionaries(symbols, foreign)
   private val structure   = StructureObserver(symbols, () => dispatching.classes, lines, foreign)
+  private val throwing    = Throwers(symbols, lines)
   private val comparing   = Comparisons(symbols, () => dispatching.classes, lines)
   private val affixing    = AffixObserver(symbols, lines)
   private val enumerating = CaseArguments(symbols, callSites)
@@ -245,6 +246,7 @@ private[analysis] class Collector(
       try {
         given Context = ctx.withSource(unit.source)
         structure.enter(unit.tpdTree)
+        throwing.enter(unit.tpdTree)
         references(components, fragments).traverse(unit.tpdTree)
         val tuples = TupleObserver(symbols)
         tuples.observe(unit.tpdTree)
@@ -252,6 +254,7 @@ private[analysis] class Collector(
         placing.traverse(unit.tpdTree)
       } catch { case NonFatal(error) => failed(s"${lines.path(unit.source.path)} could not be analysed", error) }
     }
+    throwing.finish()
     callees ++= products.view.map((cls, product) =>
       cls -> Callee(product.key, product.fields.size, Finding.simple(product.name), product.node, Set.empty, 0)
     ).toMap ++ methods.view.map((symbol, method) =>
@@ -484,7 +487,8 @@ private[analysis] class Collector(
       callSites.instantiations,
       defaults,
       spares = callSites.spared(defaults),
-      comparedLiterals = callSites.comparedLiterals
+      comparedLiterals = callSites.comparedLiterals,
+      throwers = if (deferred || foreign.nonEmpty) Throwers.Model.empty else throwing.finished
     )
   }
 

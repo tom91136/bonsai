@@ -407,7 +407,8 @@ object Extraction {
           name -> (analysed.sites.getOrElse(name, Vector.empty) ++ sites)
         },
         usages = analysed.usages ++ java.usages,
-        moduleUses = moduleUses
+        moduleUses = moduleUses,
+        throwers = if (owned.isEmpty) analysed.throwers else Throwers.Model.empty
       )
       // A run of part of the build misses the uses and assignments in the rest of it, which the others record by name.
       def observed(part: Collector.Outcome) = {

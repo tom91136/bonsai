@@ -61,6 +61,7 @@ object Finding {
     val FlagArgument: Rule            = rule("flag-argument")
     val IgnoredResult: Rule           = rule("ignored-result")
     val UnwrappedTry: Rule            = rule("unwrapped-try")
+    val CaughtThrower: Rule           = rule("caught-thrower")
     val InvertedBoolean: Rule         = rule("inverted-boolean")
     val UnusedReturnValue: Rule       = rule("unused-return-value")
     val ModuleRequirement: Rule       = rule("module-requirement")
