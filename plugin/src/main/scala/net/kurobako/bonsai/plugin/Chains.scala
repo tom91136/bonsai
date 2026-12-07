@@ -36,7 +36,7 @@ private class Chains(checks: Checks, hot: String => Boolean, optionFold: OptionF
     }
   }
 
-  private def fixes(lifted: Lifted, outcome: Outcome): List[ActionPatch] = {
+  private def fixes(lifted: Lifter.Lifted, outcome: Outcome): List[ActionPatch] = {
     val span = lifted.span(outcome.until)
     outcome match {
       case rewrite: Outcome.Rewrite =>
@@ -49,7 +49,7 @@ private class Chains(checks: Checks, hot: String => Boolean, optionFold: OptionF
   /** The text that replaces the steps of an exact rewrite; a rewrite that leaves the receiver as it is replaces a chain
     * that stands alone by the receiver as it was written.
     */
-  private def replacement(lifted: Lifted, rewrite: Outcome.Rewrite): Option[String] = {
+  private def replacement(lifted: Lifter.Lifted, rewrite: Outcome.Rewrite): Option[String] = {
     val receiver = lifted.receiver(rewrite.from)
     val text     = rewrite.render(receiver)
     Some(
@@ -73,7 +73,7 @@ private class Chains(checks: Checks, hot: String => Boolean, optionFold: OptionF
     * the chain gives after its last step, which the chain's next step makes unnecessary if it converts or ends the
     * chain.
     */
-  private def viewing(lifted: Lifted, report: Outcome.Report): List[ActionPatch] = {
+  private def viewing(lifted: Lifter.Lifted, report: Outcome.Report): List[ActionPatch] = {
     val steps  = lifted.chain.steps
     val bare   = lifted.bare(report.from)
     val ending = steps.lift(report.until) match {
@@ -90,7 +90,7 @@ private class Chains(checks: Checks, hot: String => Boolean, optionFold: OptionF
   }
 
   /** Whether the call after `end` is written with a dot rather than infix. */
-  private def dot(lifted: Lifted, end: Int): Boolean = {
+  private def dot(lifted: Lifter.Lifted, end: Int): Boolean = {
     val content = lifted.file.content()
     Iterator.range(end, content.length).map(content(_)).dropWhile(_.isWhitespace).nextOption().contains('.')
   }

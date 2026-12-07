@@ -7,10 +7,71 @@ import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Symbols.requiredModule
+import dotty.tools.dotc.util.SourceFile
 import dotty.tools.dotc.util.Spans.Span
 import net.kurobako.bonsai.collections.*
 import scala.annotation.tailrec
 import scala.collection.mutable
+
+object Lifter {
+
+  object Lifted {
+
+    /** Small facts about source text, which rewrites need without parsing it. */
+    private[lifting] object Text {
+
+      /** Whether a call can follow `text` directly: it has no operator or keyword outside brackets, and whitespace only
+        * beside a dot.
+        */
+      private def selectable(text: String): Boolean = {
+        val flat = Source.outline(text)
+        val bare = flat.zipWithIndex.forall { (c, at) =>
+          !c.isWhitespace || flat.take(at).reverse.dropWhile(_.isWhitespace).headOption.contains('.') ||
+          flat.drop(at).dropWhile(_.isWhitespace).headOption.contains('.')
+        }
+        bare && !flat.headOption.exists("!-+~".contains(_)) && !flat.startsWith("new ")
+      }
+
+      /** `text` written so a call can follow it. */
+      def operand(text: String): String = if (selectable(text)) text else s"($text)"
+    }
+  }
+
+  /** A chain of calls as the laws see it, with where its steps are written: `ends(i)` is the extent of the expression
+    * that runs the steps up to and including `i`, so a rewrite of steps `from` until `until` replaces `span(until)` and
+    * builds from the receiver before `from`. `standalone` when the chain is a statement, a definition or an argument,
+    * where a receiver needs no parentheses once nothing follows it. `defines` names the local value the chain is the
+    * definition of, and `minuend` the collection whose size or length the value of the chain is subtracted from.
+    */
+  case class Lifted(
+      chain: Chain,
+      file: SourceFile,
+      source: Span,
+      ends: Vector[Span],
+      standalone: Boolean,
+      defines: Option[String] = None,
+      minuend: Option[String] = None
+  ) {
+
+    /** The extent a rewrite of the steps up to `until` replaces. */
+    def span(until: Int): Span = ends(until - 1)
+
+    /** The extent of the expression that runs the steps before `from`. */
+    def bare(from: Int): Span = if (from == 0) source else ends(from - 1)
+
+    def text(span: Span): String = String(file.content(), span.start, span.end - span.start)
+
+    /** The source text of the receiver of step `from`, written so a call can follow it. */
+    def receiver(from: Int): String = Lifted.Text.operand(text(bare(from)))
+  }
+
+  /** An argument that is rewritten source text rather than a tree; it is never taken to be pure. */
+  private[lifting] class TextArgument(val text: String) extends Arg {
+    def pure: Boolean = false
+
+    def applied(value: String): String = s"($text)($value)"
+  }
+}
 
 /** Reads chains of collection calls from typed trees, with the purity of their functions from `purity`, and which of
   * them are in classes whose qualified names `hot` accepts.
@@ -51,15 +112,15 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
   /** The maximal chains under `root`, innermost arguments included, that call a standard collection method; `owner` is
     * the method the code belongs to, and `descend` says whether the trees under a tree are read.
     */
-  def chains(root: tpd.Tree, owner: Symbol, descend: tpd.Tree => Boolean = _ => true): Vector[Lifted] = {
+  def chains(root: tpd.Tree, owner: Symbol, descend: tpd.Tree => Boolean = _ => true): Vector[Lifter.Lifted] = {
     val traverser = Chains(owner, descend)
     traverser.traverse(root)
     traverser.found.toVector
   }
 
   private class Chains(owner: Symbol, descend: tpd.Tree => Boolean) extends tpd.TreeTraverser {
-    val found: mutable.ArrayBuffer[Lifted] = mutable.ArrayBuffer.empty[Lifted]
-    private val spine                      = mutable.Set.empty[tpd.Tree]
+    val found: mutable.ArrayBuffer[Lifter.Lifted] = mutable.ArrayBuffer.empty[Lifter.Lifted]
+    private val spine                             = mutable.Set.empty[tpd.Tree]
     // The cursor of a traversal that visits every tree of the build.
     // scalafix:off DisableSyntax.var
     private var ancestors: List[tpd.Tree] = Nil
@@ -99,7 +160,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
       owner: Symbol,
       surrounding: Symbol,
       ancestors: List[tpd.Tree]
-  ): Option[(Lifted, List[tpd.Tree])] = {
+  ): Option[(Lifter.Lifted, List[tpd.Tree])] = {
     @annotation.tailrec
     def walk(current: tpd.Tree, links: List[Link]): (tpd.Tree, List[Link]) =
       binding(current, links.headOption)
@@ -151,7 +212,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
         whole <- balanced(file.content(), visible(source).span)
         ends  <- Option.when(extents.forall(_.isDefined))(extents.flatten)
       } yield {
-        val lifted = Lifted(
+        val lifted = Lifter.Lifted(
           Chain(
             Argument(visible(source), purity, owner),
             steps,
@@ -681,7 +742,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
           if operator.toString == "&&" && Calls.peelInlined(accumulator).symbol == first.symbol &&
             !second.name.toString.contains('$') && !Texts.real(second.tpt) &&
             Argument.free(predicate, first.symbol) =>
-        Some(TextArgument(s"${second.name} => ${Texts.of(predicate)}"))
+        Some(Lifter.TextArgument(s"${second.name} => ${Texts.of(predicate)}"))
       case _ => None
     }
   }

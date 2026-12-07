@@ -88,9 +88,10 @@ class Compiled(val source: String, library: Option[String] = None) {
 
   def lifter(purity: Purity = Purity.Syntactic): Lifter = Lifter(purity)
 
-  def chains(name: String): Vector[Lifted] = lifter().chains(definition(name), definitionOwner(name))
+  def chains(name: String): Vector[Lifter.Lifted] = lifter().chains(definition(name), definitionOwner(name))
 
-  def lifted(name: String): Lifted = chains(name).headOption.getOrElse(throw AssertionError(s"$name does not lift"))
+  def lifted(name: String): Lifter.Lifted =
+    chains(name).headOption.getOrElse(throw AssertionError(s"$name does not lift"))
 
   private def definitionOwner(name: String) = tree.filterSubTrees {
     case value: tpd.ValDef => value.name.toString == name
