@@ -9,4 +9,5 @@ import java.util.concurrent.ConcurrentHashMap
   * outside that loader would keep the compiler from being unloaded, and this one is unloaded with it. The table is of
   * the JDK alone, so that plugins of any version share it.
   */
+@SuppressWarnings(Array("bonsai:satellite-type"))
 object BonsaiLoaders extends ConcurrentHashMap[String, java.util.Map.Entry[String, ClassLoader]]
