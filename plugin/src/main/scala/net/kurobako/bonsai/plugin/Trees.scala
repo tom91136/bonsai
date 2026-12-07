@@ -25,10 +25,6 @@ private object Trees {
   def binders(tree: tpd.Tree)(using Context): List[Symbol] =
     tree.filterSubTrees(_.isInstanceOf[tpd.Bind]).map(_.symbol)
 
-  /** The symbols of every definition inside `tree`, including `tree` itself. */
-  def defined(tree: tpd.Tree)(using Context): List[Symbol] =
-    tree.filterSubTrees(_.isInstanceOf[tpd.DefTree]).map(_.symbol)
-
   /** Whether a symbol is private or local, so that nothing outside its scope can reach it. */
   def confined(symbol: Symbol)(using Context): Boolean = symbol.is(Flags.Private) || symbol.owner.isTerm
 

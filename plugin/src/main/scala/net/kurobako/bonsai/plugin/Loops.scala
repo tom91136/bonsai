@@ -25,9 +25,10 @@ import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
 private object Loops {
-  val Checks: Set[Check] = Memberships.Checks ++ Set(
+  val Checks: Set[Check] = Set(
     Check.AccumulatingConcat,
     Check.BoxingFold,
+    Check.InlineSetMembership,
     Check.InvariantInLoop,
     Check.KeyedLookupInLoop,
     Check.LinearInLoop,
@@ -36,6 +37,10 @@ private object Loops {
     Check.RegexInDef,
     Check.TupleDestructure
   )
+
+  /** The symbols of every definition inside `tree`, including `tree` itself. */
+  private def defined(tree: tpd.Tree)(using Context): List[Symbol] =
+    tree.filterSubTrees(_.isInstanceOf[tpd.DefTree]).map(_.symbol)
 }
 
 /** Reports work repeated on every iteration of a loop: a `while` body, or a function passed to a collection's
@@ -772,7 +777,7 @@ private class Loops(
   private def captures(method: Symbol, entered: Set[Symbol])(using Context): Boolean =
     method.is(Flags.Method) && method.owner.isTerm && !method.isAnonymousFunction && !entered(method) &&
       definitions.get(method).exists { definition =>
-        val own = Trees.defined(definition).toSet
+        val own = Loops.defined(definition).toSet
         definition.rhs.existsSubTree {
           case reference: tpd.Ident => !own(reference.symbol) && varies(reference, entered + method)
           case _                    => false
@@ -1358,7 +1363,7 @@ private class Loops(
   private def derivation(tree: tpd.Tree, parameters: Set[Symbol])(using Context): Boolean =
     Calls.selected(tree).exists(select => Derivations(select.name.toString)) && complete(tree) &&
       (tree.isInstanceOf[tpd.Apply] || tree.isInstanceOf[tpd.TypeApply]) && unchanging(tree) && {
-        val defined    = Trees.defined(tree).toSet
+        val defined    = Loops.defined(tree).toSet
         val references = tree.filterSubTrees(_.isInstanceOf[tpd.Ident]).map(_.symbol).filter(_.exists)
         references.exists(parameters) && references.forall(symbol =>
           parameters(symbol) || defined(symbol) ||

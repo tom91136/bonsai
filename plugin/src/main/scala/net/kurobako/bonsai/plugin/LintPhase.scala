@@ -2,7 +2,9 @@ package net.kurobako.bonsai.plugin
 
 import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.ast.tpd.TreeOps
+import dotty.tools.dotc.core.Annotations.Annotation
 import dotty.tools.dotc.core.Constants
+import dotty.tools.dotc.core.Constants.Constant
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Contexts.ctx
 import dotty.tools.dotc.core.Flags
@@ -14,6 +16,7 @@ import dotty.tools.dotc.core.StdNames.nme
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Types.AndType
+import dotty.tools.dotc.core.Types.AnnotatedType
 import dotty.tools.dotc.core.Types.AppliedType
 import dotty.tools.dotc.core.Types.OrType
 import dotty.tools.dotc.core.Types.Type
@@ -23,6 +26,7 @@ import dotty.tools.dotc.rewrites.Rewrites.ActionPatch
 import dotty.tools.dotc.typer.Applications
 import dotty.tools.dotc.util.NoSourcePosition
 import dotty.tools.dotc.util.Spans.Span
+import dotty.tools.dotc.util.SrcPos
 import net.kurobako.bonsai.collections.*
 import net.kurobako.bonsai.effects.*
 import net.kurobako.bonsai.lifting.*
@@ -112,6 +116,119 @@ private object LintPhase {
 
   def enumCaseParameter(symbol: Symbol)(using Context): Boolean =
     symbol.owner.isConstructor && symbol.owner.owner.is(Flags.Enum)
+
+  private object Bans {
+    val Checks: Set[Check] = Set(Check.AnonymousAllocation, Check.AsInstanceOf, Check.AsInstanceOfMatchable)
+  }
+
+  /** Reports the anonymous allocations and `asInstanceOf` casts the source writes, except those of Scala.js types,
+    * whose traits are only instantiated anonymously and whose values only a cast can type.
+    */
+  private class Bans(checks: Checks)(using Context) {
+    private val JsAny    = Classes.named("scala.scalajs.js.Any")
+    private val reported = mutable.Set.empty[Span]
+
+    def run(tree: tpd.Tree): Unit = tree.foreachSubTree {
+      case block @ tpd.Block(List(definition: tpd.TypeDef), _) if definition.symbol.isAnonymousClass =>
+        if (writes(block.span, "new") && !facade(definition.symbol.typeRef))
+          report(
+            Check.AnonymousAllocation,
+            "replace the anonymous allocation with a named implementation or a function value",
+            block.span,
+            block.srcPos
+          )
+      case tpd.TypeApply(select: tpd.Select, List(target)) if select.symbol == defn.Any_asInstanceOf =>
+        if (writes(select.nameSpan, "asInstanceOf") && !facade(target.tpe)) cast(select, target.tpe)
+      case _ => ()
+    }
+
+    private def cast(select: tpd.Select, target: Type): Unit = {
+      val position = select.source.atSpan(select.nameSpan)
+      if (target.existsPart(_.typeSymbol == defn.MatchableClass))
+        report(
+          Check.AsInstanceOfMatchable,
+          "asInstanceOf[Matchable] is used here to enable pattern matching on Any, use the .asMatchable extension " +
+            "method instead",
+          select.nameSpan,
+          position
+        )
+      else
+        report(
+          Check.AsInstanceOf,
+          "asInstanceOf casts are disabled, use pattern matching instead",
+          select.nameSpan,
+          position
+        )
+    }
+
+    private def facade(tpe: Type): Boolean = JsAny.exists && tpe.dealias.classSymbol.derivesFrom(JsAny)
+
+    // Whether the source spells `word` where the span starts, which it does not for what the compiler adds. The span of a
+    // desugared anonymous class is synthetic although the source writes it, so only the text tells.
+    private def writes(span: Span, word: String): Boolean = span.exists && {
+      val content = ctx.compilationUnit.source.content
+      content.slice(span.start, span.start + word.length).mkString == word
+    }
+
+    // An inline method expanded in its own file repeats the positions of its body.
+    private def report(check: Check, message: String, span: Span, position: SrcPos): Unit =
+      if (reported.add(span)) checks(check, message, position)
+  }
+
+  private object Nowarns {
+    val Checks: Set[Check] = Set(Check.NowarnSuppression)
+  }
+
+  /** Reports `@nowarn` annotations whose filters name only bonsai messages, on definitions and ascribed to expressions,
+    * since a build without bonsai reports them as unused. `@SuppressWarnings` suppresses the same checks without it.
+    */
+  private class Nowarns(checks: Checks)(using Context) {
+    private val Nowarn  = Classes.required("scala.annotation.nowarn")
+    private val Message = """msg=bonsai(?::([a-z][a-z0-9-]*))?""".r
+
+    def run(tree: tpd.Tree): Unit = tree.foreachSubTree {
+      case definition: tpd.MemberDef if definition.symbol.exists =>
+        definition.symbol.annotations.filter(_.matches(Nowarn)).foreach(report(_))
+      case tpd.Typed(_, tpt) => annotations(tpt.tpe).foreach(report(_))
+      case _                 => ()
+    }
+
+    private def annotations(tpe: Type): List[Annotation] = tpe match {
+      case AnnotatedType(parent, annotation) => annotations(parent) ++
+          Option.when(annotation.matches(Nowarn))(annotation)
+      case _ => Nil
+    }
+
+    // The names the annotation suppresses, with `*` for every check, or nothing if any filter is not a bonsai one.
+    private def names(annotation: Annotation): Option[List[String]] =
+      annotation.argument(0).collect { case tpd.Literal(Constant(filters: String)) =>
+        filters.split('&').toList.map { filter =>
+          filter.trim match {
+            case Message(id) => Some(Option(id).getOrElse("*"))
+            case _           => None
+          }
+        }
+      }.filter(filters => filters.nonEmpty && filters.forall(_.isDefined)).map(_.flatten.distinct)
+
+    private def report(annotation: Annotation): Unit = names(annotation).foreach { ids =>
+      val tree     = annotation.tree
+      val source   = tree.source.content
+      val start    = source.lastIndexWhere(!_.isWhitespace, tree.span.start - 1)
+      val written  = if (start >= 0 && source(start) == '@') start else tree.span.start
+      val span     = Span(written, tree.span.end)
+      val literals = ids.map(id => if (id == "*") "\"bonsai\"" else s"\"bonsai:$id\"").mkString(", ")
+      // A filter naming no id, or this check's own, matches the tag of this report, so only an error escapes it. The
+      // message of the others must not name their id, or they would suppress it as well.
+      checks(
+        Check.NowarnSuppression,
+        "use @SuppressWarnings(Array(\"bonsai:<id>\")) instead of @nowarn; builds without bonsai report " +
+          "@nowarn as unused under -Wunused:nowarn",
+        tree.srcPos,
+        List(ActionPatch(tree.sourcePos.withSpan(span), s"@SuppressWarnings(Array($literals))")),
+        escalate = ids.exists(id => id == "*" || id == Check.NowarnSuppression.id)
+      )
+    }
+  }
 }
 
 /** Lints that need the types of expressions, which SemanticDB does not record: array comparisons, conversions to the
@@ -189,7 +306,7 @@ private class LintPhase(
     pass(Implied.Checks)(Implied(_).run(tree))
     pass(Concurrency.Checks)(Concurrency(_).traverse(tree))
     pass(Fields.Checks)(Fields(_).run(tree))
-    pass(Nowarns.Checks)(Nowarns(_).run(tree))
+    pass(LintPhase.Nowarns.Checks)(LintPhase.Nowarns(_).run(tree))
     pass(Lambdas.Checks)(Lambdas(_, hot, cold).run(tree))
     pass(Aliases.Checks)(Aliases(_).run(tree))
     pass(Bundles.Checks)(Bundles(_).run(tree))
@@ -199,7 +316,7 @@ private class LintPhase(
     pass(Lazies.Checks)(Lazies(_).run(tree))
     pass(RoundTrips.Checks)(RoundTrips(_).run(tree))
     pass(MethodValues.Checks)(MethodValues(_).run(tree))
-    pass(Bans.Checks)(Bans(_).run(tree))
+    pass(LintPhase.Bans.Checks)(LintPhase.Bans(_).run(tree))
     pass(Collections.Checks)(Collections(_).run(tree))
     pass(Defaults.Checks)(Defaults(_).run(tree))
     pass(PublicTypes.Checks)(PublicTypes(_).run(tree))

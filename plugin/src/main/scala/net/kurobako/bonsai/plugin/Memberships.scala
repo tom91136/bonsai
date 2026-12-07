@@ -10,7 +10,6 @@ import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
 private object Memberships {
-  val Checks: Set[Check] = Set(Check.InlineSetMembership)
 
   /** Whether a tree runs once each time the code around it runs, or once per iteration of a loop. */
   enum Repetition {

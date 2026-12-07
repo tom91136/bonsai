@@ -1,5 +1,6 @@
 package net.kurobako.bonsai.plugin
 
+import dotty.tools.dotc.ast.Trees as ast
 import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
@@ -12,6 +13,64 @@ import scala.collection.mutable
 
 private object Branches {
   val Checks: Set[Check] = Set(Check.IdenticalBranches, Check.RepeatedBranchCall)
+
+  /** Whether two typed trees are the same expression, the symbols they resolve to equal, up to the names of the values
+    * they bind: the binders of one tree stand for those of the other in the same position. Definitions of classes and
+    * types are never the same, and an inferred type must be equal, so overloads and instantiations that differ keep two
+    * trees apart.
+    */
+  private class Sameness(using Context) {
+    private val renamed = mutable.Map.empty[Symbol, Symbol]
+
+    def apply(left: tpd.Tree, right: tpd.Tree): Boolean = same(left, right)
+
+    /** Takes the value `left` for the value `right`, as when two patterns bind them. */
+    def rename(left: Symbol, right: Symbol): Sameness = {
+      if (left.exists && right.exists) renamed(left) = right
+      this
+    }
+
+    private def same(left: tpd.Tree, right: tpd.Tree): Boolean = (left eq right) ||
+      ((left, right) match {
+        case (a: tpd.Ident, b: tpd.Ident)   => reference(a.symbol, b.symbol, a.name == b.name)
+        case (a: tpd.Select, b: tpd.Select) => reference(a.symbol, b.symbol, a.name == b.name) &&
+          same(a.qualifier, b.qualifier)
+        case (a: tpd.This, b: tpd.This)         => a.symbol == b.symbol
+        case (a: tpd.Literal, b: tpd.Literal)   => a.const == b.const
+        case (a: tpd.TypeTree, b: tpd.TypeTree) => a.tpe =:= b.tpe
+        case (a: tpd.ValDef, b: tpd.ValDef)     =>
+          bind(a.symbol, b.symbol) && same(a.tpt, b.tpt) && same(a.rhs, b.rhs)
+        case (a: tpd.DefDef, b: tpd.DefDef) =>
+          bind(a.symbol, b.symbol) && values(a.paramss, b.paramss) && same(a.tpt, b.tpt) && same(a.rhs, b.rhs)
+        case (a: tpd.Bind, b: tpd.Bind)           => bind(a.symbol, b.symbol) && same(a.body, b.body)
+        case (_: (tpd.TypeDef | tpd.Template), _) => false
+        case _                                    =>
+          // Compiler trees are case classes of many shapes, compared field by field.
+          // scalafix:off BannedSyntax.product-traversal
+          left.getClass == right.getClass && values(left.productIterator.toList, right.productIterator.toList)
+        // scalafix:on BannedSyntax.product-traversal
+      })
+
+    private def values(left: List[Any], right: List[Any]): Boolean =
+      left.size == right.size && left.lazyZip(right).forall(value(_, _))
+
+    private def value(left: Any, right: Any): Boolean = (left, right) match {
+      case (a: ast.Tree[?], b: ast.Tree[?]) => same(a.asInstanceOf[tpd.Tree], b.asInstanceOf[tpd.Tree])
+      case (a: List[?], b: List[?])         => values(a, b)
+      case _                                => left == right
+    }
+
+    private def reference(left: Symbol, right: Symbol, named: Boolean): Boolean =
+      if (left.exists && right.exists) renamed.getOrElse(left, left) == right
+      else named && !left.exists && !right.exists
+
+    private def bind(left: Symbol, right: Symbol): Boolean = {
+      val ok = left.exists && right.exists && left.is(Flags.Mutable) == right.is(Flags.Mutable) &&
+        left.is(Flags.Lazy) == right.is(Flags.Lazy)
+      if (ok) renamed(left) = right
+      ok
+    }
+  }
 }
 
 /** Reports branches of an `if` chain, a `match` or the handlers of a `try` that run the same code: adjacent branches
@@ -91,7 +150,7 @@ private class Branches(checks: Checks)(using Context) {
   }
 
   private def same(left: tpd.Tree, right: tpd.Tree): Boolean = {
-    val sameness = Sameness()
+    val sameness = Branches.Sameness()
     !trivial(left) && sameness(Calls.peelInlined(left), Calls.peelInlined(right))
   }
 
@@ -190,19 +249,19 @@ private class Branches(checks: Checks)(using Context) {
     case other => pieces(other).map(Shape.Free(_))
   }
 
-  private def guarded(left: tpd.CaseDef, right: tpd.CaseDef, sameness: Sameness): Boolean =
+  private def guarded(left: tpd.CaseDef, right: tpd.CaseDef, sameness: Branches.Sameness): Boolean =
     (left.guard.isEmpty && right.guard.isEmpty) ||
       (!left.guard.isEmpty && !right.guard.isEmpty && Pures(left.guard) && sameness(left.guard, right.guard))
 
   private def alike(left: tpd.CaseDef, right: tpd.CaseDef): Boolean =
     (shape(left.pat), shape(right.pat)) match {
       case (Some(Shape.Bound(a, _)), Some(Shape.Bound(b, _))) =>
-        a.name == b.name && sameBody(left, right, Sameness().rename(a.symbol, b.symbol))
-      case (Some(_: Shape.Free), Some(_: Shape.Free)) => sameBody(left, right, Sameness())
+        a.name == b.name && sameBody(left, right, Branches.Sameness().rename(a.symbol, b.symbol))
+      case (Some(_: Shape.Free), Some(_: Shape.Free)) => sameBody(left, right, Branches.Sameness())
       case _                                          => false
     }
 
-  private def sameBody(left: tpd.CaseDef, right: tpd.CaseDef, sameness: Sameness): Boolean =
+  private def sameBody(left: tpd.CaseDef, right: tpd.CaseDef, sameness: Branches.Sameness): Boolean =
     guarded(left, right, sameness) && !trivial(left.body) &&
       sameness(Calls.peelInlined(left.body), Calls.peelInlined(right.body))
 
@@ -223,7 +282,7 @@ private class Branches(checks: Checks)(using Context) {
           case binder: tpd.Bind => Some(binder.symbol)
           case _                => None
         }
-        val sameness = Sameness()
+        val sameness = Branches.Sameness()
         fallback.pat match {
           case other: tpd.Bind => bound.foreach(sameness.rename(_, other.symbol))
           case _               => ()
@@ -320,12 +379,12 @@ private class Branches(checks: Checks)(using Context) {
           call.method == first.method && call.lists == first.lists && call.types.size == first.types.size &&
             call.types.lazyZip(first.types).forall(_ =:= _) &&
             call.receiver.isDefined == first.receiver.isDefined &&
-            call.receiver.zip(first.receiver).forall((left, right) => Sameness()(left, right))
+            call.receiver.zip(first.receiver).forall((left, right) => Branches.Sameness()(left, right))
         )
         if (alike) {
           val positions = first.arguments.indices
           val shared    = positions.filter(index =>
-            calls.tail.forall(call => Sameness()(first.arguments(index), call.arguments(index)))
+            calls.tail.forall(call => Branches.Sameness()(first.arguments(index), call.arguments(index)))
           ).toSet
           val differing = positions.filterNot(shared.contains)
           val varying   = differing.map(index => calls.map(_.arguments(index)))

@@ -11,6 +11,9 @@ import dotty.tools.dotc.core.Types.AnnotatedType
 import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.report
 import dotty.tools.dotc.reporting.CodeAction
+import dotty.tools.dotc.reporting.ErrorMessageID
+import dotty.tools.dotc.reporting.Message
+import dotty.tools.dotc.reporting.MessageKind
 import dotty.tools.dotc.rewrites.Rewrites
 import dotty.tools.dotc.rewrites.Rewrites.ActionPatch
 import dotty.tools.dotc.util.SourceFile
@@ -22,6 +25,20 @@ import java.nio.file.Paths
 import net.kurobako.bonsai.collections.*
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
+
+private object Checks {
+
+  /** A message with code actions for editors to offer. `-rewrite` applies them for lint warnings in some compilers
+    * only, so the checks apply them themselves.
+    */
+  private class Fixable(text: String, fixes: List[CodeAction])(using Context)
+      extends Message(ErrorMessageID.NoExplanationID) {
+    def kind: MessageKind                                 = MessageKind.NoKind
+    def msg(using Context): String                        = text
+    def explain(using Context): String                    = ""
+    override def actions(using Context): List[CodeAction] = fixes
+  }
+}
 
 /** Reports each check at its severity unless it is disabled, escalated to an error, kept as a warning by `nonfatal`, or
   * found in a mutation-testing copy of a source. The checks `overGenerated` holds skip generated code, which
@@ -91,7 +108,7 @@ private class Checks(
       else {
         val actions = Option.when(fix.nonEmpty && disjoint(fix))(CodeAction(s"fix ${check.id}", None, fix)).toList
         actions.foreach(Rewrites.applyAction)
-        report.warning(Fixable(tagged, actions), shown)
+        report.warning(Checks.Fixable(tagged, actions), shown)
       }
     }
   }

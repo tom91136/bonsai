@@ -1,5 +1,6 @@
 package net.kurobako.bonsai.plugin
 
+import dotty.tools.dotc.CompilationUnit
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Contexts.ctx
 import dotty.tools.dotc.plugins.PluginPhase
@@ -8,6 +9,20 @@ import net.kurobako.bonsai.collections.*
 import net.kurobako.bonsai.effects.*
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
+
+private object BonsaiPlugin {
+  private class RecordPhase(records: Records) extends PluginPhase {
+    val phaseName: String                 = "bonsai-record"
+    override val runsAfter: Set[String]   = Set("bonsai-lint", "acyclic")
+    override val runsBefore: Set[String]  = Set("pickler")
+    override def run(using Context): Unit = ()
+
+    override def runOn(units: List[CompilationUnit])(using Context): List[CompilationUnit] = {
+      records.write(units.filterNot(_.isJava))
+      units
+    }
+  }
+}
 
 class BonsaiPlugin extends StandardPlugin {
   val name        = "bonsai"
@@ -131,7 +146,7 @@ class BonsaiPlugin extends StandardPlugin {
         values("checked").toSet,
         optionFold
       )
-    ) ++ records.map(RecordPhase(_))
+    ) ++ records.map(BonsaiPlugin.RecordPhase(_))
   }
 
   /** The checks an option names: one by its id, or every check with `*`. */
