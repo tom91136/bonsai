@@ -91,6 +91,7 @@ private object Check {
   val RepeatedSubexpression: Check   = check("repeated-subexpression")
   val DiscardedEffectValue: Check    = check("discarded-effect-value")
   val DroppedFinaliser: Check        = check("dropped-finaliser")
+  val SkippedCompletion: Check       = check("skipped-completion")
   val ParallelArrays: Check          = check("parallel-arrays")
   val SlidingPair: Check             = check("sliding-pair")
   val ImpureDefault: Check           = check("impure-default")

@@ -564,6 +564,137 @@ class LintSuite extends FunSuite {
     assertEquals(tagged(found, "dropped-finaliser"), Nil, found.mkString("\n"))
   }
 
+  test("a Deferred completion reached only through an error handler of a forked effect is reported") {
+    val source =
+      """package cats.effect {
+        |  trait IO[A] {
+        |    def attempt: IO[Either[Throwable, A]]
+        |    def flatMap[B](f: A => IO[B]): IO[B]
+        |    def handleErrorWith[B](f: Throwable => IO[B]): IO[B]
+        |    def redeem[B](recover: Throwable => IO[B], map: A => IO[B]): IO[B]
+        |    def guaranteeCase(f: Outcome[A] => IO[Unit]): IO[A]
+        |    def bracketCase[B](use: A => IO[B])(release: (A, Outcome[B]) => IO[Unit]): IO[B]
+        |    def onCancel(finalizer: IO[Unit]): IO[A]
+        |    def start: IO[Fiber[A]]
+        |    def background: IO[Unit]
+        |    def void: IO[Unit]
+        |  }
+        |  class Fiber[A]
+        |  class Outcome[A]
+        |  object IO { val unit: IO[Unit] = ??? }
+        |  package kernel { trait Deferred[F[_], A] { def complete(a: A): F[Boolean] } }
+        |  package std { trait Supervisor[F[_]] { def supervise[A](fa: F[A]): F[Fiber[A]] } }
+        |}
+        |package app {
+        |  import cats.effect.IO
+        |  import cats.effect.kernel.Deferred
+        |  import cats.effect.std.Supervisor
+        |  object Workers {
+        |    def started(task: IO[Int], done: Deferred[IO, Either[Throwable, Int]]): IO[Unit] =
+        |      task.attempt.flatMap(done.complete(_).void).start.void
+        |    def supervised(supervisor: Supervisor[IO], task: IO[Int], done: Deferred[IO, Int]): IO[Unit] =
+        |      supervisor.supervise(task.handleErrorWith(_ => done.complete(0).void)).void
+        |    def redeemed(task: IO[Int], done: Deferred[IO, Option[Int]]): IO[Unit] =
+        |      task.redeem(_ => done.complete(None).void, value => done.complete(Some(value)).void).background
+        |  }
+        |}""".stripMargin
+    val reported = tagged(warnings(source), "skipped-completion")
+    assertEquals(reported.size, 4, reported.mkString("\n"))
+    assert(reported.forall(_.startsWith("the deferred is completed only")), reported)
+  }
+
+  test(
+    "a Deferred completion reached only through an error handler in an effect a constructor parameter forks is reported"
+  ) {
+    val source =
+      """package cats.effect {
+        |  trait IO[A] {
+        |    def attempt: IO[Either[Throwable, A]]
+        |    def flatMap[B](f: A => IO[B]): IO[B]
+        |    def start: IO[Fiber[A]]
+        |    def void: IO[Unit]
+        |  }
+        |  class Fiber[A]
+        |  package kernel { trait Deferred[F[_], A] { def complete(a: A): F[Boolean] } }
+        |  package std { trait Supervisor[F[_]] { def supervise[A](fa: F[A]): F[Fiber[A]] } }
+        |}
+        |package app {
+        |  import cats.effect.{Fiber, IO}
+        |  import cats.effect.kernel.Deferred
+        |  import cats.effect.std.Supervisor
+        |  class Leader private (
+        |      task: IO[Int],
+        |      detach: IO[Unit] => IO[Unit],
+        |      done: Deferred[IO, Either[Throwable, Int]]
+        |  ) {
+        |    def run: IO[Unit] = {
+        |      val leader = task.attempt.flatMap(done.complete(_).void)
+        |      detach(leader)
+        |    }
+        |  }
+        |  object Leader {
+        |    def started(task: IO[Int], done: Deferred[IO, Either[Throwable, Int]]): IO[Unit] =
+        |      new Leader(task, _.start.void, done).run
+        |    def supervised(supervisor: Supervisor[IO], task: IO[Int], done: Deferred[IO, Either[Throwable, Int]]): IO[Unit] =
+        |      new Leader(task, supervisor.supervise(_).void, done).run
+        |  }
+        |}""".stripMargin
+    val reported = tagged(warnings(source), "skipped-completion")
+    assertEquals(reported.size, 1, reported.mkString("\n"))
+  }
+
+  test("a completion on the main path, one guarded by a cancellation finaliser, and an unforked effect are accepted") {
+    val source =
+      """package cats.effect {
+        |  trait IO[A] {
+        |    def attempt: IO[Either[Throwable, A]]
+        |    def flatMap[B](f: A => IO[B]): IO[B]
+        |    def handleErrorWith[B](f: Throwable => IO[B]): IO[B]
+        |    def guaranteeCase(f: Outcome[A] => IO[Unit]): IO[A]
+        |    def bracketCase[B](use: A => IO[B])(release: (A, Outcome[B]) => IO[Unit]): IO[B]
+        |    def onCancel(finalizer: IO[Unit]): IO[A]
+        |    def start: IO[Fiber[A]]
+        |    def void: IO[Unit]
+        |  }
+        |  class Fiber[A]
+        |  class Outcome[A]
+        |  object IO { val unit: IO[Unit] = ??? }
+        |  package kernel { trait Deferred[F[_], A] { def complete(a: A): F[Boolean] } }
+        |}
+        |package app {
+        |  import cats.effect.IO
+        |  import cats.effect.kernel.Deferred
+        |  object Workers {
+        |    def mainPath(task: IO[Int], done: Deferred[IO, Int]): IO[Unit] =
+        |      task.flatMap(value => done.complete(value).void).start.void
+        |    def unforked(task: IO[Int], done: Deferred[IO, Either[Throwable, Int]]): IO[Unit] =
+        |      task.attempt.flatMap(done.complete(_).void)
+        |    def cancelled(task: IO[Int], done: Deferred[IO, Either[Throwable, Int]]): IO[Unit] =
+        |      task.attempt.flatMap(done.complete(_).void).onCancel(done.complete(Left(Throwable())).void).start.void
+        |    def guaranteed(task: IO[Int], done: Deferred[IO, Either[Throwable, Int]]): IO[Unit] =
+        |      task.attempt.flatMap(done.complete(_).void).guaranteeCase(_ => done.complete(Left(Throwable())).void).start.void
+        |    def bracketed(task: IO[Int], done: Deferred[IO, Either[Throwable, Int]]): IO[Unit] =
+        |      task.bracketCase(_ => task)((_, _) => IO.unit).attempt.flatMap(done.complete(_).void).start.void
+        |  }
+        |  class Pass private (
+        |      task: IO[Int],
+        |      after: IO[Unit] => IO[Unit],
+        |      done: Deferred[IO, Either[Throwable, Int]]
+        |  ) {
+        |    def run: IO[Unit] = {
+        |      val leader = task.attempt.flatMap(done.complete(_).void)
+        |      after(leader)
+        |    }
+        |  }
+        |  object Pass {
+        |    def plain(task: IO[Int], done: Deferred[IO, Either[Throwable, Int]]): IO[Unit] =
+        |      new Pass(task, identity, done).run
+        |  }
+        |}""".stripMargin
+    val found = tagged(warnings(source), "skipped-completion")
+    assertEquals(found, Nil, found.mkString("\n"))
+  }
+
   test("boundaries where an exception is the expected outcome are left alone") {
     val found = warnings(
       """import java.net.URI
