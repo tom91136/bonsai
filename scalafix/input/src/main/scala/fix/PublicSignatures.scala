@@ -37,3 +37,16 @@ object PublicSignatures {
 }
 
 def topLevelPublic(value: Any): Unit = () // assert: PublicSignatures.any-type
+
+trait PublicSource {
+  def fetch(key: String): (String, Int) // assert: PublicSignatures.tuple-type
+  def store(key: String, value: Any): Unit // assert: PublicSignatures.any-type
+  def resize(width: Int, height: Int, depth: Int): Unit // assert: PublicSignatures.primitive-run
+  def named(key: String): (name: String, size: Int)
+  protected def hidden(key: String): (String, Int)
+}
+
+object PublicWrapped {
+  def latest: Option[(String, Int)] = None
+  def all(pairs: Vector[(Long, Long)]): Int = pairs.size
+}

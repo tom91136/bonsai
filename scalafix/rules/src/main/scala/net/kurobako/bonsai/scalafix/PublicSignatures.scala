@@ -4,8 +4,10 @@ import scala.meta.*
 import scalafix.v1.*
 
 /** Public signatures that hide meaning in position or in the absence of a type: `Any` and `AnyRef`, tuples, and runs of
-  * three or more parameters of the same primitive or `String` type, unless they are axes in conventional order. Local
-  * definitions, and members of private ones, are not public.
+  * three or more parameters of the same primitive or `String` type, unless they are axes in conventional order. A tuple
+  * counts when it is the whole type of a parameter or result; one inside a type argument, such as `Vector[(Key, Row)]`,
+  * is left alone. Abstract declarations count as definitions do. Local definitions, and members of private ones, are
+  * not public.
   */
 class PublicSignatures extends SemanticRule("PublicSignatures") {
   private val untyped    = Set("scala/Any#", "scala/AnyRef#", "java/lang/Object#")
@@ -24,11 +26,18 @@ class PublicSignatures extends SemanticRule("PublicSignatures") {
   private val axes = List("x", "y", "z", "w")
 
   override def fix(using document: SemanticDocument): Patch = document.tree.collect {
-    case method: Defn.Def
-        if definitions.public(method.mods) && ancestry.reachable(method, method.mods) &&
-          !definitions.has[Mod.Override](method.mods) =>
-      val parameters = definitions.parameters(method)
-      val types      = parameters.flatMap(_.decltpe) ++ method.decltpe
+    case method: Defn.Def => checked(method, method.mods, method.paramClauseGroups, method.decltpe)
+    case method: Decl.Def => checked(method, method.mods, method.paramClauseGroups, Some(method.decltpe))
+  }.asPatch
+
+  private def checked(method: Tree, mods: List[Mod], groups: List[Member.ParamClauseGroup], result: Option[Type])(using
+      SemanticDocument
+  ): Patch =
+    if (!definitions.public(mods) || !ancestry.reachable(method, mods) || definitions.has[Mod.Override](mods))
+      Patch.empty
+    else {
+      val parameters = definitions.explicit(groups)
+      val types      = parameters.flatMap(_.decltpe) ++ result
       val any        = types.collect {
         case tpe if untyped(definitions.symbol(tpe).value) =>
           lint("any-type", "Any in a public signature gives up type checking at every call", tpe.pos)
@@ -53,5 +62,5 @@ class PublicSignatures extends SemanticRule("PublicSignatures") {
             )
         }
       (any ++ tuples ++ runs).asPatch
-  }.asPatch
+    }
 }
