@@ -481,16 +481,24 @@ object BonsaiPlugin extends AutoPlugin {
     StrictCount.compiler(problems.value, BonsaiArtifacts.fatalChecks, bonsaiNonfatal.value)
   }
 
+  // Aggregated projects bonsai does not run on, such as native toolchain builds, lack the JVM settings it reads.
+  private def enabledProjects: Def.Initialize[Task[Seq[ProjectRef]]] = Def.task {
+    val data = buildStructure.value.data
+    thisProjectRef.all(ScopeFilter(inAggregates(ThisProject))).value
+      .filter(ref => (ref / bonsaiEnabled).get(data).contains(true))
+  }
+
   // Aggregated projects share the logs of scalafix and the analysis, so the lints kept as warnings are those of any.
-  private def strictCounts: Def.Initialize[Task[StrictCount.Counts]] = Def.task {
-    val nonfatal = bonsaiNonfatal.all(ScopeFilter(inAggregates(ThisProject))).value.flatten.toSet
-    val compiler =
-      compilerFindings.all(ScopeFilter(inAggregates(ThisProject), inConfigurations(Compile, Test))).value.sum
-    StrictCount.Counts(
-      compiler,
-      StrictCount.scalafix(StrictCount.scalafixOutput(), keptLints(nonfatal).toSet),
-      StrictCount.analysis(StrictCount.analysisOutput())
-    )
+  private def strictCounts: Def.Initialize[Task[StrictCount.Counts]] = Def.taskDyn {
+    val compiled = ScopeFilter(inProjects(enabledProjects.value*), inConfigurations(Compile, Test))
+    Def.task {
+      val nonfatal = bonsaiNonfatal.all(ScopeFilter(inAggregates(ThisProject))).value.flatten.toSet
+      StrictCount.Counts(
+        compilerFindings.all(compiled).value.sum,
+        StrictCount.scalafix(StrictCount.scalafixOutput(), keptLints(nonfatal).toSet),
+        StrictCount.analysis(StrictCount.analysisOutput())
+      )
+    }
   }
 
   // judged on the options the compile itself gets, to which the build can still add after these settings
@@ -605,10 +613,8 @@ object BonsaiPlugin extends AutoPlugin {
 
   // Compiles what the analysis reads and writes its manifest, or prepares nothing when no project is analysed.
   private def prepare: Def.Initialize[Task[Option[Prepared]]] = Def.taskDyn {
-    // Aggregated projects bonsai does not run on, such as native toolchain builds, lack the JVM settings it reads.
     val data       = buildStructure.value.data
-    val candidates = thisProjectRef.all(ScopeFilter(inAggregates(ThisProject))).value
-      .filter(ref => (ref / bonsaiEnabled).get(data).contains(true))
+    val candidates = enabledProjects.value
     // The TASTy the analysis reads is Scala 3's, so Scala 2 projects, and cross-built ones while they build with
     // Scala 2, are left out.
     def version(ref: ProjectRef) = (ref / scalaVersion).get(data).getOrElse("")
