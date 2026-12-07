@@ -79,7 +79,7 @@ private class Chains(checks: Checks, hot: String => Boolean, optionFold: OptionF
     val ending = steps.lift(report.until) match {
       case None       => Conversions.get(steps(report.until - 1).result.name).map("." + _)
       case Some(next) =>
-        Option.when(Methods.Conversions(next.method) || Ops(next.method).exists(_.shape == Shape.Terminal))("")
+        Option.when(Methods.Conversions(next.method) || Ops(next.method).exists(_.shape == Ops.Op.Shape.Terminal))("")
     }
     val dotted = (report.from until report.until).forall(k => dot(lifted, lifted.bare(k).end))
     if (ending.isEmpty || !dotted || lifted.text(bare) != lifted.receiver(report.from)) Nil

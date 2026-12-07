@@ -423,7 +423,7 @@ class ChainLifterSuite extends munit.FunSuite {
     assertEquals(lifts("String run(String text) { return text.trim().toString(); }").get("run"), None)
   }
 
-  private def comparison(members: String): Option[Comparison] =
+  private def comparison(members: String): Option[Arg.Comparison] =
     only(members).chain.steps.last.args.headOption.flatMap(_.comparison)
 
   private def matching(predicate: String, element: String = "String", quantifier: String = "anyMatch"): String =
@@ -442,18 +442,18 @@ class ChainLifterSuite extends munit.FunSuite {
       "x -> x.equals(arrays.length)" -> "arrays.length"
     )
     forms.foreach { (predicate, constant) =>
-      assertEquals(comparison(matching(predicate)), Some(Comparison(equal = true, constant)), predicate)
+      assertEquals(comparison(matching(predicate)), Some(Arg.Comparison(equal = true, constant)), predicate)
     }
   }
 
   test("a negated equality test lowers to an inequality") {
     assertEquals(
       comparison(matching("x -> !x.equals(c)", quantifier = "allMatch")),
-      Some(Comparison(equal = false, "c"))
+      Some(Arg.Comparison(equal = false, "c"))
     )
     assertEquals(
       comparison(matching("x -> !Objects.equals(c, x)", quantifier = "allMatch")),
-      Some(Comparison(equal = false, "c"))
+      Some(Arg.Comparison(equal = false, "c"))
     )
     assertEquals(
       only(matching("x -> x.equals(c)", quantifier = "noneMatch")).chain.steps.map(_.method),

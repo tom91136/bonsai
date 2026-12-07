@@ -24,9 +24,9 @@ object Fn {
   }
 
   case class Compares(text: String, equal: Boolean, constant: String, assignable: Boolean = true) extends Fn {
-    def pure: Boolean                           = true
-    override def comparison: Option[Comparison] = Some(Comparison(equal, constant, assignable))
-    def applied(value: String): String          = text
+    def pure: Boolean                               = true
+    override def comparison: Option[Arg.Comparison] = Some(Arg.Comparison(equal, constant, assignable))
+    def applied(value: String): String              = text
   }
 
   case class Member(text: String, set: String) extends Fn {

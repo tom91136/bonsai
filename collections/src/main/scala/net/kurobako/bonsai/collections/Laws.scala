@@ -1,5 +1,7 @@
 package net.kurobako.bonsai.collections
 
+import Law.*
+
 /** The laws of collection chains, which the normaliser applies to a chain to find cheaper forms of it. */
 object Laws {
 

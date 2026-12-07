@@ -1,5 +1,6 @@
 package net.kurobako.bonsai.collections
 
+import Law.*
 import java.util.regex.Pattern
 
 /** The laws, in the order that breaks a tie between two of the same length. */
@@ -135,7 +136,7 @@ private[collections] object Catalogue {
   private def sameType(default: Arg, function: Arg): Boolean =
     default.valueType.exists(tpe => !Widening(tpe) && function.resultType.contains(tpe))
 
-  private def comparison(hit: Hit, at: Int, equal: Boolean): Option[Comparison] =
+  private def comparison(hit: Hit, at: Int, equal: Boolean): Option[Arg.Comparison] =
     single(hit, at).flatMap(_.comparison).filter(_.equal == equal)
 
   /** The constant of an equality test, or an inequality test, that `contains` takes on the receiver: any on a strict
@@ -243,7 +244,7 @@ private[collections] object Catalogue {
       applies = notString(_),
       rewrite = Some((_, receiver) => s"$receiver.$method"),
       message = _ => s"use $method instead of a size comparison with zero",
-      java = Some(JavaForm(
+      java = Some(Law.JavaForm(
         _ => s"use $emptied instead of a size comparison with zero",
         Some((_, receiver) => s"${negation(check.negated)}$receiver.isEmpty()"),
         _.receiver.strict
@@ -261,7 +262,7 @@ private[collections] object Catalogue {
       s"${negation(!check.negated != negated)}$receiver.${quantifier(hit)}(${hit.args(0).head.text})"
     },
     message = hit => s"use ${quantifier(hit)} instead of ${hit.method(0)} and a size comparison with zero",
-    java = Some(JavaForm(
+    java = Some(Law.JavaForm(
       _ => s"use ${check.matcher} instead of filter and a count compared with zero",
       Some((hit, receiver) => s"$receiver.${check.matcher}(${hit.args(0).head.text})"),
       hit => hit.method(0) == "filter" && pure(hit)
@@ -323,7 +324,7 @@ private[collections] object Catalogue {
     idiom = idiom,
     applies = applies,
     message = message,
-    java = Some(JavaForm(message, Some(render)))
+    java = Some(Law.JavaForm(message, Some(render)))
   )
 
   /** A stream of a collection searched for the elements equal to a constant, or the ones that differ from it, which
@@ -384,7 +385,7 @@ private[collections] object Catalogue {
         if (Set("isEmpty", "isNone")(hit.method(1))) s"!$exists" else exists
       },
       message = _ => "use exists for find and an emptiness check",
-      java = Some(JavaForm(
+      java = Some(Law.JavaForm(
         hit => s"use ${matchOf(hit)} for filter, findFirst and ${presence(hit)}",
         Some((hit, receiver) => s"$receiver.${matchOf(hit)}(${hit.args(0).head.text})"),
         hit => Set("isDefined", "isEmpty")(hit.method(1))
@@ -429,7 +430,7 @@ private[collections] object Catalogue {
       into = "min",
       applies = hit => (hit.method(0) == "sorted") == hit.args(0).isEmpty,
       message = hit => s"${hit.method(0)} then ${hit.method(1)} sorts every element; ${oneMinMax(hit.method(1))}",
-      java = Some(JavaForm(
+      java = Some(Law.JavaForm(
         _ => "sorted then findFirst sorts every element; min compares in one pass",
         Some { (hit, receiver) =>
           val order = hit.args(0).headOption.fold("Comparator.naturalOrder()")(_.text)
@@ -696,7 +697,7 @@ private[collections] object Catalogue {
       applies = _.receiver.single,
       rewrite = Some((hit, receiver) => s"$receiver.${noneCheck(hit)}"),
       message = hit => s"use ${noneCheck(hit)} for a check against None",
-      java = Some(JavaForm(
+      java = Some(Law.JavaForm(
         hit => s"use ${presenceCall(present(hit))} instead of !${presenceCall(!present(hit))}",
         Some((hit, receiver) => s"$receiver.${presenceCall(present(hit))}")
       ))
@@ -750,7 +751,7 @@ private[collections] object Catalogue {
       into = "join",
       idiom = true,
       message = reduction(_),
-      java = Some(JavaForm(reduction(_)))
+      java = Some(Law.JavaForm(reduction(_)))
     ),
     javaOnly(
       "java9-collection-factory",

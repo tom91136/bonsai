@@ -1,5 +1,14 @@
 package net.kurobako.bonsai.collections
 
+object Arg {
+
+  /** A function that tests its parameter for equality with a value (`equal`) or for inequality, where `constant` is the
+    * source of a value that is the same on every call, cannot throw and does not mention the parameter, and
+    * `assignable` when its type conforms to the parameter's, so a method that takes the element accepts it.
+    */
+  case class Comparison(equal: Boolean, constant: String, assignable: Boolean = true)
+}
+
 /** An argument of a step, or the receiver of a chain, with what its front end knows of it. `pure` holds when calling it
   * has no effect a rewrite could reorder, repeat or drop; front ends say so only when they know.
   */
@@ -13,7 +22,7 @@ trait Arg {
   def literal: Option[Any]    = None
 
   /** The equality test against a constant the function is, if it is one. */
-  def comparison: Option[Comparison] = None
+  def comparison: Option[Arg.Comparison] = None
 
   /** The source of the set whose `contains` the function is, if it is one. */
   def membership: Option[String] = None

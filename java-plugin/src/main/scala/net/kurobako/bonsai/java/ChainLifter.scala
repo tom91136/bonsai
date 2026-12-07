@@ -48,7 +48,7 @@ object ChainLifter {
       val pure: Boolean,
       override val identity: Boolean,
       override val literal: Option[Any],
-      override val comparison: Option[Comparison] = None
+      override val comparison: Option[Arg.Comparison] = None
   ) extends Arg {
     def applied(value: String): String = if (identity) value else s"($text).apply($value)"
   }
@@ -466,7 +466,7 @@ object ChainLifter {
     * `equals` or `Objects.equals` of the parameter and a constant, negated or not. Arrays are compared by identity, so
     * the elements and the constant are not arrays.
     */
-  private def comparison(context: Context, path: TreePath): Option[Comparison] =
+  private def comparison(context: Context, path: TreePath): Option[Arg.Comparison] =
     path.getLeaf match {
       case lambda: LambdaExpressionTree
           if lambda.getParameters.size == 1 && lambda.getBodyKind == LambdaExpressionTree.BodyKind.EXPRESSION &&
@@ -479,7 +479,7 @@ object ChainLifter {
             objectEquals(context.trees.getElement(path)) =>
         val qualifier = TreePath(path, reference.getQualifierExpression)
         Option.unless(context.trees.getElement(qualifier).isInstanceOf[TypeElement])(qualifier).flatMap(
-          constant(context, _, "").map(Comparison(equal = true, _))
+          constant(context, _, "").map(Arg.Comparison(equal = true, _))
         )
       case _ => None
     }
@@ -491,15 +491,15 @@ object ChainLifter {
       case _ => false
     }
 
-  private def equality(context: Context, path: TreePath, parameter: String): Option[Comparison] = {
+  private def equality(context: Context, path: TreePath, parameter: String): Option[Arg.Comparison] = {
     def sub(tree: ExpressionTree): TreePath = TreePath(path, tree)
     def isParameter(tree: ExpressionTree)   = Lints.unparenthesised(tree) match {
       case name: IdentifierTree => name.getName.contentEquals(parameter)
       case _                    => false
     }
-    def against(first: ExpressionTree, second: ExpressionTree): Option[Comparison] =
-      if (isParameter(first)) constant(context, sub(second), parameter).map(Comparison(equal = true, _))
-      else if (isParameter(second)) constant(context, sub(first), parameter).map(Comparison(equal = true, _))
+    def against(first: ExpressionTree, second: ExpressionTree): Option[Arg.Comparison] =
+      if (isParameter(first)) constant(context, sub(second), parameter).map(Arg.Comparison(equal = true, _))
+      else if (isParameter(second)) constant(context, sub(first), parameter).map(Arg.Comparison(equal = true, _))
       else None
     path.getLeaf match {
       case parenthesized: ParenthesizedTree => equality(context, sub(parenthesized.getExpression), parameter)

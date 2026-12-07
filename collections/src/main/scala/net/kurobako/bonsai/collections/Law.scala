@@ -1,5 +1,28 @@
 package net.kurobako.bonsai.collections
 
+import Law.*
+import Ops.*
+
+object Law {
+
+  /** The steps a law matched, which start at `from` in `chain`, and what they cost before and after the law. */
+  private[collections] case class Hit(chain: Chain, from: Int, steps: Vector[Step], before: Cost, after: Cost) {
+    def until: Int                = from + steps.size
+    def receiver: Kind            = steps.head.receiver
+    def method(k: Int): String    = steps(k).method
+    def args(k: Int): Vector[Arg] = steps(k).args
+    def names: String             = steps.map(_.method).mkString(" then ")
+    def gain: String              = Cost.gain(before, after)
+  }
+
+  /** How a law reads in Java: what it says, the rewrite where Java has one, and when it holds there. */
+  private[collections] case class JavaForm(
+      message: Hit => String,
+      rewrite: Option[(Hit, String) => String] = None,
+      applies: Hit => Boolean = _ => true
+  )
+}
+
 /** A law over a window of adjacent steps, as data: the methods each step may be, or one slot the `repeat`s of which
   * make a run of two or more; `applies` for what must hold for it to take the steps; `speaks` for what must hold for it
   * to say anything of them, where a law that takes steps and stays silent keeps them from the laws after it; `into`,
@@ -30,7 +53,7 @@ private[collections] case class Law(
     deferred: Boolean = false,
     analysed: Boolean = false,
     viewable: Boolean = false,
-    java: Option[JavaForm] = None,
+    java: Option[Law.JavaForm] = None,
     spelling: Option[OptionFold] = None
 ) {
 
@@ -49,7 +72,7 @@ private[collections] case class Law(
   def outcome(hit: Hit): Outcome = {
     val saving  = analysed && Cost.improves(hit.before, hit.after)
     val written = java.filter(_.applies(hit)).map { form =>
-      Java(
+      Outcome.Java(
         form.message(hit),
         form.rewrite.filter(_ => rewritable(hit)).map(render => receiver => render(hit, receiver))
       )

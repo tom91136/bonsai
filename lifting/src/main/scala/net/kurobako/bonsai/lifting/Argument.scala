@@ -59,7 +59,7 @@ private[lifting] object Argument {
           case tpd.Literal(constant) => Fixed(constant.tag)
           case _                     => stable(value) && free(value, symbol)
         }
-        Option.when(fixed)(Comparison(name.toString == "==", Texts.of(value), assignable(value, symbol)))
+        Option.when(fixed)(Arg.Comparison(name.toString == "==", Texts.of(value), assignable(value, symbol)))
       case _ => None
     }
     val membership = (body, parameter) match {
@@ -369,7 +369,7 @@ private[lifting] class Argument(
     override val identity: Boolean,
     override val projection: Option[Int],
     override val literal: Option[Any],
-    override val comparison: Option[Comparison],
+    override val comparison: Option[Arg.Comparison],
     override val membership: Option[String],
     override val inspects: Option[String],
     override val destructures: Option[String],

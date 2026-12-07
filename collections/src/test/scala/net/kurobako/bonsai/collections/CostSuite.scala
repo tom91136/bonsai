@@ -1,6 +1,7 @@
 package net.kurobako.bonsai.collections
 
 import Fixtures.*
+import Ops.*
 
 class CostSuite extends munit.FunSuite {
 
