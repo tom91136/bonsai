@@ -269,10 +269,11 @@ object Members {
   }
 
   /** Members of objects that need nothing else of their object and that one other type of the build uses, and nothing
-    * else, not even their own object.
+    * else, not even their own object. Members of one name that the type reads from several objects stay, as it has room
+    * for one of them.
     */
-  private def misplaced(members: Vector[Member], nodes: Map[String, Node], live: String => Boolean): Vector[Finding] =
-    members.view.filter(member =>
+  private def misplaced(members: Vector[Member], nodes: Map[String, Node], live: String => Boolean): Vector[Finding] = {
+    val moves = members.filter(member =>
       member.detachable && member.public && !member.test && !member.overriding &&
         !member.inherited && live(member.node)
     ).flatMap { member =>
@@ -280,16 +281,22 @@ object Members {
         case Vector(user)
             if !Node.within(nodes, user, member.node) && !Node.within(nodes, member.node, user) &&
               nodes.get(user).exists(node => !node.test) =>
-          at(
-            nodes,
-            member,
-            Finding.Rule.MisplacedMember,
-            s"${member.short} is used only by ${Finding.simple(user)}; move it there",
-            Finding.Level.Info
-          ).filterNot(_.suppressedBy(member.suppressed))
+          Some(member -> user)
         case _ => None
       }
-    }.toVector
+    }
+    def named(member: Member, user: String) = user -> Finding.simple(member.name.takeWhile(_ != '('))
+    val owners = moves.groupMap(named(_, _))((member, _) => member.node).view.mapValues(_.distinct.size).toMap
+    moves.filter((member, user) => owners(named(member, user)) == 1).flatMap((member, user) =>
+      at(
+        nodes,
+        member,
+        Finding.Rule.MisplacedMember,
+        s"${member.short} is used only by ${Finding.simple(user)}; move it there",
+        Finding.Level.Info
+      ).filterNot(_.suppressedBy(member.suppressed))
+    )
+  }
 
   private def drifting(member: Member): Boolean =
     member.unlisted && member.public && !member.test && !member.inherited && member.users.isEmpty

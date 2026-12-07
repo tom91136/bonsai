@@ -916,6 +916,21 @@ class MembersSuite extends AnalysisSuite {
     )
   }
 
+  test("members of one name that a type reads from several objects stay where they are") {
+    val found = findings(Seq(
+      entry("println(Runner().run)"),
+      "Tools.scala" ->
+        """object First { def checks: Int = 1 }
+          |object Second { def checks: Int = 2 }
+          |object Third { def only: Int = 3 }
+          |class Runner { def run: Int = First.checks + Second.checks + Third.only }""".stripMargin
+    ))
+    assertFinding(found, "misplaced-member", "Third.only is used only by Runner")(using Finding.Level.Info)
+    assertNoFinding(found)(finding =>
+      finding.rule == Finding.Rule.MisplacedMember && !finding.detail.startsWith("Third.only")
+    )
+  }
+
   test("a member that refers to its own object through this stays in it") {
     val found = findings(Seq(
       entry("println(Worker().run + Pair().run)"),
