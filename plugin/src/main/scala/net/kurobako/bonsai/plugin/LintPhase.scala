@@ -184,6 +184,7 @@ private class LintPhase(
     pass(Repeats.Checks)(Repeats(_).run(tree))
     pass(Exceptions.Checks)(Exceptions(_, partials, throwing.value).run(tree))
     pass(Effects.Checks)(Effects(_).run(tree))
+    pass(Releases.Checks)(Releases(_).run(tree))
     pass(Implied.Checks)(Implied(_).run(tree))
     pass(Concurrency.Checks)(Concurrency(_).traverse(tree))
     pass(Fields.Checks)(Fields(_).run(tree))

@@ -495,6 +495,75 @@ class LintSuite extends FunSuite {
     assertEquals(tagged(found, "discarded-effect-value"), Nil, found.mkString("\n"))
   }
 
+  test("a Resource.allocated release action that is projected away, bound to a wildcard, or dropped is reported") {
+    val source =
+      """package cats.effect {
+        |  trait IO[+A] {
+        |    def unsafeRunSync(): A
+        |    def flatMap[B](f: A => IO[B]): IO[B]
+        |  }
+        |  trait Resource[+A] {
+        |    def allocated: IO[(A, IO[Unit])]
+        |    def use[B](f: A => IO[B]): IO[B]
+        |  }
+        |  object IO { def pure[A](a: A): IO[A] = ??? }
+        |}
+        |package app {
+        |  import cats.effect.{IO, Resource}
+        |  object Lints {
+        |    extension [A](io: IO[A]) def run: A = io.unsafeRunSync()
+        |    def projected(archive: Resource[Int]): Int = archive.allocated.run._1
+        |    def wildcarded(archive: Resource[Int]): Int = {
+        |      val (opened, _) = archive.allocated.run
+        |      opened
+        |    }
+        |    def generated(archive: Resource[Int]): IO[Int] =
+        |      archive.allocated.flatMap { case (opened, _) => IO.pure(opened) }
+        |    def dropped(archive: Resource[Int]): Unit = {
+        |      archive.allocated.run
+        |      ()
+        |    }
+        |  }
+        |}""".stripMargin
+    val found    = warnings(source)
+    val reported = tagged(found, "dropped-finaliser")
+    assertEquals(reported.size, 4, found.mkString("\n"))
+    assert(reported.forall(_.startsWith("allocated drops")), reported)
+  }
+
+  test("a release action kept, a resource used, and a pair passed to an adapter are accepted") {
+    val found = warnings(
+      """package cats.effect {
+        |  trait IO[+A] { def unsafeRunSync(): A }
+        |  trait Resource[+A] {
+        |    def allocated: IO[(A, IO[Unit])]
+        |    def use[B](f: A => IO[B]): IO[B]
+        |  }
+        |  object IO { def pure[A](a: A): IO[A] = ??? }
+        |}
+        |package app {
+        |  import cats.effect.{IO, Resource}
+        |  final class Handle(pair: (Int, IO[Unit]))
+        |  object Lints {
+        |    extension [A](io: IO[A]) def run: A = io.unsafeRunSync()
+        |    def kept(archive: Resource[Int]): Int = {
+        |      val (opened, release) = archive.allocated.run
+        |      release.run
+        |      opened
+        |    }
+        |    def whole(archive: Resource[Int]): (Int, IO[Unit]) = archive.allocated.run
+        |    def stored(archive: Resource[Int]): Int = {
+        |      val pair = archive.allocated.run
+        |      pair._1
+        |    }
+        |    def managed(archive: Resource[Int]): Int = archive.use(opened => IO.pure(opened)).run
+        |    def adapted(archive: Resource[Int]): Handle = Handle(archive.allocated.run)
+        |  }
+        |}""".stripMargin
+    )
+    assertEquals(tagged(found, "dropped-finaliser"), Nil, found.mkString("\n"))
+  }
+
   test("boundaries where an exception is the expected outcome are left alone") {
     val found = warnings(
       """import java.net.URI
