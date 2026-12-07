@@ -931,6 +931,19 @@ class MembersSuite extends AnalysisSuite {
     )
   }
 
+  test("a member in a source directory beside that of its only user stays, as the build compiles it apart") {
+    val found = findings(Seq(
+      entry("println(demo.Runner().run)"),
+      "scala/demo/Runner.scala" -> "package demo\nclass Runner { def run: Int = Shim.only + Near.close }",
+      "scala/demo/Near.scala"   -> "package demo\nobject Near { def close: Int = 1 }",
+      "scala-3/demo/Shim.scala" -> "package demo\nobject Shim { def only: Int = 3 }"
+    ))
+    assertFinding(found, "misplaced-member", "Near.close is used only by Runner")(using Finding.Level.Info)
+    assertNoFinding(found)(finding =>
+      finding.rule == Finding.Rule.MisplacedMember && !finding.detail.startsWith("Near.close")
+    )
+  }
+
   test("a member that refers to its own object through this stays in it") {
     val found = findings(Seq(
       entry("println(Worker().run + Pair().run)"),

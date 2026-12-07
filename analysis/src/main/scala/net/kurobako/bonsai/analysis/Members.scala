@@ -275,7 +275,8 @@ object Members {
 
   /** Members of objects that need nothing else of their object and that one other type of the build uses, and nothing
     * else, not even their own object. Members of one name that the type reads from several objects stay, as it has room
-    * for one of them.
+    * for one of them, and so does a member in a source directory beside that of its user, which the build compiles once
+    * per version or platform.
     */
   private def misplaced(members: Vector[Member], nodes: Map[String, Node], live: String => Boolean): Vector[Finding] = {
     val moves = members.filter(member =>
@@ -285,7 +286,8 @@ object Members {
       member.users.map(_.node).toVector match {
         case Vector(user)
             if !Node.within(nodes, user, member.node) && !Node.within(nodes, member.node, user) &&
-              nodes.get(user).exists(node => !node.test) =>
+              nodes.get(user).exists(node => !node.test) &&
+              Node.root(nodes, member.node).forall(root => Node.root(nodes, user).forall(_ == root)) =>
           Some(member -> user)
         case _ => None
       }
