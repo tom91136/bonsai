@@ -20,7 +20,9 @@ object Structures {
     */
   case class Concrete(name: String, node: String, unconstructed: Boolean, parents: Vector[String])
 
-  /** A member of an object, with the other members of that object its body names and the build types it uses. */
+  /** A member of an object, or a method of a class, with the other members of its owner its body names and the build
+    * types it uses.
+    */
   case class Member(name: String, owner: String, node: String, siblings: Set[String], types: Set[String])
 
   /** The data of an enum whose every case a dispatch maps to its own implementation of `parent`: the constructor
@@ -55,6 +57,7 @@ object Structures {
         Vector.empty,
         Vector.empty,
         Vector.empty,
+        Vector.empty,
         Map.empty,
         Counterparts.Model.empty,
         Vector.empty,
@@ -71,6 +74,7 @@ object Structures {
       applied: Vector[Applied],
       concretes: Vector[Concrete],
       members: Vector[Member],
+      classMembers: Vector[Member],
       dispatches: Vector[Dispatch],
       extents: Map[String, Int],
       counterparts: Counterparts.Model,
@@ -87,6 +91,7 @@ object Structures {
       applied.filterNot(found => named(found.node)),
       concretes.filterNot(found => named(found.node)),
       members.filterNot(found => named(found.node)),
+      classMembers.filterNot(found => named(found.node)),
       dispatches.filterNot(found => named(found.node)),
       extents.filterNot((key, _) => named(key)),
       counterparts.excluding(named),
@@ -103,6 +108,7 @@ object Structures {
       applied ++ other.applied,
       concretes ++ other.concretes,
       members ++ other.members,
+      classMembers ++ other.classMembers,
       dispatches ++ other.dispatches,
       extents ++ other.extents,
       counterparts.joined(other.counterparts),
@@ -113,21 +119,22 @@ object Structures {
     )
   }
 
-  private val MinimumFamily = 3
-  private val MinimumSide   = 3
-  private val MinimumGroup  = 2
-  private val Tiny          = 10
-  private val Small         = 60
-  private val Tied          = 120
-  private val Callers       = 3
-  private val Takes         = 2
-  private val Launchers     = Set("main", "run")
-  private val Shown         = 4
+  private val MinimumFamily     = 3
+  private val MinimumSide       = 3
+  private val MinimumGroup      = 2
+  private val MinimumClassGroup = 4
+  private val Tiny              = 10
+  private val Small             = 60
+  private val Tied              = 120
+  private val Callers           = 3
+  private val Takes             = 2
+  private val Launchers         = Set("main", "run")
+  private val Shown             = 4
 
   def findings(model: Model, graph: Graph): Vector[Finding] = {
     val nodes = graph.nodes
     stutters(model.stutters, nodes) ++ stale(model.mentions, nodes) ++ families(model.applied, nodes) ++
-      packages(graph) ++ bases(model.concretes, nodes) ++ disjoint(model.members, nodes) ++
+      packages(graph) ++ bases(model.concretes, nodes) ++ disjoint(model.members, model.classMembers, nodes) ++
       satellites(model, graph) ++ dispatches(model.dispatches, nodes) ++
       Counterparts.findings(model.counterparts, nodes) ++ Wrappers.findings(model.bypasses, nodes)
   }
@@ -248,39 +255,80 @@ object Structures {
     }.toVector
   }
 
-  /** Objects whose members fall into groups that never name each other and use different types. */
-  private def disjoint(members: Vector[Member], nodes: Map[String, Node]): Vector[Finding] =
-    members.groupBy(_.owner).toVector.sortBy(_._1).flatMap { (owner, declared) =>
-      val names = declared.map(_.name).toSet
-      val links =
-        declared.flatMap(member => member.siblings.collect { case sibling if names(sibling) => member.name -> sibling })
-      val adjacent  = (links ++ links.map(_.swap)).groupMap(_._1)(_._2)
-      val component = names.toVector.sorted.foldLeft(Map.empty[String, Set[String]]) { (found, name) =>
-        if (found.contains(name)) found
-        else {
-          val connected = Graph.reachable(adjacent.getOrElse(_, Vector.empty), Set(name))
-          found ++ connected.map(_ -> connected)
-        }
-      }
-      val groups = declared.groupBy(member => component(member.name)).values.toVector.map { group =>
-        (group.map(_.name).distinct.sorted, group.flatMap(_.types).toSet)
-      }.filter((names, types) => names.size >= MinimumGroup && types.nonEmpty).sortBy(_._1.head)
-      val separate = groups.size >= 2 && groups.combinations(2).forall {
-        case Vector((_, left), (_, right)) => (left & right).isEmpty
-        case _                             => true
-      }
-      Option.when(separate)(()).flatMap(_ =>
+  /** Objects and classes whose members fall into groups that never name each other and use different types. */
+  private def disjoint(
+      members: Vector[Member],
+      classMembers: Vector[Member],
+      nodes: Map[String, Node]
+  ): Vector[Finding] =
+    members.groupBy(_.owner).toVector.sortBy(_._1).flatMap { (_, declared) =>
+      partitions(declared, MinimumGroup, shared = false).flatMap { (head, groups) =>
         Finding.at(
           nodes,
-          declared.head.node,
+          head.node,
           Finding.Rule.DisjointObject,
-          s"object ${Finding.simple(owner)} holds ${groups.size} groups of members that never use each other and use " +
-            s"different types (${groups.map((names, _) => names.take(Shown).mkString("{", ", ", "}")).mkString(", ")}); " +
-            "split it, or move each group next to what it uses",
+          s"object ${Finding.simple(head.owner)} holds ${groups.size} groups of members that never use each other and " +
+            s"use different types (${summary(groups)}); split it, or move each group next to what it uses",
           Finding.Level.Info
         )
-      )
+      }
+    } ++ classMembers.groupBy(_.owner).toVector.sortBy(_._1).flatMap { (_, declared) =>
+      partitions(declared, MinimumClassGroup, shared = true).flatMap { (head, groups) =>
+        Finding.at(
+          nodes,
+          head.node,
+          Finding.Rule.DisjointClass,
+          s"class ${Finding.simple(head.owner)} holds ${groups.size} groups of methods that never call each other and " +
+            s"use different types (${summary(groups)}); split it, or move each group next to what it uses",
+          Finding.Level.Info
+        )
+      }
     }
+
+  /** The groups `declared` falls into when at least two hold `minimum` members and no two use a common type. Methods
+    * that share a type are one group when `shared` is set, as a class's methods over one row type are.
+    */
+  private def partitions(
+      declared: Vector[Member],
+      minimum: Int,
+      shared: Boolean
+  ): Option[(Member, Vector[(Vector[String], Set[String])])] = {
+    val names = declared.map(_.name).toSet
+    val links =
+      declared.flatMap(member => member.siblings.collect { case sibling if names(sibling) => member.name -> sibling })
+    val sharing =
+      if (!shared) Vector.empty
+      else
+        declared
+          .flatMap(member => member.types.toVector.map(used => member.name -> used))
+          .groupMap(_._2)(_._1)
+          .values
+          .flatMap(members =>
+            members.combinations(2).flatMap {
+              case Vector(left, right) => Vector(left -> right, right -> left)
+              case _                   => Vector.empty
+            }
+          )
+    val adjacent  = (links ++ links.map(_.swap) ++ sharing).groupMap(_._1)(_._2)
+    val component = names.toVector.sorted.foldLeft(Map.empty[String, Set[String]]) { (found, name) =>
+      if (found.contains(name)) found
+      else {
+        val connected = Graph.reachable(adjacent.getOrElse(_, Vector.empty), Set(name))
+        found ++ connected.map(_ -> connected)
+      }
+    }
+    val groups = declared.groupBy(member => component(member.name)).values.toVector.map { group =>
+      (group.map(_.name).distinct.sorted, group.flatMap(_.types).toSet)
+    }.filter((found, types) => found.size >= minimum && types.nonEmpty).sortBy(_._1.head)
+    val separate = groups.size >= 2 && groups.combinations(2).forall {
+      case Vector((_, left), (_, right)) => (left & right).isEmpty
+      case _                             => true
+    }
+    Option.when(separate)(declared.head -> groups)
+  }
+
+  private def summary(groups: Vector[(Vector[String], Set[String])]): String =
+    groups.map((names, _) => names.take(Shown).mkString("{", ", ", "}")).mkString(", ")
 
   private case class Move(node: String, why: String, host: Option[String], entry: Boolean)
 

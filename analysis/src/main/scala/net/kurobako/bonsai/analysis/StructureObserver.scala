@@ -130,25 +130,27 @@ private[analysis] class StructureObserver(
   import StructureObserver.*
   import symbols.*
 
-  private val stuttering  = mutable.Map.empty[Symbol, (String, String)]
-  private val echoes      = mutable.Map.empty[Symbol, Int]
-  private val spelled     = mutable.Map.empty[String, mutable.Set[String]]
-  private val spliced     = mutable.Set.empty[Span]
-  private val applied     = mutable.ArrayBuffer.empty[Structures.Applied]
-  private val built       = mutable.Map.empty[Symbol, Int]
-  private val grouped     = mutable.ArrayBuffer.empty[Structures.Member]
-  private val detached    = mutable.Set.empty[Symbol]
-  private val nested      = mutable.Map.empty[(String, String), Set[String]]
-  private val dispatched  = mutable.ArrayBuffer.empty[Structures.Dispatch]
-  private val extents     = mutable.Map.empty[String, (Int, Int)]
-  private val named       = mutable.ArrayBuffer.empty[(String, String, String, String, Node)]
-  private val typed       = mutable.ArrayBuffer.empty[(String, Node)]
-  private val mirrors     = mutable.ArrayBuffer.empty[Counterparts.Mirror]
-  private val signed      = mutable.Set.empty[Structures.Signature]
-  private val wrapping    = Wrappers(symbols, lines)
-  private val apartBuilt  = mutable.Map.empty[String, Int]
-  private val apartEchoes = mutable.Map.empty[(String, String), Int]
-  private var received    = StructureObserver.Evidence.empty // scalafix:ok DisableSyntax.var
+  private val stuttering   = mutable.Map.empty[Symbol, (String, String)]
+  private val echoes       = mutable.Map.empty[Symbol, Int]
+  private val spelled      = mutable.Map.empty[String, mutable.Set[String]]
+  private val spliced      = mutable.Set.empty[Span]
+  private val applied      = mutable.ArrayBuffer.empty[Structures.Applied]
+  private val built        = mutable.Map.empty[Symbol, Int]
+  private val grouped      = mutable.ArrayBuffer.empty[Structures.Member]
+  private val classed      = mutable.ArrayBuffer.empty[Structures.Member]
+  private val dependencies = mutable.Map.empty[Symbol, Set[String]]
+  private val detached     = mutable.Set.empty[Symbol]
+  private val nested       = mutable.Map.empty[(String, String), Set[String]]
+  private val dispatched   = mutable.ArrayBuffer.empty[Structures.Dispatch]
+  private val extents      = mutable.Map.empty[String, (Int, Int)]
+  private val named        = mutable.ArrayBuffer.empty[(String, String, String, String, Node)]
+  private val typed        = mutable.ArrayBuffer.empty[(String, Node)]
+  private val mirrors      = mutable.ArrayBuffer.empty[Counterparts.Mirror]
+  private val signed       = mutable.Set.empty[Structures.Signature]
+  private val wrapping     = Wrappers(symbols, lines)
+  private val apartBuilt   = mutable.Map.empty[String, Int]
+  private val apartEchoes  = mutable.Map.empty[(String, String), Int]
+  private var received     = StructureObserver.Evidence.empty // scalafix:ok DisableSyntax.var
 
   private def elsewhere(symbol: Symbol)(using Context): Boolean = foreign.nonEmpty && output(symbol).exists(foreign)
 
@@ -223,44 +225,31 @@ private[analysis] class StructureObserver(
           val within = (qualifiedName(cls.owner), cls.name.stripModuleClassSuffix.toString)
           nested(within) = nested.getOrElse(within, Set.empty) ++ reached(template, cls.owner).map(_.name.toString)
         }
-        if (!cls.is(Flags.ModuleClass))
+        if (!cls.is(Flags.ModuleClass)) {
+          val fields = cls.asClass.paramAccessors ++ template.body.collect {
+            case value: tpd.ValDef if value.symbol.owner == cls => value.symbol
+          }
+          val types = mutable.Set.empty[String]
+          fields.foreach(field => usedTypes(field.info)(used => named(used).foreach(types += _)))
+          dependencies(cls) = types.toSet
           cls.asClass.paramAccessors.filter(field =>
             !field.is(Flags.Private) && stutters(cls.name.toString, field.name.toString)
           ).foreach(field => stuttering(field) = (qualifiedName(cls), info.name))
+        }
       }
     }
 
   /** Records a member of an object with what its definition names: whether it names anything else of its object, and
-    * for an object that is neither a companion nor an instance, the members and types it names.
+    * for an object that is neither a companion nor an instance, the members and types it names. A method of a class,
+    * which a class holds when its methods form separate designs, is recorded with the build types it uses apart from
+    * those its owner holds as constructor parameters and fields.
     */
   def group(member: Symbol, definition: tpd.ValOrDefDef)(using Context): Unit = {
     val owner = member.owner
-    if (
-      owner.is(Flags.ModuleClass) && !owner.isTopLevelDefinitionsObject &&
-      !member.isOneOf(Flags.Synthetic | Flags.Module) && !member.isConstructor &&
-      !member.name.is(DefaultGetterName) && !member.allOverriddenSymbols.hasNext
-    )
+    if (objectGrouped(owner, member))
       nodeOf(member).foreach { info =>
-        val siblings   = reached(definition, owner).filter(_ != member).map(_.name.toString)
-        val uses       = mutable.Set.empty[Symbol]
-        val types      = mutable.Set.empty[String]
-        val qualifiers = mutable.Set.empty[tpd.Tree]
-        val selves     = ThisTypes(uses += _)
-        definition.foreachSubTree { tree =>
-          tree match {
-            case tpd.Select(qualifier, _) if qualifier.tpe.widen.typeSymbol.is(Flags.ModuleClass) =>
-              qualifiers += qualifier
-            case Thrown(thrown)                => qualifiers ++= created(thrown)
-            case tpd.CaseDef(pattern, _, body) => qualifiers ++= caught(pattern, body)
-            case _                             => ()
-          }
-          usedTypes(tree.tpe) { used =>
-            uses += used
-            if (!qualifiers(tree) && used != owner) named(used).foreach(types += _)
-          }
-          selves.traverse(tree.tpe)
-        }
-        if (siblings.isEmpty && !uses(owner)) detached += member
+        val (siblings, types, usesOwner) = usage(member, definition)
+        if (siblings.isEmpty && !usesOwner) detached += member
         if (
           !info.test && !owner.companionClass.exists && !implementing(owner) &&
           !owner.asClass.derivesFrom(requiredClass("scala.Enumeration"))
@@ -270,9 +259,57 @@ private[analysis] class StructureObserver(
             qualifiedName(owner),
             info.name,
             siblings,
-            types.toSet
+            types.flatMap(used => named(used))
           )
       }
+    else if (classGrouped(owner, member))
+      nodeOf(member).foreach { info =>
+        val (siblings, types, _) = usage(member, definition)
+        val domain               = types.flatMap(used => key(used)) -- dependencies.getOrElse(owner, Set.empty)
+        if (!info.test && domain.nonEmpty)
+          classed += Structures.Member(
+            member.name.toString,
+            qualifiedName(owner),
+            info.name,
+            siblings,
+            domain
+          )
+      }
+  }
+
+  private def objectGrouped(owner: Symbol, member: Symbol)(using Context): Boolean =
+    owner.is(Flags.ModuleClass) && !owner.isTopLevelDefinitionsObject &&
+      !member.isOneOf(Flags.Synthetic | Flags.Module) && !member.isConstructor &&
+      !member.name.is(DefaultGetterName) && !member.allOverriddenSymbols.hasNext
+
+  private def classGrouped(owner: Symbol, member: Symbol)(using Context): Boolean =
+    owner.isClass && !owner.is(Flags.ModuleClass) && !owner.is(Flags.Trait) && !owner.isAnonymousClass &&
+      member.is(Flags.Method) && !member.isOneOf(Flags.Synthetic | Flags.Module) && !member.isConstructor &&
+      !member.name.is(DefaultGetterName) && !member.allOverriddenSymbols.hasNext
+
+  /** The members of the owner `member` names, the types it uses, and whether it names the owner itself. */
+  private def usage(member: Symbol, definition: tpd.ValOrDefDef)(using Context): (Set[String], Set[Symbol], Boolean) = {
+    val owner      = member.owner
+    val siblings   = reached(definition, owner).filter(_ != member).map(_.name.toString)
+    val uses       = mutable.Set.empty[Symbol]
+    val types      = mutable.Set.empty[Symbol]
+    val qualifiers = mutable.Set.empty[tpd.Tree]
+    val selves     = ThisTypes(uses += _)
+    definition.foreachSubTree { tree =>
+      tree match {
+        case tpd.Select(qualifier, _) if qualifier.tpe.widen.typeSymbol.is(Flags.ModuleClass) =>
+          qualifiers += qualifier
+        case Thrown(thrown)                => qualifiers ++= created(thrown)
+        case tpd.CaseDef(pattern, _, body) => qualifiers ++= caught(pattern, body)
+        case _                             => ()
+      }
+      usedTypes(tree.tpe) { used =>
+        uses += used
+        if (!qualifiers(tree) && used != owner) types += used
+      }
+      selves.traverse(tree.tpe)
+    }
+    (siblings, types.toSet, uses(owner))
   }
 
   private object Thrown {
@@ -664,6 +701,7 @@ private[analysis] class StructureObserver(
       applied.toVector,
       concretes,
       grouped.toVector.map(member => member.copy(siblings = nestedUses(member.owner, member.siblings))),
+      classed.toVector,
       dispatched.toVector,
       extents.view.mapValues((start, end) => end - start + 1).toMap,
       Counterparts.Model(mirrors.toVector, families),

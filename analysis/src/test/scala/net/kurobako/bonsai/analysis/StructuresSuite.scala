@@ -282,6 +282,153 @@ class StructuresSuite extends AnalysisSuite {
     assertEquals(of(found, Finding.Rule.DisjointObject), Vector.empty)
   }
 
+  test("a class whose methods over different rows share only its fields holds two designs") {
+    val found = findings(Seq(
+      "Kinds.scala" ->
+        """case class WorkRow(id: Long)
+          |case class BookmarkRow(id: Long)
+          |class Database
+          |case class Shared(version: Int)
+          |case class Ledger(version: Int)""".stripMargin,
+      "Archive.scala" ->
+        """class Archive(database: Database, shared: Shared) {
+          |  private val ledger = Ledger(1)
+          |  def saveWork(row: WorkRow): WorkRow = {
+          |    database.toString; shared.toString; ledger.toString; saveWorkTags(row)
+          |  }
+          |  def saveWorkTags(row: WorkRow): WorkRow = { ledger.toString; saveWorkMedia(row) }
+          |  def saveWorkMedia(row: WorkRow): WorkRow = saveWorkComments(row)
+          |  def saveWorkComments(row: WorkRow): WorkRow = row
+          |  def saveBookmarks(row: BookmarkRow): BookmarkRow = {
+          |    database.toString; shared.toString; ledger.toString; bookmarks(row)
+          |  }
+          |  def bookmarks(row: BookmarkRow): BookmarkRow = { ledger.toString; saveFollows(BookmarkRow(row.id)); row }
+          |  def saveFollows(row: BookmarkRow): BookmarkRow = follows(row)
+          |  def follows(row: BookmarkRow): BookmarkRow = row
+          |}""".stripMargin
+    ))
+    assertEquals(
+      of(found, Finding.Rule.DisjointClass),
+      Vector(
+        "class Archive holds 2 groups of methods that never call each other and use different types " +
+          "({bookmarks, follows, saveBookmarks, saveFollows}, {saveWork, saveWorkComments, saveWorkMedia, saveWorkTags})"
+      )
+    )
+    assertFinding(found, "disjoint-class", "class Archive")(using Finding.Level.Info)
+  }
+
+  test("methods of a class that call each other across the groups are one design") {
+    val found = findings(Seq(
+      "Kinds.scala" ->
+        """case class WorkRow(id: Long)
+          |case class BookmarkRow(id: Long)
+          |class Database""".stripMargin,
+      "Archive.scala" ->
+        """class Archive(database: Database) {
+          |  def saveWork(row: WorkRow): WorkRow = {
+          |    database.toString; tags(row); saveBookmarks(BookmarkRow(row.id)); row
+          |  }
+          |  def tags(row: WorkRow): WorkRow = row
+          |  def saveWorkMedia(row: WorkRow): WorkRow = row
+          |  def saveWorkTags(row: WorkRow): WorkRow = row
+          |  def saveBookmarks(row: BookmarkRow): BookmarkRow = { database.toString; bookmarks(row) }
+          |  def bookmarks(row: BookmarkRow): BookmarkRow = row
+          |  def saveFollows(row: BookmarkRow): BookmarkRow = row
+          |  def follows(row: BookmarkRow): BookmarkRow = row
+          |}""".stripMargin
+    ))
+    assertEquals(of(found, Finding.Rule.DisjointClass), Vector.empty)
+  }
+
+  test("methods of a class that share a domain type are not split") {
+    val found = findings(Seq(
+      "Kinds.scala" ->
+        """case class WorkRow(id: Long)
+          |case class NovelRow(id: Long)
+          |case class BookmarkRow(id: Long)
+          |case class FollowRow(id: Long)
+          |case class Token(value: Long)
+          |class Database""".stripMargin,
+      "Archive.scala" ->
+        """class Archive(database: Database) {
+          |  def saveWork(token: Token): WorkRow = saveWorkTags(token)
+          |  def saveWorkTags(token: Token): WorkRow = WorkRow(token.value)
+          |  def saveNovel(token: Token): NovelRow = saveNovelTags(token)
+          |  def saveNovelTags(token: Token): NovelRow = NovelRow(token.value)
+          |  def saveBookmarks(token: Token): BookmarkRow = saveBookmarkTags(token)
+          |  def saveBookmarkTags(token: Token): BookmarkRow = BookmarkRow(token.value)
+          |  def saveFollows(token: Token): FollowRow = saveFollowTags(token)
+          |  def saveFollowTags(token: Token): FollowRow = FollowRow(token.value)
+          |}""".stripMargin
+    ))
+    assertEquals(of(found, Finding.Rule.DisjointClass), Vector.empty)
+  }
+
+  test("a class with fewer than four methods in a group is not split") {
+    val found = findings(Seq(
+      "Kinds.scala" ->
+        """case class WorkRow(id: Long)
+          |case class BookmarkRow(id: Long)
+          |class Database""".stripMargin,
+      "Archive.scala" ->
+        """class Archive(database: Database) {
+          |  def saveWork(row: WorkRow): WorkRow = { database.toString; tags(row) }
+          |  def tags(row: WorkRow): WorkRow = row
+          |  def saveWorkMedia(row: WorkRow): WorkRow = row
+          |  def saveWorkTags(row: WorkRow): WorkRow = row
+          |  def saveBookmarks(row: BookmarkRow): BookmarkRow = { database.toString; bookmarks(row) }
+          |  def bookmarks(row: BookmarkRow): BookmarkRow = row
+          |  def saveFollows(row: BookmarkRow): BookmarkRow = row
+          |}""".stripMargin
+    ))
+    assertEquals(of(found, Finding.Rule.DisjointClass), Vector.empty)
+  }
+
+  test("route handlers that share a viewer are not split") {
+    val found = findings(Seq(
+      "Kinds.scala" ->
+        """case class Viewer(id: Long)
+          |case class Library(name: String)
+          |case class WorkRow(id: Long)
+          |case class NovelRow(id: Long)""".stripMargin,
+      "ApiRoutes.scala" ->
+        """class ApiRoutes(library: Library) {
+          |  def illusts(viewer: Viewer): Vector[WorkRow] = { library.toString; illustsFor(viewer) }
+          |  def illustsFor(viewer: Viewer): Vector[WorkRow] = { viewer.toString; Vector.empty }
+          |  def illustDetails(viewer: Viewer): Vector[WorkRow] = illusts(viewer)
+          |  def illustPages(viewer: Viewer): Vector[WorkRow] = illustDetails(viewer)
+          |  def novels(viewer: Viewer): Vector[NovelRow] = { library.toString; novelsFor(viewer) }
+          |  def novelsFor(viewer: Viewer): Vector[NovelRow] = { viewer.toString; Vector.empty }
+          |  def novelDetails(viewer: Viewer): Vector[NovelRow] = novels(viewer)
+          |  def novelPages(viewer: Viewer): Vector[NovelRow] = novelDetails(viewer)
+          |}""".stripMargin
+    ))
+    assertEquals(of(found, Finding.Rule.DisjointClass), Vector.empty)
+  }
+
+  test("an object of two member groups is a disjoint-object, never a disjoint-class") {
+    val found = findings(Seq(
+      "Kinds.scala" ->
+        """case class WorkRow(id: Long)
+          |case class NovelRow(id: Long)
+          |case class BookmarkRow(id: Long)
+          |case class FollowRow(id: Long)""".stripMargin,
+      "Codec.scala" ->
+        """object Codec {
+          |  def readWork(row: WorkRow): WorkRow = readWorkTag(row)
+          |  def readWorkTag(row: WorkRow): WorkRow = row
+          |  def readNovel(row: NovelRow): NovelRow = readNovelTag(row)
+          |  def readNovelTag(row: NovelRow): NovelRow = row
+          |  def readBookmark(row: BookmarkRow): BookmarkRow = readBookmarkTag(row)
+          |  def readBookmarkTag(row: BookmarkRow): BookmarkRow = row
+          |  def readFollow(row: FollowRow): FollowRow = readFollowTag(row)
+          |  def readFollowTag(row: FollowRow): FollowRow = row
+          |}""".stripMargin
+    ))
+    assertEquals(of(found, Finding.Rule.DisjointClass), Vector.empty)
+    assertEquals(of(found, Finding.Rule.DisjointObject).size, 1)
+  }
+
   test("groups of methods that take and return String, without calling each other, are not split") {
     val found = findings(Seq(
       "Text.scala" ->

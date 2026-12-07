@@ -112,6 +112,7 @@ object Finding {
     val PackageSplitCandidate: Rule   = rule("package-split-candidate")
     val BaseClassSingleSubclass: Rule = rule("base-class-single-subclass")
     val DisjointObject: Rule          = rule("disjoint-object")
+    val DisjointClass: Rule           = rule("disjoint-class")
     val MisplacedMember: Rule         = rule("misplaced-member")
     val HiddenParameter: Rule         = rule("hidden-parameter")
     val SatelliteType: Rule           = rule("satellite-type")
