@@ -13,6 +13,7 @@ import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeBounds
 import net.kurobako.bonsai.effects.*
 import net.kurobako.bonsai.lifting.*
+import scala.annotation.tailrec
 import scala.collection.mutable
 
 private object Effects {
@@ -139,6 +140,25 @@ private class Effects(checks: Checks)(using Context) {
       )
     }
 
+  /** Whether the effect a call is made on comes straight from `attempt`. Dropping that error is swallowing it on
+    * purpose, which `discarded-effect-error` reports where it is not a finaliser.
+    */
+  private def attempted(function: tpd.Tree): Boolean = {
+    @tailrec
+    def named(tree: tpd.Tree): Boolean = unwrapImplicits(Calls.peelInlined(tree)) match {
+      case tpd.Apply(wrapper, List(inner))
+          if wrapper.symbol.exists &&
+            (wrapper.symbol.isOneOf(Flags.GivenOrImplicit) || wrapper.symbol.name.toString.endsWith("Ops")) =>
+        named(inner)
+      case other => other.symbol.exists && other.symbol.name.toString == "attempt"
+    }
+    val receiver = Calls.selected(function).map(_.qualifier).orElse(unwrapImplicits(function) match {
+      case tpd.Apply(_, List(inner)) => Some(inner)
+      case _                         => None
+    })
+    receiver.exists(named(_))
+  }
+
   /** Whether dropping a value of `tpe` drops a reported failure rather than an ordinary result. */
   private def failure(tpe: Type)(using Context): Boolean = {
     val widened = tpe.widen.dealias
@@ -192,20 +212,26 @@ private class Effects(checks: Checks)(using Context) {
         case _ => ()
       }
 
+    private def dropped(function: tpd.Tree, accepted: String => Boolean): Option[(String, String, Type)] =
+      effectCall(function).filter((operation, _, value) =>
+        accepted(operation) && failure(value) && !attempted(function)
+      )
+
     private def combined(application: tpd.Apply, function: tpd.Tree): Unit =
-      effectCall(function).filter((operation, _, value) => Combining(operation) && failure(value)).foreach {
-        (operation, constructor, value) => report(application, operation, constructor, value)
-      }
+      dropped(function, Combining).foreach((operation, constructor, value) =>
+        report(application, operation, constructor, value)
+      )
 
     private def replaced(application: tpd.Apply, function: tpd.Tree): Unit =
-      effectCall(function)
-        .filter((operation, _, value) => operation == "as" && application.args.sizeIs == 1 && failure(value))
-        .foreach((operation, constructor, value) => report(application, operation, constructor, value))
+      if (application.args.sizeIs == 1)
+        dropped(function, _ == "as").foreach((operation, constructor, value) =>
+          report(application, operation, constructor, value)
+        )
 
     private def voided(select: tpd.Select): Unit =
-      effectCall(select)
-        .filter((operation, _, value) => operation == "void" && failure(value))
-        .foreach((operation, constructor, value) => report(select, operation, constructor, value))
+      dropped(select, _ == "void").foreach((operation, constructor, value) =>
+        report(select, operation, constructor, value)
+      )
 
     private def traversed(application: tpd.Apply, function: tpd.Tree): Unit =
       operation(function).filter(_ == "traverse_").foreach { _ =>

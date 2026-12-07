@@ -450,6 +450,7 @@ class LintSuite extends FunSuite {
       found.mkString("\n")
     )
     assert(swallowed.forall(_.contains("@SuppressWarnings(Array(\"bonsai:discarded-effect-error\"))")), swallowed)
+    assertEquals(lines(found, "discarded-effect-value"), Nil, found.mkString("\n"))
   }
 
   test("best-effort cleanup in Resource release, guarantee, onFinalize, and Deferred.complete is accepted") {
@@ -491,6 +492,7 @@ class LintSuite extends FunSuite {
         |}""".stripMargin
     )
     assertEquals(tagged(found, "discarded-effect-error").size, 1, found.mkString("\n"))
+    assertEquals(tagged(found, "discarded-effect-value"), Nil, found.mkString("\n"))
   }
 
   test("boundaries where an exception is the expected outcome are left alone") {
