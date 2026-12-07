@@ -72,6 +72,27 @@ object ExplicitNew {
   object Guarded {
     def apply(value: Int): Guarded = new Guarded(value.max(0))
   }
+
+  class Boxed[A](val values: List[A]) {
+    def appended(value: A): Boxed[A] = new Boxed(values :+ value)
+  }
+  object Boxed {
+    def apply[A](value: A): Boxed[A] = new Boxed(List(value))
+  }
+  val boxed: Boxed[Int] = new Boxed(List(1))
+
+  class Chain[A](val value: A) {
+    def again: Chain[A] = new Chain(value) // assert: BannedSyntax.explicit-new
+  }
+
+  def local(): Int = {
+    object Pair {
+      val First = new Pair(1, 2)
+    }
+    case class Pair(left: Int, right: Int)
+    val outside = new Pair(3, 4) // assert: BannedSyntax.explicit-new
+    Pair.First.left + outside.right
+  }
 }
 
 object ShadowedNew {

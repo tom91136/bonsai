@@ -28,15 +28,34 @@ class BannedSyntax extends SemanticRule("BannedSyntax") {
   private def definesApply(companion: Symbol)(using SemanticDocument): Boolean =
     definitions.declares(companion, "apply")
 
-  // SemanticDB records no occurrence for the type after new when its type argument is inferred.
-  private def constructed(term: Term.New)(using SemanticDocument): Symbol = {
+  // SemanticDB records no occurrence for the type after new when its type argument is inferred, so the type is taken
+  // from the definition the expression sits in, or from another mention of its name in the file.
+  private def constructed(term: Term.New)(using document: SemanticDocument): Symbol = {
     val symbol = definitions.symbol(term.init.tpe)
     if (!symbol.isNone) symbol
-    else
+    else {
+      val name = term.init.tpe.syntax
       ancestry.ancestors(term).collectFirst {
-        case owner: Defn.Object if owner.name.value == term.init.tpe.syntax =>
-          definitions.classOf(owner.name.symbol)
-      }.getOrElse(symbol)
+        case owner: Defn.Object if owner.name.value == name               => definitions.classOf(owner.name.symbol)
+        case owner: (Defn.Class | Defn.Trait) if owner.name.value == name => owner.name.symbol
+      }.orElse(document.tree.collect {
+        case mention: Type.Name if mention.value == name && !mention.symbol.isNone => mention.symbol
+      }.headOption).getOrElse(symbol)
+    }
+  }
+
+  // the companion of a local class has a symbol of its own numbering, so it is found by name in the scopes around
+  private def companionOf(term: Term.New, created: Symbol)(using SemanticDocument): Symbol =
+    if (!created.isLocal) definitions.companion(created)
+    else
+      ancestry.ancestors(term).flatMap(scope => scope :: scope.children).collectFirst {
+        case module: Defn.Object if named(term).contains(module.name.value) => module.name.symbol
+      }.getOrElse(Symbol.None)
+
+  private def named(term: Term.New): Option[String] = term.init.tpe match {
+    case Type.Apply.After_4_6_0(Type.Name(name), _) => Some(name)
+    case Type.Name(name)                            => Some(name)
+    case _                                          => None
   }
 
   private def definesTerm(tree: Tree, name: String): Boolean = tree match {
@@ -48,25 +67,17 @@ class BannedSyntax extends SemanticRule("BannedSyntax") {
     case _ => false
   }
 
-  private def shadowed(term: Term.New): Boolean = {
-    val constructor = term.init.tpe match {
-      case Type.Apply.After_4_6_0(tpe, _) => tpe
-      case tpe                            => tpe
-    }
-    constructor match {
-      case Type.Name(name) =>
-        ancestry.ancestors(term).exists(ancestor =>
-          definesTerm(ancestor, name) || ancestor.children.exists(definesTerm(_, name))
-        )
-      case _ => false
-    }
-  }
+  private def shadowed(term: Term.New): Boolean = named(term).exists(name =>
+    ancestry.ancestors(term).exists(ancestor =>
+      definesTerm(ancestor, name) || ancestor.children.exists(definesTerm(_, name))
+    )
+  )
 
   // A case class's synthetic apply takes the constructor's arguments, so outside its companion creator application
   // reaches the same code, while inside a companion with a custom apply only new reaches the constructor.
   private def constructs(term: Term.New)(using SemanticDocument): Boolean = {
     val created   = constructed(term)
-    val companion = definitions.companion(created)
+    val companion = companionOf(term, created)
     val reachable = !definitions.info(created).exists(_.isCase) || ancestry.ancestors(term).exists {
       case owner: Defn.Object => owner.name.symbol == companion
       case _                  => false
