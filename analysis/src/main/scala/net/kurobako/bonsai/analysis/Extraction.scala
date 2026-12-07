@@ -540,6 +540,7 @@ object Extraction {
     )
   }
 
+  @SuppressWarnings(Array("bonsai:identical-cases"))
   private enum Owned(val collector: Collector.Outcome) {
     case Twin(own: Collector.Outcome, stands: String => Boolean)    extends Owned(own)
     case Copy(group: Collector.Outcome, repeats: String => Boolean) extends Owned(group)

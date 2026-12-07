@@ -593,6 +593,7 @@ object Purity {
       * In what a method returns for any call, a placeholder stands for a parameter or a binding of the receiver, and an
       * expression that needs to know what one holds is deferred to the call.
       */
+    @SuppressWarnings(Array("bonsai:identical-cases"))
     private enum Value {
       case Object(cls: Symbol, bindings: Map[Symbol, Value])
       case Function(facts: Facts, frame: Frame)

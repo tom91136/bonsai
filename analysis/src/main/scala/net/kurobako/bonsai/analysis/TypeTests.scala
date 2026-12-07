@@ -26,6 +26,7 @@ object TypeTests {
   case class Row(name: String, shown: String, fields: Vector[Atom])
 
   /** Where a value passed to a method parameter comes from. */
+  @SuppressWarnings(Array("bonsai:identical-cases"))
   enum Origin {
 
     /** An element of the `productIterator` or `productElement` of a method's `Product` parameter. */
