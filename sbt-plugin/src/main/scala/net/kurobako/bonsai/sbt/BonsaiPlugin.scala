@@ -4,6 +4,7 @@ import java.util.regex.Pattern
 import lmcoursier.CoursierDependencyResolution
 import sbt.*
 import sbt.Keys.*
+import sbt.internal.inc.Analysis
 import sbt.librarymanagement.DependencyResolution
 import scalafix.sbt.ScalafixPlugin
 import scalafix.sbt.ScalafixPlugin.autoImport.*
@@ -236,6 +237,13 @@ object BonsaiPlugin extends AutoPlugin {
     case _        => BonsaiMode.Relaxed
   }
 
+  private def title(mode: String): String = mode match {
+    case "relaxed" => "Relaxed"
+    case "strict"  => "Strict"
+    case "audit"   => "Audit"
+    case other     => other
+  }
+
   override def globalSettings: Seq[Setting[?]] = Seq(
     bonsaiMode :=
       ModeResolution.fromEnvironment(
@@ -265,7 +273,7 @@ object BonsaiPlugin extends AutoPlugin {
           val requested = ModeResolution.parse(raw, "bonsaiCheck").fold(Compat.fail, identity)
           if (requested != active) {
             state.log.info(s"bonsai: switching from $active mode to $requested mode")
-            (s"set ThisBuild / bonsaiMode := BonsaiMode.${ModeResolution.title(requested)}" :: steps :::
+            (s"set ThisBuild / bonsaiMode := BonsaiMode.${title(requested)}" :: steps :::
               closing(requested)) ::: state
           } else {
             state.log.info(s"bonsai: $active mode")
@@ -455,8 +463,22 @@ object BonsaiPlugin extends AutoPlugin {
     BanLints.getOrElse(id, Seq(id))
   )
 
+  private def compiledPaths: Def.Initialize[Task[(Seq[String], Seq[String])]] = Def.task {
+    val converter = fileConverter.value
+    val relations = compile.value.asInstanceOf[Analysis].relations
+    (
+      relations.allSources.toSeq.map(entry => converter.toPath(entry).toString).sorted,
+      relations.allProducts.toSeq.map(entry => converter.toPath(entry).toString).sorted
+    )
+  }
+
+  /** The messages of the warnings the compiler reported for this configuration. */
+  private def problems: Def.Initialize[Task[Seq[String]]] = Def.task {
+    compile.value.asInstanceOf[Analysis].infos.allInfos.values.toSeq.flatMap(_.getReportedProblems.toSeq.map(_.message))
+  }
+
   private def compilerFindings: Def.Initialize[Task[Int]] = Def.task {
-    StrictCount.compiler(Analyses.problems.value, BonsaiArtifacts.fatalChecks, bonsaiNonfatal.value)
+    StrictCount.compiler(problems.value, BonsaiArtifacts.fatalChecks, bonsaiNonfatal.value)
   }
 
   // Aggregated projects share the logs of scalafix and the analysis, so the lints kept as warnings are those of any.
@@ -615,7 +637,7 @@ object BonsaiPlugin extends AutoPlugin {
     else Def.task {
       skipped.foreach(streams.value.log.info(_))
       val entries = Def.task {
-        val (compiled, products) = Analyses.compiled.value
+        val (compiled, products) = compiledPaths.value
         val _                    = resources.value
         val id                   = thisProject.value.id
         val name                 = configuration.value.name

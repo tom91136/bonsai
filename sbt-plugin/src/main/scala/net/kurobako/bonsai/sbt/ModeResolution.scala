@@ -9,13 +9,6 @@ private[sbt] object ModeResolution {
     else Left(s"$source must be one of ${Modes.mkString(", ")}, not $raw")
   }
 
-  def title(mode: String): String = mode match {
-    case "relaxed" => "Relaxed"
-    case "strict"  => "Strict"
-    case "audit"   => "Audit"
-    case other     => other
-  }
-
   def fromEnvironment(property: Option[String], env: Option[String], ci: Boolean): Either[String, (String, String)] =
     property match {
       case Some(raw) => parse(raw, "-Dbonsai.mode").map(_ -> "from -Dbonsai.mode")
