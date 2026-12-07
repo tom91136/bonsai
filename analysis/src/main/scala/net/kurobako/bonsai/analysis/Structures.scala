@@ -231,12 +231,17 @@ object Structures {
       subclasses.getOrElse(concrete.name, Vector.empty) match {
         // A test double extends what main code constructs elsewhere.
         case Vector(only) if test(only.node) == test(concrete.node) && !nodes.get(concrete.node).exists(_.exported) =>
+          val name = Finding.simple(concrete.name)
           Finding.at(
             nodes,
             concrete.node,
             Finding.Rule.BaseClassSingleSubclass,
-            s"${Finding.simple(concrete.name)} is never constructed itself and only ${Finding.simple(only.name)} extends it; merge them, " +
-              s"or give ${Finding.simple(concrete.name)} a parameter for what ${Finding.simple(only.name)} adds"
+            if (only.name == concrete.name)
+              s"$name is never constructed itself and only its companion object extends it; " +
+                "move its members into the object and drop the class"
+            else
+              s"$name is never constructed itself and only ${Finding.simple(only.name)} extends it; merge them, " +
+                s"or give $name a parameter for what ${Finding.simple(only.name)} adds"
           )
         case _ => None
       }

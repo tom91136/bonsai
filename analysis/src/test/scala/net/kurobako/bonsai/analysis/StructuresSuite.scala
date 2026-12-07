@@ -190,6 +190,22 @@ class StructuresSuite extends AnalysisSuite {
     )
   }
 
+  test("a class only its companion object extends is told to become that object") {
+    val found = findings(Seq(
+      "Commands.scala" ->
+        """class Commands(backend: String) { def all: Seq[String] = Seq(backend) }
+          |object Commands extends Commands("http")
+          |object Main { def main(args: Array[String]): Unit = println(Commands.all) }""".stripMargin
+    ))
+    assertEquals(
+      found.collect { case finding if finding.rule == Finding.Rule.BaseClassSingleSubclass => finding.detail },
+      Vector(
+        "Commands is never constructed itself and only its companion object extends it; " +
+          "move its members into the object and drop the class"
+      )
+    )
+  }
+
   test("an object whose members fall into groups that never meet holds two designs") {
     val found = findings(Seq(
       "Kinds.scala" -> "case class Token(text: String)\ncase class Page(lines: Vector[String])",
