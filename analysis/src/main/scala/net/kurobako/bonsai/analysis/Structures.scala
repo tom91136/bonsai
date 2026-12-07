@@ -134,7 +134,8 @@ object Structures {
   def findings(model: Model, graph: Graph): Vector[Finding] = {
     val nodes = graph.nodes
     stutters(model.stutters, nodes) ++ stale(model.mentions, nodes) ++ families(model.applied, nodes) ++
-      packages(graph) ++ bases(model.concretes, nodes) ++ disjoint(model.members, model.classMembers, nodes) ++
+      packages(graph) ++ bases(model.concretes, nodes) ++ disjoint(model.members, Objects, nodes) ++
+      disjoint(model.classMembers, Classes, nodes) ++
       satellites(model, graph) ++ dispatches(model.dispatches, nodes) ++
       Counterparts.findings(model.counterparts, nodes) ++ Wrappers.findings(model.bypasses, nodes)
   }
@@ -255,30 +256,22 @@ object Structures {
     }.toVector
   }
 
-  /** Objects and classes whose members fall into groups that never name each other and use different types. */
-  private def disjoint(
-      members: Vector[Member],
-      classMembers: Vector[Member],
-      nodes: Map[String, Node]
-  ): Vector[Finding] =
+  private case class Owners(rule: Finding.Rule, minimum: Int, shared: Boolean, kind: String, parts: String)
+
+  private val Objects =
+    Owners(Finding.Rule.DisjointObject, MinimumGroup, shared = false, "object", "members that never use each other")
+  private val Classes =
+    Owners(Finding.Rule.DisjointClass, MinimumClassGroup, shared = true, "class", "methods that never call each other")
+
+  /** Owners whose members fall into groups that never name each other and use different types. */
+  private def disjoint(members: Vector[Member], owners: Owners, nodes: Map[String, Node]): Vector[Finding] =
     members.groupBy(_.owner).toVector.sortBy(_._1).flatMap { (_, declared) =>
-      partitions(declared, MinimumGroup, shared = false).flatMap { (head, groups) =>
+      partitions(declared, owners.minimum, owners.shared).flatMap { (head, groups) =>
         Finding.at(
           nodes,
           head.node,
-          Finding.Rule.DisjointObject,
-          s"object ${Finding.simple(head.owner)} holds ${groups.size} groups of members that never use each other and " +
-            s"use different types (${summary(groups)}); split it, or move each group next to what it uses",
-          Finding.Level.Info
-        )
-      }
-    } ++ classMembers.groupBy(_.owner).toVector.sortBy(_._1).flatMap { (_, declared) =>
-      partitions(declared, MinimumClassGroup, shared = true).flatMap { (head, groups) =>
-        Finding.at(
-          nodes,
-          head.node,
-          Finding.Rule.DisjointClass,
-          s"class ${Finding.simple(head.owner)} holds ${groups.size} groups of methods that never call each other and " +
+          owners.rule,
+          s"${owners.kind} ${Finding.simple(head.owner)} holds ${groups.size} groups of ${owners.parts} and " +
             s"use different types (${summary(groups)}); split it, or move each group next to what it uses",
           Finding.Level.Info
         )
