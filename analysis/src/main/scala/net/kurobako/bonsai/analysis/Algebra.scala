@@ -191,7 +191,22 @@ object Algebra {
   private val ShownNames                    = 8
   private val MinimumDetermined             = 3
 
-  def findings(model: Model, nodes: Map[String, Node], intended: Intended = Intended()): Vector[Finding] = {
+  private val LongLimits = Map(
+    BigDecimal(Long.MaxValue) -> "Long.MaxValue",
+    BigDecimal(Long.MinValue) -> "Long.MinValue"
+  )
+
+  private val IntLimits = Map(
+    BigDecimal(Int.MaxValue) -> "Int.MaxValue",
+    BigDecimal(Int.MinValue) -> "Int.MinValue"
+  )
+
+  def findings(
+      model: Model,
+      nodes: Map[String, Node],
+      intended: Intended = Intended(),
+      bounded: Set[String] = Set.empty
+  ): Vector[Finding] = {
     val sums = model.sums.flatMap { sum =>
       val groups   = identical(sum)
       val repeated = groups.map(group =>
@@ -320,7 +335,14 @@ object Algebra {
         level
       )
     }
-    sums ++ duplicates ++ constructions ++ determined ++ derived ++ enumerations
+    val extreme = written.view.flatMap { product =>
+      model.sites.get(product.key).toVector.flatMap { sites =>
+        extremeFields(product, sites, bounded).flatMap(detail =>
+          Finding.at(nodes, product.node, Finding.Rule.ExtremeSentinel, detail, onlyTests = onlyTests(sites))
+        )
+      }
+    }.toVector
+    sums ++ duplicates ++ constructions ++ extreme ++ determined ++ derived ++ enumerations
   }
 
   /** Names relative to their longest common prefix, so same-named types in different owners stay distinguishable. */
@@ -405,6 +427,37 @@ object Algebra {
           Placeholder.replaceAllIn(derivation.template, matched => product.fields(matched.group(1).toInt).name)
         s"$name.${product.fields(index).name} is always $formula across ${production.size} $plural; " +
           s"it follows from ${derivation.sources.map(product.fields(_).name).mkString(", ")} and need not be stored"
+    }
+  }
+
+  /** The ends of the field's own number type. A value that only widens from a narrower type is ordinary. */
+  private def limits(field: Field): Map[BigDecimal, String] = field.shape.key match {
+    case "scala.Long" => LongLimits
+    case "scala.Int"  => IntLimits
+    case _            => Map.empty
+  }
+
+  /** Fields some construction gives an extreme number, which reads as a sentinel for a value the field does not hold; a
+    * field the build keeps within a bound with `min` or `max` holds a real end of its range.
+    */
+  private def extremeFields(product: Product, sites: Vector[Site], bounded: Set[String]): Vector[String] = {
+    val name     = Finding.simple(product.name)
+    val observed = sites.flatMap(_.arguments.zipWithIndex).groupMap(_._2)(_._1)
+    product.fields.zipWithIndex.flatMap { (field, index) =>
+      val ends =
+        if (bounded(s"${product.name}.${field.name}")) Map.empty[BigDecimal, String] else limits(field)
+      val found = observed.getOrElse(index, Vector.empty).flatMap(argument =>
+        argument.resolved match {
+          case Argument.Number(value) => ends.get(value).map(value -> _)
+          case _                      => None
+        }
+      )
+      Option.when(found.nonEmpty) {
+        val shown = found.distinct.sortBy(_._1).map(_._2).mkString(" or ")
+        s"$name.${field.name} is $shown at ${found.size} of ${Finding.counted(sites.size, "construction")}; " +
+          "an extreme number in a stored field stands for a missing or unbounded value, so say that with an Option " +
+          "or a case of its own"
+      }
     }
   }
 

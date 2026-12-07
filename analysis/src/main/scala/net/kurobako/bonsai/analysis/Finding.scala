@@ -57,6 +57,7 @@ object Finding {
     val ExclusiveOptions: Rule        = rule("exclusive-options")
     val RedundantFlag: Rule           = rule("redundant-flag")
     val ConstantField: Rule           = rule("constant-field")
+    val ExtremeSentinel: Rule         = rule("extreme-sentinel")
     val ConstantArgument: Rule        = rule("constant-argument")
     val FlagArgument: Rule            = rule("flag-argument")
     val IgnoredResult: Rule           = rule("ignored-result")

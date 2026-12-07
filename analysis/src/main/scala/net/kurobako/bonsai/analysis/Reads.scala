@@ -1,6 +1,7 @@
 package net.kurobako.bonsai.analysis
 
 import dotty.tools.dotc.ast.tpd
+import dotty.tools.dotc.ast.tpd.TreeOps
 import dotty.tools.dotc.core.Constants.Constant
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
@@ -13,8 +14,8 @@ import dotty.tools.dotc.core.Types.TypeTraverser
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-/** The reads of the fields of a case class that showing, comparing and hashing a value make, passed to `use` as uses of
-  * the fields.
+/** The reads of the fields of a case class that showing, comparing, hashing and bounding a value make, passed to `use`
+  * as uses of the fields.
   */
 private[analysis] class Reads(symbols: Symbols, use: (Symbol, Option[Use]) => Context ?=> Unit) {
   import symbols.*
@@ -76,6 +77,26 @@ private[analysis] class Reads(symbols: Symbols, use: (Symbol, Option[Use]) => Co
     }
     read(values.map(_.tpe), from)
   }
+
+  private val Bounds = Set("min", "max")
+
+  /** The field reads a call of `min` or `max` combines, in the receiver it is called on or its arguments. */
+  def bounds(application: tpd.Apply)(using Context): List[tpd.Tree] = {
+    val callee = application.fun.symbol
+    if (callee.exists && Bounds(callee.name.toString)) {
+      val values = Calls.selected(application.fun).fold(application.args)(receiver => receiver :: application.args)
+      values.flatMap(_.filterSubTrees(tree => field(tree).isDefined))
+    } else Nil
+  }
+
+  private def field(tree: tpd.Tree)(using Context): Option[Symbol] = Calls.peel(tree) match {
+    case ident: tpd.Ident   => Option.when(isField(ident.symbol))(ident.symbol)
+    case select: tpd.Select => Option.when(isField(select.symbol))(select.symbol)
+    case _                  => None
+  }
+
+  private def isField(symbol: Symbol)(using Context): Boolean =
+    symbol.exists && symbol.is(Flags.ParamAccessor) && symbol.owner.is(Flags.CaseClass)
 
   /** Records the field a `selectDynamic` call with a literal name reads on a receiver whose type is built from the case
     * class declaring it.

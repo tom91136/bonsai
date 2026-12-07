@@ -11,8 +11,9 @@ object Members {
     * nothing else of the object; `field` when it is a parameter of a case class; `unlisted` when it is of the kind a
     * collection of its siblings registers and no such collection lists it; `alias` when it is a type alias, `key` is
     * the key `Keys` gives the method that stands for it, and `line` is where it is declared, or 0 when unknown; `bases`
-    * are the members it overrides, `derived` when it is a field of a class whose derived instances read it, and
-    * `tuning` when it is a public number or duration held by a `val` of an object.
+    * are the members it overrides, `derived` when it is a field of a class whose derived instances read it, `tuning`
+    * when it is a public number or duration held by a `val` of an object, and `bounded` when the build combines the
+    * field with `min` or `max`, so an end of its type's range is a real bound.
     */
   case class Member(
       name: String,
@@ -34,7 +35,8 @@ object Members {
       line: Int = 0,
       bases: Vector[String] = Vector.empty,
       derived: Boolean = false,
-      tuning: Boolean = false
+      tuning: Boolean = false,
+      bounded: Boolean = false
   ) {
     def short: String = Finding.short(name)
   }
@@ -65,6 +67,9 @@ object Members {
       nested: Vector[Nested],
       calls: Map[String, Set[Use]] = Map.empty
   ) {
+
+    /** The qualified names of the fields the build keeps within a bound with `min` or `max`. */
+    def boundedFields: Set[String] = members.collect { case member if member.bounded => member.name }.toSet
 
     /** The model without the members of the types `named`, which another declaration of the name stands for. */
     def excluding(named: String => Boolean): Model = copy(

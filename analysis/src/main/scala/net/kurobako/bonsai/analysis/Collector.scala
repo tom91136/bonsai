@@ -326,7 +326,8 @@ private[analysis] class Collector(
           definition.line,
           bases.map(memberName(_)),
           derived,
-          definition.tuning
+          definition.tuning,
+          users.get(symbol).exists(_.exists(_.bounded))
         )
     }
     val overridden = givens.keySet.flatMap(_.allOverriddenSymbols)

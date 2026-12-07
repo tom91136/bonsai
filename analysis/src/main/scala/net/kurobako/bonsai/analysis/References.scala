@@ -39,17 +39,23 @@ private[analysis] class References(components: Components, fragments: Fragments)
   private var parent = false // scalafix:ok DisableSyntax.var
   private val feeds  = Feeds(callSites)
   // The fields the tree being recorded only passes on to their own next values, read by the callback of `types` too.
-  private var fed   = Set.empty[Symbol] // scalafix:ok DisableSyntax.var
-  private val types = TypeReferences { symbol =>
+  private var fed = Set.empty[Symbol] // scalafix:ok DisableSyntax.var
+  // The reads of fields that a call of `min` or `max` combines, kept until the traversal reaches them.
+  private val combining = mutable.Set.empty[tpd.Tree]
+  private val types     = TypeReferences { symbol =>
     symbols.refer(user, symbol)
     read(symbol)
     if (!parent) dispatching.asType(symbol)
   }
 
   // The methods the compiler writes for a case class read every field.
-  private def read(symbol: Symbol): Unit =
+  private def read(tree: tpd.Tree): Unit = read(tree.symbol, combining(tree))
+
+  private def read(symbol: Symbol): Unit = read(symbol, bounded = false)
+
+  private def read(symbol: Symbol, bounded: Boolean): Unit =
     if (!(synthetic.top && symbol.is(Flags.ParamAccessor)) && !entered(symbol))
-      recorder.use(symbol, if (fed(symbol)) user.map(_.copy(feeding = true)) else user)
+      recorder.use(symbol, user.map(_.copy(feeding = fed(symbol), bounded = bounded)))
 
   private def owner: Option[String] = if (owners.isEmpty) None else owners.top
 
@@ -187,6 +193,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
           dictionaries.observe(application, owner)
           reads.shown(application, user)
           reads.selected(application, user)
+          reads.bounds(application).foreach(combining += _)
           feeds.observe(application)
           cases.observe(application, owner)
           timing.observe(application)
@@ -227,7 +234,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
         case _                      => ()
       }
       fed = feeds.of(tree)
-      read(tree.symbol)
+      read(tree)
       recorder.mention(tree)
       derivations.observe(tree)
       reads.compared(derivations.compared(tree), user)

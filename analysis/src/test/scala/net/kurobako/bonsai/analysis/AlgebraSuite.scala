@@ -15,7 +15,7 @@ class AlgebraSuite extends AnalysisSuite {
 
   private def findingsWithTests(main: Seq[(String, String)], test: Seq[(String, String)]): Vector[Finding] = {
     val result = extract(main, test, generated = GeneratedSources)
-    Algebra.findings(result.algebra, result.graph.nodes)
+    Algebra.findings(result.algebra, result.graph.nodes, bounded = result.members.boundedFields)
   }
 
   test("semiring laws hold in the canonical form") {
@@ -319,6 +319,135 @@ class AlgebraSuite extends AnalysisSuite {
     )
     assertFinding(found, "constant-field", "Config.verbose is always False")
     assertFinding(found, "constant-field", "Config.label is always Absent")
+  }
+
+  test("a field some construction builds with an extreme number is a sentinel") {
+    val found = findings(
+      "Credential.scala" ->
+        "case class StoredCredential(accessToken: String, refreshToken: Option[String], expiresAtEpochMillis: Long)",
+      "Main.scala" ->
+        """object Main {
+          |  def issued(now: Long) = StoredCredential("a", Some("r"), now + 3600L)
+          |  def manual = StoredCredential("b", None, Long.MaxValue)
+          |}""".stripMargin
+    )
+    assertFinding(
+      found,
+      "extreme-sentinel",
+      "StoredCredential.expiresAtEpochMillis is Long.MaxValue",
+      "1 of 2 constructions",
+      "Option"
+    )
+  }
+
+  test("every end of the range of a stored Int or Long is a sentinel") {
+    val found = findings(
+      "Window.scala" -> "case class Window(from: Long, until: Long, low: Int, high: Int)",
+      "Main.scala"   ->
+        """object Main {
+          |  val empty = Window(Long.MinValue, Long.MaxValue, Int.MinValue, Int.MaxValue)
+          |  val full = Window(0L, 0L, 0, 0)
+          |}""".stripMargin
+    )
+    assertFinding(found, "extreme-sentinel", "Window.from is Long.MinValue")
+    assertFinding(found, "extreme-sentinel", "Window.until is Long.MaxValue")
+    assertFinding(found, "extreme-sentinel", "Window.low is Int.MinValue")
+    assertFinding(found, "extreme-sentinel", "Window.high is Int.MaxValue")
+  }
+
+  test("a field combined with min or max is a bound, not a sentinel") {
+    val found = findings(
+      "Sink.scala" ->
+        """case class Sink(level: Int, returned: Boolean) {
+          |  def join(that: Sink): Sink = Sink(level.min(that.level), returned || that.returned)
+          |}""".stripMargin,
+      "Main.scala" -> "object Main { val dropped = Sink(Int.MaxValue, false); val kept = Sink(0, true) }"
+    )
+    assertNoFinding(found)(_.rule.id == "extreme-sentinel")
+  }
+
+  test("a field combined with math.max is a bound") {
+    val found = findings(
+      "High.scala" ->
+        """case class High(high: Long) {
+          |  def widest(that: High): High = High(math.max(high, that.high))
+          |}""".stripMargin,
+      "Main.scala" -> "object Main { val none = High(Long.MinValue); val some = High(0L) }"
+    )
+    assertNoFinding(found)(_.rule.id == "extreme-sentinel")
+  }
+
+  test("a field read inside an argument of math.max is a bound") {
+    val found = findings(
+      "High.scala" ->
+        """case class High(high: Long, base: Long) {
+          |  def widest: High = High(math.max(high + 1, base), base)
+          |}""".stripMargin,
+      "Main.scala" -> "object Main { val none = High(Long.MinValue, 0L); val some = High(0L, 1L) }"
+    )
+    assertNoFinding(found)(_.rule.id == "extreme-sentinel")
+  }
+
+  test("an extreme number in a field nothing bounds is a warning") {
+    val found = findings(
+      "Levels.scala" -> "case class Levels(level: Int, returned: Boolean)",
+      "Main.scala"   -> "object Main { val dropped = Levels(Int.MaxValue, false); val kept = Levels(0, true) }"
+    )
+    assertFinding(found, "extreme-sentinel", "Levels.level is Int.MaxValue", "1 of 2 constructions")
+  }
+
+  test("comparing a field with an order does not make its extreme a bound") {
+    val found = findings(
+      "Credential.scala" ->
+        """case class StoredCredential(expiresAtEpochMillis: Long) {
+          |  def expired(now: Long): Boolean = expiresAtEpochMillis < now
+          |}""".stripMargin,
+      "Main.scala" -> "object Main { val never = StoredCredential(Long.MaxValue); val soon = StoredCredential(0L) }"
+    )
+    assertFinding(found, "extreme-sentinel", "StoredCredential.expiresAtEpochMillis is Long.MaxValue")
+  }
+
+  test("a page size passed to a method is a limit, not a sentinel") {
+    val found = findings(
+      "Page.scala" -> "case class Page(items: List[Int], size: Int)",
+      "Main.scala" ->
+        """object Crawl {
+          |  def take(limit: Int): List[Int] = Nil
+          |  val page = Page(take(Int.MaxValue), 25)
+          |}""".stripMargin
+    )
+    assertNoFinding(found)(_.rule.id == "extreme-sentinel")
+  }
+
+  test("a sentinel written for a smaller type is an ordinary value in a wider field") {
+    val found = findings(
+      "Span.scala" -> "case class Span(first: Long)",
+      "Main.scala" -> "object Main { val span = Span(Int.MaxValue) }"
+    )
+    assertNoFinding(found)(_.rule.id == "extreme-sentinel")
+  }
+
+  test("epoch times, ordinary counts and options stay clear of sentinels") {
+    val found = findings(
+      "Credential.scala" ->
+        "case class StoredCredential(accessToken: String, refreshToken: Option[String], expiresAtEpochMillis: Long)",
+      "Expiry.scala" -> "case class Expiry(until: Option[Long])",
+      "Main.scala"   ->
+        """object Main {
+          |  def issued(now: Long) = StoredCredential("a", Some("r"), now + 3600L)
+          |  def unknown = StoredCredential("b", None, 0L)
+          |  val never = Expiry(Some(Long.MaxValue))
+          |}""".stripMargin
+    )
+    assertNoFinding(found)(_.rule.id == "extreme-sentinel")
+  }
+
+  test("a tuple cursor is not a case class field") {
+    val found = findings(
+      "Cursor.scala" -> "case class Request(cursor: (Long, Long))",
+      "Main.scala"   -> "object Main { val first = Request((Long.MinValue, Long.MaxValue)) }"
+    )
+    assertNoFinding(found)(_.rule.id == "extreme-sentinel")
   }
 
   test("fields of a class that generic derivation builds are not constant across the constructions seen") {

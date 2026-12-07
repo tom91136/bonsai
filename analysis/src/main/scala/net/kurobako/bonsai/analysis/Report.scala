@@ -64,7 +64,7 @@ object Report {
     val nodes = result.graph.nodes
     val rules = Vector[() => Vector[Finding]](
       () => Liveness.findings(result.graph, result.reach),
-      () => Algebra.findings(result.algebra, nodes, intended),
+      () => Algebra.findings(result.algebra, nodes, intended, result.members.boundedFields),
       () => Invariants.findings(result.algebra, nodes),
       () => Smells.findings(result.smells, result.algebra.products, nodes, result.hot, result.graph.edges),
       () => Throwers.findings(result.smells.throwers, nodes, result.members.calls.keySet),
