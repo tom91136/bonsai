@@ -98,14 +98,19 @@ object Algebra {
     case Present, Absent, True, False, Unknown
     case Number(value: BigDecimal)
     case Word(wording: Wording, value: String)
-    case Reference(name: String)
+    case Reference(name: String, value: Argument)
 
     def shown: String = this match {
-      case Reference(name)           => Finding.short(name)
+      case Reference(name, _)        => Finding.short(name)
       case Word(Wording.Tag, value)  => value
       case Number(value)             => value.toString
       case Word(Wording.Text, value) => s"\"$value\""
       case other                     => other.toString
+    }
+
+    def resolved: Argument = this match {
+      case Reference(_, value) => value
+      case other               => other
     }
   }
 

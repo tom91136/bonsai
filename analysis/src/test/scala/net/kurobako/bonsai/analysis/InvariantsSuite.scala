@@ -8,6 +8,14 @@ class InvariantsSuite extends AnalysisSuite {
     Invariants.findings(result.algebra, result.graph.nodes)
   }
 
+  private def findingsWithDependencies(
+      main: Seq[(String, String)],
+      dependencies: Seq[(String, String)]
+  ): Vector[Finding] = {
+    val result = extract(main, dependencies = dependencies)
+    Invariants.findings(result.algebra, result.graph.nodes)
+  }
+
   test("an invariant that excludes states of optional fields describes a sum") {
     assertFinding(
       findings(
@@ -351,6 +359,113 @@ class InvariantsSuite extends AnalysisSuite {
           |}""".stripMargin
     )
     assertEquals(found, Vector.empty)
+  }
+
+  test("an enum case and a related pair held in vals are read at a site") {
+    val found = findings(
+      "Limits.scala" ->
+        """object Limits {
+          |  enum Mode { case Fast, Safe }
+          |  val Default: Mode = Mode.Fast
+          |  val Low: Int      = 3
+          |  val High: Int     = 5
+          |  case class Engine(mode: Mode) { require(mode != Mode.Fast) }
+          |  case class Span(start: Int, end: Int) { require(start <= end) }
+          |}""".stripMargin,
+      "Main.scala" ->
+        """object Main {
+          |  val engine   = Limits.Engine(Limits.Default)
+          |  val inverted = Limits.Span(Limits.High, Limits.Low)
+          |  val ordered  = Limits.Span(Limits.Low, Limits.High)
+          |}""".stripMargin
+    )
+    assertFinding(found, "invariant-violation", "Engine: 1 constructions violate the invariant", "Main.scala:2")
+    assertFinding(found, "invariant-violation", "Span: 1 constructions violate the invariant", "Main.scala:3")
+  }
+
+  test("a literal held in an unannotated val is read at a site") {
+    assertFinding(
+      findings(
+        "Limits.scala" ->
+          """object Limits {
+            |  val Zero = 0
+            |  case class Window(size: Int) { require(size > 0) }
+            |}""".stripMargin,
+        "Main.scala" -> "object Main { val bad = Limits.Window(Limits.Zero) }"
+      ),
+      "invariant-violation",
+      "Window: 1 constructions violate the invariant"
+    )
+  }
+
+  test("an expression over a constant val stays undecided") {
+    val found = findings(
+      "Limits.scala" ->
+        """object Limits {
+          |  val Maximum = 10
+          |  case class Window(size: Int) { require(size > 0) }
+          |}""".stripMargin,
+      "Main.scala" -> "object Main { val bad = Limits.Window(Limits.Maximum - 10) }"
+    )
+    assertNoFinding(found)(_.rule.id == "invariant-violation")
+  }
+
+  test("a literal held in a val of another module is read at a site") {
+    assertFinding(
+      findingsWithDependencies(
+        Seq(
+          "Main.scala" ->
+            """case class Window(size: Int) { require(size > 0) }
+              |object Main {
+              |  val literal = Window(0)
+              |  val held    = Window(Limits.Zero)
+              |}""".stripMargin
+        ),
+        Seq("Limits.scala" -> "object Limits { val Zero = 0 }")
+      ),
+      "invariant-violation",
+      "Window: 2 constructions violate the invariant"
+    )
+  }
+
+  test("a flag held in an unannotated val is read at a site") {
+    assertFinding(
+      findings(
+        "Limits.scala" -> "object Limits { val Off = false }",
+        "Main.scala"   ->
+          """case class Toggle(enabled: Boolean) { require(enabled) }
+            |object Main {
+            |  val literal = Toggle(false)
+            |  val held    = Toggle(Limits.Off)
+            |}""".stripMargin
+      ),
+      "invariant-violation",
+      "Toggle: 2 constructions violate the invariant"
+    )
+  }
+
+  test("a var read at a site stays undecided") {
+    val found = findings(
+      "Limits.scala" ->
+        """object Limits {
+          |  var Zero = 0
+          |  case class Window(size: Int) { require(size > 0) }
+          |}""".stripMargin,
+      "Main.scala" -> "object Main { val bad = Limits.Window(Limits.Zero) }"
+    )
+    assertNoFinding(found)(_.rule.id == "invariant-violation")
+  }
+
+  test("a val a subtype may override stays undecided") {
+    val found = findings(
+      "Limits.scala" ->
+        """trait Bounds { val Zero = 0 }
+          |object Limits extends Bounds {
+          |  case class Window(size: Int) { require(size > 0) }
+          |}""".stripMargin,
+      "Main.scala" -> "object Main { val bad = Limits.Window(Limits.Zero) }"
+    )
+    assertNoFinding(found)(_.rule.id == "invariant-violation")
   }
 
   test("the state space a decomposition enumerates is capped") {

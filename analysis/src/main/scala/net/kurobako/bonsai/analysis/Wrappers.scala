@@ -54,6 +54,15 @@ private[analysis] object Wrappers {
         line = bypass.line
       )
     }
+
+  // A library body is unpickled on first read, and a reference in it to a class the classpath lacks can fail that.
+  private[analysis] def unpickled(symbol: Symbol)(using Context): tpd.Tree =
+    try
+      symbol.defTree match {
+        case tree: tpd.ValOrDefDef => tree.rhs: Unit; tree
+        case tree                  => tree
+      }
+    catch { case NonFatal(_) => tpd.EmptyTree }
 }
 
 /** Finds raw calls that a method of a library the build imports wraps, by the body of that method as the classpath
@@ -214,13 +223,4 @@ private[analysis] class Wrappers(symbols: Symbols, lines: Lines) {
         case _ => constant(peeled).map(Spec.Constant(_))
       }
   }
-
-  // A library body is unpickled on first read, and a reference in it to a class the classpath lacks can fail that.
-  private def unpickled(symbol: Symbol)(using Context): tpd.Tree =
-    try
-      symbol.defTree match {
-        case tree: tpd.ValOrDefDef => tree.rhs: Unit; tree
-        case tree                  => tree
-      }
-    catch { case NonFatal(_) => tpd.EmptyTree }
 }

@@ -13,17 +13,17 @@ object Invariants {
   /** Kleene evaluation: `None` when the arguments do not decide the predicate. */
   private def evaluate(predicate: Predicate, value: IndexedSeq[Argument]): Option[Boolean] = predicate match {
     case Predicate.Known(known)                => Some(known)
-    case Predicate.Holds(field, Probe.Present) => decide(value(field), Argument.Present, Argument.Absent)
-    case Predicate.Holds(field, Probe.Flag)    => decide(value(field), Argument.True, Argument.False)
-    case Predicate.Is(field, name)             => value(field) match {
+    case Predicate.Holds(field, Probe.Present) => decide(value(field).resolved, Argument.Present, Argument.Absent)
+    case Predicate.Holds(field, Probe.Flag)    => decide(value(field).resolved, Argument.True, Argument.False)
+    case Predicate.Is(field, name)             => value(field).resolved match {
         case Argument.Word(Wording.Tag, actual) => Some(actual == name)
         case _                                  => None
       }
-    case Predicate.Compare(field, operator, bound) => value(field) match {
+    case Predicate.Compare(field, operator, bound) => value(field).resolved match {
         case Argument.Number(actual) => Some(compare(actual, operator, bound))
         case _                       => None
       }
-    case Predicate.CompareFields(left, operator, right) => (value(left), value(right)) match {
+    case Predicate.CompareFields(left, operator, right) => (value(left).resolved, value(right).resolved) match {
         case (Argument.Number(first), Argument.Number(second)) => Some(compare(first, operator, second))
         case _                                                 => None
       }

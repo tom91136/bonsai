@@ -56,19 +56,34 @@ object Predicates {
       case tpd.Literal(Constant(text: String))  => Some(Argument.Word(Wording.Text, text))
       case _ if bare.symbol == defn.NoneModule || kind == defn.NoneModule.moduleClass => Some(Argument.Absent)
       case _ if kind == defn.SomeClass                                                => Some(Argument.Present)
-      case _ => number(bare).map(Argument.Number(_)).orElse(singleton(bare).map(Argument.Word(Wording.Tag, _)))
-          .orElse(reference(bare).map(Argument.Reference(_)))
+      case _ => number(bare).map(Argument.Number(_))
+          .orElse(singleton(bare).map(Argument.Word(Wording.Tag, _)))
+          .orElse(reference(bare))
     }
   }
 
-  private def reference(tree: tpd.Tree)(using Context): Option[String] = tree match {
+  private def reference(tree: tpd.Tree)(using Context): Option[Argument.Reference] = tree match {
     case tpd.Ident(_) | tpd.Select(_, _) =>
       val symbol = tree.symbol
       Option.when(
         symbol.exists && symbol.isStableMember && !symbol.is(Flags.Mutable) && symbol.owner.is(Flags.ModuleClass)
-      )(symbol.showFullName)
+      )(Argument.Reference(symbol.showFullName, held(tree, symbol)))
     case _ => None
   }
+
+  private def held(tree: tpd.Tree, symbol: Symbol)(using Context): Argument =
+    if (!Tuning.fixed(symbol)) Argument.Unknown
+    else
+      tree.tpe.widenTermRefExpr match {
+        case ConstantType(value) => argument(tpd.Literal(value)).getOrElse(Argument.Unknown)
+        case _                   => Wrappers.unpickled(symbol) match {
+            case definition: tpd.ValDef => Calls.peel(definition.rhs) match {
+                case literal: tpd.Literal => argument(literal).getOrElse(Argument.Unknown)
+                case other                => singleton(other).fold(Argument.Unknown)(Argument.Word(Wording.Tag, _))
+              }
+            case _ => Argument.Unknown
+          }
+      }
 
   /** The value of a numeric literal or constant reference. */
   private def number(tree: tpd.Tree)(using Context): Option[BigDecimal] = {
