@@ -6,63 +6,63 @@ package fix
 
 object UnrenderedDocComment {
 
-  /** documents Value */// assert: UnrenderedDocComment.unrendered-doc-comment
-  private val Value = 1
+  /** documents Value */
+  private val Value = 1// assert: UnrenderedDocComment.unrendered-doc-comment
 
-  /** documents Method */// assert: UnrenderedDocComment.unrendered-doc-comment
-  private def method(value: Int): Int = value
+  /** documents Method */
+  private def method(value: Int): Int = value// assert: UnrenderedDocComment.unrendered-doc-comment
 
-  /** documents PrivateClass */// assert: UnrenderedDocComment.unrendered-doc-comment
-  private class PrivateClass
+  /** documents PrivateClass */
+  private class PrivateClass// assert: UnrenderedDocComment.unrendered-doc-comment
 
-  /** documents PrivateObject */// assert: UnrenderedDocComment.unrendered-doc-comment
-  private object PrivateObject
+  /** documents PrivateObject */
+  private object PrivateObject// assert: UnrenderedDocComment.unrendered-doc-comment
 
-  /** documents Alias */// assert: UnrenderedDocComment.unrendered-doc-comment
-  private type Alias = Int
+  /** documents Alias */
+  private type Alias = Int// assert: UnrenderedDocComment.unrendered-doc-comment
 
-  /** documents Qualified */// assert: UnrenderedDocComment.unrendered-doc-comment
-  private[fix] val Qualified = 2
+  /** documents Qualified */
+  private[fix] val Qualified = 2// assert: UnrenderedDocComment.unrendered-doc-comment
 
-  /** documents Annotated */// assert: UnrenderedDocComment.unrendered-doc-comment
-  @deprecated("x", "1")
+  /** documents Annotated */
+  @deprecated("x", "1")// assert: UnrenderedDocComment.unrendered-doc-comment
   private val Annotated = 3
 
-  /** documents Noted */// assert: UnrenderedDocComment.unrendered-doc-comment
+  /** documents Noted */
   // a plain note
-  private val Noted = 4
+  private val Noted = 4// assert: UnrenderedDocComment.unrendered-doc-comment
 
   trait Declared {
-    /** documents AbstractAlias */// assert: UnrenderedDocComment.unrendered-doc-comment
-    private type AbstractAlias = Int
+    /** documents AbstractAlias */
+    private type AbstractAlias = Int// assert: UnrenderedDocComment.unrendered-doc-comment
   }
 
   object Nested {
-    /** documents NestedValue */// assert: UnrenderedDocComment.unrendered-doc-comment
-    private val NestedValue = 5
+    /** documents NestedValue */
+    private val NestedValue = 5// assert: UnrenderedDocComment.unrendered-doc-comment
   }
 
   val anonymous: AnyRef = new AnyRef {
-    /** documents AnonymousMember */// assert: UnrenderedDocComment.unrendered-doc-comment
-    private val AnonymousMember = 6
+    /** documents AnonymousMember */
+    private val AnonymousMember = 6// assert: UnrenderedDocComment.unrendered-doc-comment
   }
 
   def scope(): Int = {
-    /** documents a local value */// assert: UnrenderedDocComment.unrendered-doc-comment
-    val local = 1
+    /** documents a local value */
+    val local = 1// assert: UnrenderedDocComment.unrendered-doc-comment
 
-    /** documents a local def */// assert: UnrenderedDocComment.unrendered-doc-comment
-    def twice(value: Int): Int = value * 2
+    /** documents a local def */
+    def twice(value: Int): Int = value * 2// assert: UnrenderedDocComment.unrendered-doc-comment
 
-    /** documents a local class */// assert: UnrenderedDocComment.unrendered-doc-comment
-    class Local(val value: Int)
+    /** documents a local class */
+    class Local(val value: Int)// assert: UnrenderedDocComment.unrendered-doc-comment
 
-    /** documents a local given */// assert: UnrenderedDocComment.unrendered-doc-comment
-    given sampled: Int = local
+    /** documents a local given */
+    given sampled: Int = local// assert: UnrenderedDocComment.unrendered-doc-comment
 
-    /** documents a local noted value */// assert: UnrenderedDocComment.unrendered-doc-comment
+    /** documents a local noted value */
     // a plain note
-    val noted = 2
+    val noted = 2// assert: UnrenderedDocComment.unrendered-doc-comment
 
     twice(local) + sampled + new Local(noted).value
   }
@@ -99,6 +99,35 @@ object UnrenderedDocComment {
     /** documents nothing */
   }
 
-  /** documents AfterBlock */// assert: UnrenderedDocComment.unrendered-doc-comment
-  private def afterBlock: Int = 14
+  /** documents AfterBlock */
+  private def afterBlock: Int = 14// assert: UnrenderedDocComment.unrendered-doc-comment
+
+  /** documents OneLine */
+  private val OneLine = 15// assert: UnrenderedDocComment.unrendered-doc-comment
+
+  /**
+    * documents a multi-line comment
+    * over several lines
+    */
+  private val MultiLine = 16// assert: UnrenderedDocComment.unrendered-doc-comment
+
+  /** documents Blank
+    *
+    * after a blank line
+    */
+  private val Blank = 17// assert: UnrenderedDocComment.unrendered-doc-comment
+
+  def nested(): Int = {
+    /**
+      * documents an indented local
+      */
+    def local(): Int = 1// assert: UnrenderedDocComment.unrendered-doc-comment
+
+    local()
+  }
+
+  /** documents Inline */ private val Inline = 18// assert: UnrenderedDocComment.unrendered-doc-comment
+
+  val before = 19; /** documents Unconvertible */
+  private val Unconvertible = 20// assert: UnrenderedDocComment.unrendered-doc-comment
 }

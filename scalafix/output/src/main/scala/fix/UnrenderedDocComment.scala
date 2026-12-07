@@ -3,61 +3,61 @@ package fix
 
 object UnrenderedDocComment {
 
-  /** documents Value */
+  // documents Value
   private val Value = 1
 
-  /** documents Method */
+  // documents Method
   private def method(value: Int): Int = value
 
-  /** documents PrivateClass */
+  // documents PrivateClass
   private class PrivateClass
 
-  /** documents PrivateObject */
+  // documents PrivateObject
   private object PrivateObject
 
-  /** documents Alias */
+  // documents Alias
   private type Alias = Int
 
-  /** documents Qualified */
+  // documents Qualified
   private[fix] val Qualified = 2
 
-  /** documents Annotated */
+  // documents Annotated
   @deprecated("x", "1")
   private val Annotated = 3
 
-  /** documents Noted */
+  // documents Noted
   // a plain note
   private val Noted = 4
 
   trait Declared {
-    /** documents AbstractAlias */
+    // documents AbstractAlias
     private type AbstractAlias = Int
   }
 
   object Nested {
-    /** documents NestedValue */
+    // documents NestedValue
     private val NestedValue = 5
   }
 
   val anonymous: AnyRef = new AnyRef {
-    /** documents AnonymousMember */
+    // documents AnonymousMember
     private val AnonymousMember = 6
   }
 
   def scope(): Int = {
-    /** documents a local value */
+    // documents a local value
     val local = 1
 
-    /** documents a local def */
+    // documents a local def
     def twice(value: Int): Int = value * 2
 
-    /** documents a local class */
+    // documents a local class
     class Local(val value: Int)
 
-    /** documents a local given */
+    // documents a local given
     given sampled: Int = local
 
-    /** documents a local noted value */
+    // documents a local noted value
     // a plain note
     val noted = 2
 
@@ -96,6 +96,31 @@ object UnrenderedDocComment {
     /** documents nothing */
   }
 
-  /** documents AfterBlock */
+  // documents AfterBlock
   private def afterBlock: Int = 14
+
+  // documents OneLine
+  private val OneLine = 15
+
+  // documents a multi-line comment
+  // over several lines
+  private val MultiLine = 16
+
+  // documents Blank
+  //
+  // after a blank line
+  private val Blank = 17
+
+  def nested(): Int = {
+    // documents an indented local
+    def local(): Int = 1
+
+    local()
+  }
+
+  // documents Inline
+  private val Inline = 18
+
+  val before = 19; /** documents Unconvertible */
+  private val Unconvertible = 20
 }
