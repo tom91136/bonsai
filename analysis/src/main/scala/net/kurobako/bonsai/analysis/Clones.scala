@@ -42,17 +42,18 @@ object Clones {
     */
   case class Helper(fragment: Fragment, reach: Option[String])
 
-  /** The value of a candidate that a near duplicate differs in: a literal, or a reference to a value. `text` tells the
-    * values apart, with locals numbered by first occurrence, and `shown`, rendered when a finding names it, is what the
-    * finding says; `string` marks a string literal. A reference through a parameter of its method has a `parameter`,
-    * which a call of the method passes. The `types` of a reference are those of the value and then of each selection
-    * made from it, and those of a literal its own; they are empty where not known.
+  /** The value of a candidate that a near duplicate differs in: a literal, or a reference to a value or method. `text`
+    * tells the values apart, with locals numbered by first occurrence, and `shown`, rendered when a finding names it,
+    * is what the finding says; `string` marks a string literal. A reference through a parameter of its method has a
+    * `parameter`, which a call of the method passes. The `types` of a reference are those of the value and then of each
+    * selection made from it, and those of a literal its own; they are empty where not known.
     */
   case class Literal(
       text: String,
       string: Boolean = false,
       reference: Boolean = false,
-      parameter: Option[Binding] = None
+      parameter: Option[Binding] = None,
+      method: Boolean = false
   )(
       render: => String = text,
       types: => Vector[Typed] = Vector.empty
@@ -91,13 +92,13 @@ object Clones {
     * one call of a function, and `callee` the call's computed arguments when it has one, either of which the copies
     * already share; `listing` the argument list it is an element of, if any; and `mapping` when it builds a map.
     *
-    * The `broad` hash ignores the references too, which `variables` lists with the literals in the order hashed; it is
-    * zero for a run of statements. `small` marks a chain of calls too small to be a copy of its own, `tiny` the whole
-    * body of a member too small to be, `entire` the body of a member of any size, and `direct` a single call. A
-    * `helper` is a body that calls of it may replace, and `reach` the type it is visible to, if not to all code. Of the
-    * fragments that are `whole`, the copies of larger code and of bodies of methods, near duplicates are made, a
-    * `method` holds the code of a method, where a value holds the rows of a table, and an `operand` is one side of an
-    * `&&` or `||`.
+    * The `broad` hash ignores the references too, which `variables` lists with the literals in the order hashed, and
+    * `references` ignores the methods the copies call as well, which `variableReferences` lists; either hash is zero
+    * for a run of statements. `small` marks a chain of calls too small to be a copy of its own, `tiny` the whole body
+    * of a member too small to be, `entire` the body of a member of any size, and `direct` a single call. A `helper` is
+    * a body that calls of it may replace, and `reach` the type it is visible to, if not to all code. Of the fragments
+    * that are `whole`, the copies of larger code and of bodies of methods, near duplicates are made, a `method` holds
+    * the code of a method, where a value holds the rows of a table, and an `operand` is one side of an `&&` or `||`.
     */
   case class Candidate(
       fragment: Fragment,
@@ -114,7 +115,9 @@ object Clones {
       listing: Option[(String, Int, Int)] = None,
       mapping: Boolean = false,
       broad: Long = 0L,
+      references: Long = 0L,
       variables: Deferred[Vector[Literal]] = Deferred(Vector.empty),
+      variableReferences: Deferred[Vector[Literal]] = Deferred(Vector.empty),
       small: Boolean = false,
       tiny: Boolean = false,
       entire: Boolean = false,
@@ -158,12 +161,16 @@ object Clones {
   private val LocalWeight    = 40
   // Small bodies alike that hold no parameter are constants, which are shared only once there are this many.
   private val ConstantCopies = 3
-  // Copies that differ in a few references, within one file, are one function of them.
+  // Copies that differ in a few references, within one file, are one function of them; a pair of larger copies is one
+  // function too, across files, of the references it differs in.
   private val ReferenceCopies = 4
   private val LargeCopies     = 3
   private val LargeCost       = 40
   private val ReferenceHoles  = 2
   private val ReferenceCost   = 20
+  private val PairCopies      = 2
+  private val PairCost        = 60
+  private val PairHoles       = 6
   private val MaximumAlike    = 32
 
   // A file repeating itself this often follows one template or table, which a finding per copy would bury.
@@ -270,7 +277,7 @@ object Clones {
         Option.when(parameterised(copies, holes))(Found(copies.head.cost, copies, holes))
       }
     val referring =
-      repeated(candidates.filter(_.broad != 0L).groupBy(_.broad).values.filter(_.size <= MaximumAlike))
+      repeated(candidates.filter(_.references != 0L).groupBy(_.references).values.filter(_.size <= MaximumAlike))
         .flatMap(referred(_))
     val identical = exact(candidates.filter(_.solid).groupBy(_.exact).values) ++
       (chains ++ tiny).map(copies => Found(copies.head.cost, copies, Vector.empty))
@@ -316,14 +323,22 @@ object Clones {
       helper: Option[(Helper, Candidate)] = None
   )
 
-  /** Copies in one file that differ in few places, some of which are references, as one function of them would do. */
+  /** Copies that differ in few places, some of which are references, as one function of them would do: several within
+    * one file, or a pair of larger copies across files. A pair may differ in methods it calls, one method for each,
+    * while several copies differing in them are a table of one method per name.
+    */
   private def referred(copies: Vector[Candidate]): Option[Found] = {
     val holes = differingVariables(copies)
+    val pair  = copies.size == PairCopies && copies.head.cost >= PairCost
     Option.when(
-      (copies.size >= ReferenceCopies || copies.size >= LargeCopies && copies.head.cost >= LargeCost) &&
-        copies.head.cost >= ReferenceCost &&
-        copies.map(_.fragment.path).distinct.size == 1 && !copies.forall(_.direct) &&
-        holes.nonEmpty && holes.size <= ReferenceHoles && holes.exists(_.exists(_.reference))
+      copies.head.cost >= ReferenceCost &&
+        !copies.forall(_.direct) &&
+        holes.nonEmpty && holes.exists(_.exists(_.reference)) &&
+        holes.forall(values => values.map(_.method).distinct.size == 1) &&
+        (pair && holes.size <= PairHoles ||
+          copies.map(_.fragment.path).distinct.size == 1 && !holes.exists(_.exists(_.method)) &&
+          (copies.size >= ReferenceCopies || copies.size >= LargeCopies && copies.head.cost >= LargeCost) &&
+          holes.size <= ReferenceHoles)
     )(Found(copies.head.cost, copies, holes))
   }
 
@@ -388,7 +403,8 @@ object Clones {
   }
 
   private def same(left: Literal, right: Literal): Boolean =
-    left.text == right.text && left.string == right.string && left.reference == right.reference
+    left.text == right.text && left.string == right.string && left.reference == right.reference &&
+      left.method == right.method
 
   private def copied(alike: Iterable[Seq[Candidate]]): Vector[Vector[Candidate]] =
     repeated(alike).filter(_.forall(copy => copy.fragment.lines >= copy.minimumLines))
@@ -407,9 +423,9 @@ object Clones {
   /** The literals of each position that differs between the copies, in copy order. */
   private def differing(copies: Vector[Candidate]): Vector[Vector[Literal]] = positions(copies.map(_.literals.value))
 
-  /** The literals and references of each position that differs between the copies, in copy order. */
+  /** The literals, references, and methods of each position that differs between the copies, in copy order. */
   private def differingVariables(copies: Vector[Candidate]): Vector[Vector[Literal]] =
-    positions(copies.map(_.variables.value))
+    positions(copies.map(_.variableReferences.value))
 
   private def positions(values: Vector[Vector[Literal]]): Vector[Vector[Literal]] =
     if (values.exists(_.size != values.head.size)) Vector.empty

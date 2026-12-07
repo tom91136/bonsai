@@ -547,6 +547,240 @@ class ClonesSuite extends AnalysisSuite {
     )
   }
 
+  private val ParallelRoutes =
+    """enum Kind { case Work, Novel }
+      |final case class Row(id: Long, userId: Option[Long])
+      |final case class Work(row: Row)
+      |final case class Novel(row: Row)
+      |final class IO[A] {
+      |  def flatMap[B](f: A => IO[B]): IO[B] = new IO[B]
+      |  def map[B](f: A => B): IO[B] = new IO[B]
+      |  def parMapN[B, C](other: IO[B])(f: (A, B) => C): IO[C] = new IO[C]
+      |}
+      |object IO { def pure[A](a: A): IO[A] = new IO[A] }
+      |trait Library {
+      |  def workList(ids: Seq[Long]): IO[Vector[Work]]
+      |  def novelList(ids: Seq[Long]): IO[Vector[Novel]]
+      |}
+      |object Library {
+      |  def appIllust(work: Work, marked: Option[Boolean], followed: Option[Boolean]): Work = work
+      |  def appNovel(novel: Novel, marked: Option[Boolean], followed: Option[Boolean]): Novel = novel
+      |}
+      |class Routes(library: Library) {
+      |  private def marked(kind: Kind, ids: Seq[Long]): IO[Map[Long, Boolean]] = IO.pure(Map.empty)
+      |  private def followed(ids: Seq[Long]): IO[Map[Long, Boolean]] = IO.pure(Map.empty)
+      |  private def illusts(ids: Seq[Long]): IO[Vector[Work]] = library.workList(ids).flatMap(works =>
+      |    marked(Kind.Work, works.map(_.row.id)).parMapN(followed(works.flatMap(_.row.userId)))((marked, followed) =>
+      |      works.map(work =>
+      |        Library.appIllust(work, marked.get(work.row.id), work.row.userId.map(followed.get(_).isDefined))
+      |      )
+      |    )
+      |  )
+      |  private def novels(ids: Seq[Long]): IO[Vector[Novel]] = library.novelList(ids).flatMap(novels =>
+      |    marked(Kind.Novel, novels.map(_.row.id)).parMapN(followed(novels.flatMap(_.row.userId)))((marked, followed) =>
+      |      novels.map(novel =>
+      |        Library.appNovel(novel, marked.get(novel.row.id), novel.row.userId.map(followed.get(_).isDefined))
+      |      )
+      |    )
+      |  )
+      |}""".stripMargin
+
+  test("two large copies that differ in three references are near duplicates") {
+    val found = findings(Seq("Routes.scala" -> ParallelRoutes))
+    assertFinding(
+      found,
+      "near-duplicate-code",
+      "2 copies of",
+      "Routes.scala",
+      "{library.workList, library.novelList}",
+      "{Kind.Work, Kind.Novel}",
+      "{Library.appIllust, Library.appNovel}"
+    )
+    assertEquals(found.size, 1, found.mkString("\n"))
+  }
+
+  private val ParallelCrawl =
+    """final class IO[A] {
+      |  def flatMap[B](f: A => IO[B]): IO[B] = new IO[B]
+      |  def map[B](f: A => B): IO[B] = new IO[B]
+      |}
+      |object IO { def pure[A](a: A): IO[A] = new IO[A] }
+      |final case class Body(items: Vector[Long], next: Option[String])
+      |final case class Page(items: Vector[Long], next: Option[PageNext])
+      |final case class PageNext(offset: Option[Long])
+      |final case class Offset(id: Long, offset: Long)
+      |object Sources {
+      |  val works: String = "works"
+      |  val novels: String = "novels"
+      |  val manga: String = "manga"
+      |}
+      |object Modes {
+      |  val works: String = "w"
+      |  val novels: String = "n"
+      |  val manga: String = "m"
+      |  val fixed: String = "f"
+      |}
+      |object Queries {
+      |  val works: Vector[Long] => Vector[Long] = ids => ids
+      |  val novels: Vector[Long] => Vector[Long] = ids => ids
+      |  val manga: Vector[Long] => Vector[Long] = ids => ids
+      |}
+      |object Extras {
+      |  val works: Vector[Long] => Vector[Long] = ids => ids
+      |  val novels: Vector[Long] => Vector[Long] = ids => ids
+      |}
+      |object Summaries {
+      |  val works: Vector[Long] => Vector[Long] = ids => ids
+      |  val novels: Vector[Long] => Vector[Long] = ids => ids
+      |  val fixed: Vector[Long] => Vector[Long] = ids => ids
+      |}
+      |object Labels {
+      |  val works: String = "works"
+      |  val novels: String = "novels"
+      |  val fixed: String = "fixed"
+      |}
+      |object Offsets {
+      |  val works: (Long, Long) => Offset = (id, offset) => Offset(id, offset)
+      |  val novels: (Long, Long) => Offset = (id, offset) => Offset(id, offset)
+      |  val fixed: (Long, Long) => Offset = (id, offset) => Offset(id, offset)
+      |}
+      |trait Archive {
+      |  def listed(label: String)(fetch: IO[Vector[Long]]): IO[Vector[Long]]
+      |  def init(source: String, mode: String): IO[Either[String, Body]]
+      |  def web(source: String, query: Vector[Long]): IO[Body]
+      |  def recommended(items: Vector[Long], next: Option[String], limit: Int)(
+      |      batch: Vector[Long] => IO[Vector[Long]]
+      |  ): IO[Vector[Long]]
+      |  def pages(label: String, start: Option[Long], limit: Int)(fetch: Long => IO[Vector[Long]]): IO[Vector[Long]]
+      |  def app(mode: String, offset: Offset): IO[Page]
+      |}""".stripMargin
+
+  private def parallelRelated(owner: String, kind: String) =
+    s"""class $owner(archive: Archive) {
+       |  def related(id: Long, limit: Int): IO[Vector[Long]] =
+       |    archive.listed(Labels.$kind)(
+       |      archive.init(Sources.$kind, Modes.$kind).flatMap {
+       |        case Right(body) if body.items.nonEmpty =>
+       |          archive.recommended(body.items, body.next, limit)(ids =>
+       |            archive.web(Sources.$kind, Queries.$kind(ids)).map(body => Summaries.$kind(body.items))
+       |          )
+       |        case _ =>
+       |          archive.pages(Labels.$kind, Option.empty[Long], limit)(offset =>
+       |            archive.app(Modes.$kind, Offsets.$kind(id, offset)).map(page => page.items)
+       |          )
+       |      }.map(items => items.take(limit))
+       |    )
+       |}""".stripMargin
+
+  test("two large copies across files that differ in six references are near duplicates") {
+    val found = findings(Seq(
+      "Shape.scala"  -> ParallelCrawl,
+      "Works.scala"  -> parallelRelated("CrawlWorks", "works"),
+      "Novels.scala" -> parallelRelated("CrawlNovels", "novels")
+    ))
+    assertFinding(
+      found,
+      "near-duplicate-code",
+      "2 copies of",
+      "Works.scala",
+      "Novels.scala",
+      "{Sources.novels, Sources.works}",
+      "{Modes.novels, Modes.works}",
+      "{Queries.novels, Queries.works}",
+      "{Summaries.novels, Summaries.works}",
+      "{Labels.novels, Labels.works}",
+      "{Offsets.novels, Offsets.works}"
+    )
+    assertEquals(found.size, 1, found.mkString("\n"))
+  }
+
+  private def parallelRelatedSeven(owner: String, kind: String) =
+    s"""class $owner(archive: Archive) {
+       |  def related(id: Long, limit: Int): IO[Vector[Long]] =
+       |    archive.listed(Labels.$kind)(
+       |      archive.init(Sources.$kind, Modes.$kind).flatMap {
+       |        case Right(body) if body.items.nonEmpty =>
+       |          archive.recommended(body.items, body.next, limit)(ids =>
+       |            archive.web(Sources.$kind, Queries.$kind(ids) ++ Extras.$kind(ids))
+       |              .map(body => Summaries.$kind(body.items))
+       |          )
+       |        case _ =>
+       |          archive.pages(Labels.$kind, Option.empty[Long], limit)(offset =>
+       |            archive.app(Modes.$kind, Offsets.$kind(id, offset)).map(page => page.items)
+       |          )
+       |      }.map(items => items.take(limit))
+       |    )
+       |}""".stripMargin
+
+  test("two large copies that differ in more references than a pair carries are not near duplicates") {
+    assertEquals(
+      findings(Seq(
+        "Shape.scala"  -> ParallelCrawl,
+        "Works.scala"  -> parallelRelatedSeven("SevenWorks", "works"),
+        "Novels.scala" -> parallelRelatedSeven("SevenNovels", "novels")
+      )),
+      Vector.empty
+    )
+  }
+
+  private def parallelRelatedThree(owner: String, kind: String) =
+    s"""class $owner(archive: Archive) {
+       |  def related(id: Long, limit: Int): IO[Vector[Long]] =
+       |    archive.listed(Labels.fixed)(
+       |      archive.init(Sources.$kind, Modes.$kind).flatMap {
+       |        case Right(body) if body.items.nonEmpty =>
+       |          archive.recommended(body.items, body.next, limit)(ids =>
+       |            archive.web(Sources.$kind, Queries.$kind(ids)).map(body => Summaries.fixed(body.items))
+       |          )
+       |        case _ =>
+       |          archive.pages(Labels.fixed, Option.empty[Long], limit)(offset =>
+       |            archive.app(Modes.$kind, Offsets.fixed(id, offset)).map(page => page.items)
+       |          )
+       |      }.map(items => items.take(limit))
+       |    )
+       |}""".stripMargin
+
+  test("three large copies that differ in three references are not near duplicates") {
+    assertEquals(
+      findings(Seq(
+        "Shape.scala"  -> ParallelCrawl,
+        "Works.scala"  -> parallelRelatedThree("ThreeWorks", "works"),
+        "Novels.scala" -> parallelRelatedThree("ThreeNovels", "novels"),
+        "Manga.scala"  -> parallelRelatedThree("ThreeManga", "manga")
+      )),
+      Vector.empty
+    )
+  }
+
+  private def parallelPick(owner: String, kind: String) =
+    s"""class $owner(archive: Archive) {
+       |  def pick(ids: Vector[Long]): IO[Vector[Long]] = archive.web(Sources.$kind, ids).map(_.items)
+       |}""".stripMargin
+
+  test("small copies across files that differ in a reference are not near duplicates") {
+    assertEquals(
+      findings(Seq(
+        "Shape.scala"  -> ParallelCrawl,
+        "Works.scala"  -> parallelPick("PickWorks", "works"),
+        "Novels.scala" -> parallelPick("PickNovels", "novels")
+      )),
+      Vector.empty
+    )
+  }
+
+  test("one-line helpers repeated across files are not near duplicates") {
+    def now(owner: String) =
+      s"""object $owner { private def now: IO[Long] = IO.realTime.map(_.toLong) }"""
+    val shared =
+      """final class IO[A] { def map[B](f: A => B): IO[B] = new IO[B] }
+        |object IO { def realTime: IO[Long] = new IO[Long] }""".stripMargin
+    val names = Seq("Alpha", "Beta", "Gamma", "Delta", "Epsilon")
+    assertEquals(
+      findings(("Shared.scala" -> shared) +: names.map(name => s"$name.scala" -> now(name))),
+      Vector.empty
+    )
+  }
+
   test("calls of one function that differ only in the literals they pass are not near duplicates") {
     val call = (owner: String, id: String) =>
       s"""object $owner {

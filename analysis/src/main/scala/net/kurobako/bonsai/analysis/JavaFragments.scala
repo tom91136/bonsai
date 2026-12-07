@@ -20,6 +20,7 @@ object JavaFragments {
   private def candidate(fragment: JavaModel.Fragment, test: Boolean, path: String => String): Clones.Candidate = {
     def has(role: Int): Boolean = (fragment.roles & role) != 0
     val whole                   = has(JavaModel.Roles.Whole)
+    val variables               = Clones.Deferred(fragment.variables.map(variable(_)))
     Clones.Candidate(
       Clones.Fragment(fragment.node, path(fragment.path), fragment.start, fragment.end, test, member = fragment.member),
       (fragment.from, fragment.to),
@@ -30,7 +31,9 @@ object JavaFragments {
       minimumLines = if (whole) Clones.WindowLines else 1,
       solid = whole,
       broad = fragment.broad,
-      variables = Clones.Deferred(fragment.variables.map(variable(_))),
+      references = fragment.broad,
+      variables = variables,
+      variableReferences = variables,
       small = has(JavaModel.Roles.Small),
       tiny = has(JavaModel.Roles.Tiny),
       entire = has(JavaModel.Roles.Entire),

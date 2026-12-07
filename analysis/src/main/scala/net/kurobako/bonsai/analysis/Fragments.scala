@@ -23,17 +23,18 @@ import scala.collection.mutable
 private[analysis] object Fragments {
 
   object Keys {
-    val empty: Keys = Keys(LongMap.empty, LongMap.empty)
+    val empty: Keys = Keys(LongMap.empty, LongMap.empty, LongMap.empty)
   }
 
   /** How many fragments of a run share each hash, and of those how many are whole, so that runs which read different
     * modules still find copies between them.
     */
-  case class Keys(loose: LongMap[(Int, Int)], broad: LongMap[Int]) {
+  case class Keys(loose: LongMap[(Int, Int)], broad: LongMap[Int], references: LongMap[Int]) {
     @targetName("merge")
     def ++(other: Keys): Keys = Keys(
       loose.unionWith(other.loose, (_, left, right) => (left._1 + right._1, left._2 + right._2)),
-      broad.unionWith(other.broad, (_, left, right) => left + right)
+      broad.unionWith(other.broad, (_, left, right) => left + right),
+      references.unionWith(other.references, (_, left, right) => left + right)
     )
   }
 }
@@ -84,9 +85,9 @@ class Fragments(lines: Lines)(using Context) {
       helper: Boolean
   )
 
-  private case class Shaped(hash: Long, loose: Long, broad: Long, cost: Int, applications: Int)
+  private case class Shaped(hash: Long, loose: Long, broad: Long, references: Long, cost: Int, applications: Int)
 
-  private class Hashes(val exact: Long, val loose: Long, val call: Long)
+  private class Hashes(val exact: Long, val loose: Long, val call: Long, val references: Long)
 
   // A single dense expression is worth reporting from two lines.
   private val ExpressionLines = 2
@@ -96,10 +97,11 @@ class Fragments(lines: Lines)(using Context) {
   // grouping them grows with the square of the rows.
   private val MaximumNear = 32
 
-  private val subtrees    = Children()
-  private val pieces      = mutable.LongMap.empty[mutable.ArrayBuffer[Piece]]
-  private val broadPieces = mutable.LongMap.empty[mutable.ArrayBuffer[Piece]]
-  private val stable      = mutable.Map.empty[Symbol, Long]
+  private val subtrees        = Children()
+  private val pieces          = mutable.LongMap.empty[mutable.ArrayBuffer[Piece]]
+  private val broadPieces     = mutable.LongMap.empty[mutable.ArrayBuffer[Piece]]
+  private val referencePieces = mutable.LongMap.empty[mutable.ArrayBuffer[Piece]]
+  private val stable          = mutable.Map.empty[Symbol, Long]
 
   /** Hashes a member body owned by `node`; a method's body may form a family with others alike but for numbers, while a
     * value's initialiser, such as an array of some size, is no method a family would share.
@@ -134,7 +136,8 @@ class Fragments(lines: Lines)(using Context) {
   /** How many fragments of this run share each hash. */
   def keys: Fragments.Keys = Fragments.Keys(
     LongMap.from(pieces.view.mapValues(alike => (alike.size, alike.count(_.roles.whole)))),
-    LongMap.from(broadPieces.view.mapValues(_.size))
+    LongMap.from(broadPieces.view.mapValues(_.size)),
+    LongMap.from(referencePieces.view.mapValues(_.size))
   )
 
   /** Whether a call of `member` has the type of its body, which a declared result type that is wider, or an opaque
@@ -171,6 +174,10 @@ class Fragments(lines: Lines)(using Context) {
     broadPieces.foreach { (hash, alike) =>
       if (alike.size + beside.broad.getOrElse(hash, 0) > 1) alike.foreach(piece => chosen.getOrElseUpdate(piece, false))
     }
+    referencePieces.foreach { (hash, alike) =>
+      if (alike.size + beside.references.getOrElse(hash, 0) > 1)
+        alike.foreach(piece => chosen.getOrElseUpdate(piece, false))
+    }
     chosen.view.flatMap((piece, crowded) => candidate(piece, crowded)).toVector
   }
 
@@ -194,7 +201,9 @@ class Fragments(lines: Lines)(using Context) {
         listing = piece.listing,
         mapping = trees.exists(hasMap(_)),
         broad = if (trees.size == 1) hashes.call else 0L,
-        variables = Clones.Deferred(variables(trees, piece.origin.parameters)),
+        references = if (trees.size == 1) hashes.references else 0L,
+        variables = Clones.Deferred(variables(trees, piece.origin.parameters, references = false)),
+        variableReferences = Clones.Deferred(variables(trees, piece.origin.parameters, references = true)),
         small = piece.roles.small,
         tiny = piece.roles.tiny,
         entire = piece.roles.entire,
@@ -256,6 +265,9 @@ class Fragments(lines: Lines)(using Context) {
     val hash         = combine(base.exact, shapes)(_.hash)
     val loose        = combine(base.loose, shapes)(_.loose)
     val broad        = if (reference(tree) || literal(tree)) Reference else combine(base.call, shapes)(_.broad)
+    val references   =
+      if (reference(tree) || literal(tree) || namedMethod(tree)) Reference
+      else combine(base.call, shapes)(_.references)
     if (!pattern && tree.isTerm) {
       val roles = rolesOf(tree, origin, entire, cost, applications)
       if (
@@ -265,6 +277,7 @@ class Fragments(lines: Lines)(using Context) {
         val piece = Piece(List(tree), cost, origin, hash, loose, roles, listing, operand)
         keep(loose, piece)
         broadPieces.getOrElseUpdate(broad, mutable.ArrayBuffer.empty) += piece: Unit
+        referencePieces.getOrElseUpdate(references, mutable.ArrayBuffer.empty) += piece: Unit
       }
     }
     tree match {
@@ -278,7 +291,7 @@ class Fragments(lines: Lines)(using Context) {
         }
       case _ => ()
     }
-    Shaped(hash, loose, broad, cost, applications)
+    Shaped(hash, loose, broad, references, cost, applications)
   }
 
   private val Windowed =
@@ -408,6 +421,15 @@ class Fragments(lines: Lines)(using Context) {
     case _                                => false
   }
 
+  /** Whether a tree names a method through a value, as a work reader and a novel reader of an archive are one function
+    * of the kind they read.
+    */
+  private def namedMethod(tree: tpd.Tree): Boolean = tree match {
+    case tpd.Ident(_)             => tree.symbol.exists && tree.symbol.is(Flags.Method)
+    case tpd.Select(qualifier, _) => tree.symbol.exists && tree.symbol.is(Flags.Method) && path(qualifier)
+    case _                        => false
+  }
+
   private def literal(tree: tpd.Tree): Boolean = tree match {
     case tpd.Literal(constant) => hole(constant)
     case _                     => false
@@ -427,42 +449,57 @@ class Fragments(lines: Lines)(using Context) {
     own ++ subtrees.of(tree).flatMap(definitions(_))
   }
 
-  /** The hashes of a fragment, with and without its literal values and then without its references too, with its locals
-    * numbered in order of first occurrence.
+  /** The hashes of a fragment, with and without its literal values, then without its value references too, and then
+    * without the methods it calls either, with its locals numbered in order of first occurrence.
     */
   private def numbered(trees: List[tpd.Tree]): Hashes = {
     val locals  = mutable.Map.empty[Symbol, Long]
     val tracked = Some(locals)
 
     def go(tree: tpd.Tree, covered: Boolean): Hashes = {
-      val base    = own(tree, tracked)
-      val named   = !covered && reference(tree)
-      val inside  = covered || named || enumerated(tree)
-      var exact   = base.exact        // scalafix:ok DisableSyntax.var
-      var loose   = base.loose        // scalafix:ok DisableSyntax.var
-      var call    = base.call         // scalafix:ok DisableSyntax.var
-      var pending = subtrees.of(tree) // scalafix:ok DisableSyntax.var
+      val base       = own(tree, tracked)
+      val named      = !covered && reference(tree)
+      val called     = !covered && namedMethod(tree)
+      val inside     = covered || named || enumerated(tree)
+      var exact      = base.exact        // scalafix:ok DisableSyntax.var
+      var loose      = base.loose        // scalafix:ok DisableSyntax.var
+      var call       = base.call         // scalafix:ok DisableSyntax.var
+      var references = base.call         // scalafix:ok DisableSyntax.var
+      var pending    = subtrees.of(tree) // scalafix:ok DisableSyntax.var
       while (pending.nonEmpty) {
         val child = go(pending.head, inside)
         exact = mix(exact * 31 + child.exact)
         loose = mix(loose * 31 + child.loose)
         call = mix(call * 31 + child.call)
+        references = mix(references * 31 + child.references)
         pending = pending.tail
       }
-      Hashes(exact, loose, if (named || literal(tree)) Reference else call)
+      Hashes(
+        exact,
+        loose,
+        if (named || literal(tree)) Reference else call,
+        if (named || called || literal(tree)) Reference else references
+      )
     }
     val hashes = trees.map(go(_, covered = false))
     Hashes(
       combine(Seed, hashes)(_.exact),
       combine(Seed, hashes)(_.loose),
-      combine(Seed, hashes)(_.call)
+      combine(Seed, hashes)(_.call),
+      combine(Seed, hashes)(_.references)
     )
   }
 
   /** The literals and references that the last hash of `numbered` leaves out, with locals numbered in order of first
-    * occurrence.
+    * occurrence. Where `references` asks for the references of a copy that the broadest hash leaves out, its method
+    * selections count too, and the fields of a class are numbered as locals rather than named by the class they belong
+    * to, so that copies in two classes of different names line up.
     */
-  private def variables(trees: List[tpd.Tree], parameters: List[Symbol]): Vector[Clones.Literal] = {
+  private def variables(
+      trees: List[tpd.Tree],
+      parameters: List[Symbol],
+      references: Boolean
+  ): Vector[Clones.Literal] = {
     val defined = trees.flatMap(definitions(_)).toSet
     val inside  = mutable.Map.empty[Symbol, Int]
     val outside = mutable.Map.empty[Symbol, Int]
@@ -476,7 +513,10 @@ class Fragments(lines: Lines)(using Context) {
       case tpd.This(_) => ("this", "this")
       case other       =>
         val symbol = other.symbol
-        if (!symbol.owner.isTerm) (symbol.fullName.toString, symbol.name.toString)
+        // A field of a class is the copy's own, as a local is, where the references of two copies are compared.
+        val external =
+          !symbol.owner.isTerm && !(references && symbol.owner.isClass && !symbol.owner.is(Flags.Module))
+        if (external) (symbol.fullName.toString, symbol.name.toString)
         else {
           val bound   = defined(symbol)
           val numbers = if (bound) inside else outside
@@ -506,7 +546,7 @@ class Fragments(lines: Lines)(using Context) {
       case other                            => Vector(typed(other.tpe))
     }
 
-    def variable(tree: tpd.Tree): Clones.Literal = {
+    def variable(tree: tpd.Tree, method: Boolean): Clones.Literal = {
       val (key, shown) = text(tree)
       val chain        = types(tree)
       val parameter    = Option(head(tree).symbol).collect {
@@ -514,17 +554,18 @@ class Fragments(lines: Lines)(using Context) {
           val index = parameters.indexOf(symbol)
           Clones.Binding(index, selections(tree))(chain.size - 1, accepted(symbol))
       }
-      Clones.Literal(key, reference = true, parameter = parameter)(shown, chain)
+      Clones.Literal(key, reference = true, parameter = parameter, method = method)(shown, chain)
     }
 
     def go(tree: tpd.Tree, covered: Boolean): Unit = {
-      val named = !covered && reference(tree)
+      val named  = !covered && reference(tree)
+      val called = references && !covered && namedMethod(tree)
       tree match {
         case tpd.Literal(constant) if !covered && hole(constant) => found += rendered(constant)
-        case _ if named                                          => found += variable(tree)
+        case _ if named || called                                => found += variable(tree, called && !named)
         case _                                                   => ()
       }
-      subtrees.of(tree).foreach(go(_, covered || named || enumerated(tree)))
+      subtrees.of(tree).foreach(go(_, covered || named || called || enumerated(tree)))
     }
     trees.foreach(go(_, covered = false))
     found.result()
@@ -653,7 +694,7 @@ class Fragments(lines: Lines)(using Context) {
       case tpd.Apply(_, _) | tpd.TypeApply(_, _) | tpd.TypeTree() => mix(kind)
       case _                                                      => mix(kind + shared)
     }
-    Hashes(mix(node * 31 + valued), mix(node * 31 + shaped), call)
+    Hashes(mix(node * 31 + valued), mix(node * 31 + shaped), call, call)
   }
 
   // Overloads share a full name, so methods also hash their signature.
