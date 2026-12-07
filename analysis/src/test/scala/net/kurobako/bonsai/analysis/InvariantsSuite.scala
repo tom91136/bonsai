@@ -87,6 +87,18 @@ class InvariantsSuite extends AnalysisSuite {
     )
   }
 
+  test("collections required to differ in size, or the same size only as an alternative, are not parallel") {
+    val found = findings(
+      "Ragged.scala" ->
+        "case class Ragged(names: Vector[String], values: Vector[Int]) { require(names.size != values.size) }",
+      "Loose.scala" ->
+        "case class Loose(names: Vector[String], values: Vector[Int]) { require(names.isEmpty || names.size == values.size) }",
+      "Strict.scala" ->
+        "case class Strict(names: Vector[String], values: Vector[Int]) { require(names.nonEmpty && names.size == values.size) }"
+    )
+    assertEquals(found.filter(_.rule.id == "parallel-collections").map(_.node.name), Vector("Strict"))
+  }
+
   test("constructions outside the companion bypass a validating factory") {
     val found = findings(
       "Port.scala" ->

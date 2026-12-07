@@ -163,7 +163,13 @@ object Invariants {
     ).toVector
   }
 
-  private def parallel(subject: Subject) = leaves(subject.product.invariant).collect {
+  /** The predicates that hold whenever `predicate` does. */
+  private def conjuncts(predicate: Predicate): Vector[Predicate] = predicate match {
+    case Predicate.Connective(Junction.And, left, right) => conjuncts(left) ++ conjuncts(right)
+    case other                                           => Vector(other)
+  }
+
+  private def parallel(subject: Subject) = conjuncts(subject.product.invariant).collect {
     case Predicate.SameSize(left, right) =>
       val (first, second) = (subject.product.fields(left).name, subject.product.fields(right).name)
       s"${subject.name}: $first and $second are kept the same size; one collection of pairs would make the " +
