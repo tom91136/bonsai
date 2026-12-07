@@ -5,6 +5,9 @@ package net.kurobako.bonsai.effects
   */
 object Axioms {
 
+  /** A method's effects and the indices of the function and by-name parameters it runs. */
+  case class Summary[+T](effects: Iterable[Effect[T]], invokes: Set[Int])
+
   /** What a call is made on: whether its type derives from a class, by qualified name, and whether it is a module. */
   case class Operand(derives: String => Boolean, module: Boolean = false)
 
