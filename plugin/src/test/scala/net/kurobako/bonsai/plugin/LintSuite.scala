@@ -3604,6 +3604,99 @@ class LintSuite extends FunSuite {
     assertEquals(found.size, 3, found.mkString("\n"))
   }
 
+  test("an effect dropping an error-carrying value through >>, *>, productR, void, as or traverse_ is reported") {
+    val source =
+      """package cats.effect {
+        |  trait IO[+A] {
+        |    def map[B](f: A => B): IO[B]
+        |    def flatMap[B](f: A => IO[B]): IO[B]
+        |    def void: IO[Unit]
+        |    def productR[B](that: IO[B]): IO[B]
+        |  }
+        |}
+        |package app {
+        |  import cats.effect.IO
+        |  final class PixivError(message: String) extends RuntimeException(message)
+        |  trait ApplyOps[F[_], A] {
+        |    def >>[B](that: F[B]): F[B]
+        |    def *>[B](that: F[B]): F[B]
+        |  }
+        |  trait FunctorOps[F[_], A] {
+        |    def as[B](b: B): F[B]
+        |  }
+        |  trait TraverseOps[F[_], A] {
+        |    def traverse_[G[_], B](f: A => G[B]): G[Unit]
+        |  }
+        |  object Syntax {
+        |    implicit def toApplyOps[F[_], A](fa: F[A]): ApplyOps[F, A]   = ???
+        |    implicit def toFunctorOps[F[_], A](fa: F[A]): FunctorOps[F, A] = ???
+        |    implicit def toTraverseOps[F[_], A](fa: F[A]): TraverseOps[F, A] = ???
+        |  }
+        |  object Status {
+        |    import Syntax.*
+        |    def fetch(id: Long): IO[Option[PixivError]]          = ???
+        |    def lookup(id: Long): IO[Either[PixivError, String]] = ???
+        |    def parse(text: String): IO[scala.util.Try[Int]]     = ???
+        |    def save(id: Long): IO[Unit]                         = ???
+        |    def next: IO[Unit]                                   = ???
+        |
+        |    def chained(id: Long): IO[Unit]          = fetch(id) >> save(id)
+        |    def chainedEither(id: Long): IO[Unit]    = lookup(id) >> next
+        |    def starred: IO[Unit]                    = parse("1") *> next
+        |    def product(id: Long): IO[Unit]          = lookup(id).productR(next)
+        |    def voided(id: Long): IO[Unit]           = lookup(id).void
+        |    def replaced(id: Long): IO[Unit]         = fetch(id).as(())
+        |    def traversed(ids: Vector[Long]): IO[Unit] = ids.traverse_(id => lookup(id))
+        |  }
+        |  object Extensions {
+        |    extension [F[_], A](fa: F[A]) def >>[B](that: F[B]): F[B] = ???
+        |    def combined(left: IO[Either[PixivError, String]], right: IO[Unit]): IO[Unit] = left >> right
+        |  }
+        |}""".stripMargin
+    val messages = warnings(source).filter(_.endsWith("[bonsai:discarded-effect-value]"))
+    val found    = messages.map(_.takeWhile(_ != ';')).sorted
+    assertEquals(found.map(_.takeWhile(_ != ' ')), List("*>", ">>", ">>", ">>", "as", "productR", "traverse_", "void"))
+    assert(found.exists(_.startsWith(">> over IO drops Option[")), found.mkString("\n"))
+    assert(messages.forall(_.contains("handle the error or mark a best-effort call")), messages.mkString("\n"))
+  }
+
+  test("an effect keeping or handling its error value, or dropping a plain value, is not reported") {
+    val source =
+      """package cats.effect {
+        |  trait IO[+A] { def flatMap[B](f: A => IO[B]): IO[B] }
+        |}
+        |package app {
+        |  import cats.effect.IO
+        |  final class PixivError(message: String) extends RuntimeException(message)
+        |  trait ApplyOps[F[_], A] { def >>[B](that: F[B]): F[B] }
+        |  trait TraverseOps[F[_], A] { def traverse_[G[_], B](f: A => G[B]): G[Unit] }
+        |  object Syntax {
+        |    implicit def toApplyOps[F[_], A](fa: F[A]): ApplyOps[F, A]       = ???
+        |    implicit def toTraverseOps[F[_], A](fa: F[A]): TraverseOps[F, A] = ???
+        |  }
+        |  object Status {
+        |    import Syntax.*
+        |    def fetch: IO[Option[PixivError]]          = ???
+        |    def lookup: IO[Either[PixivError, String]] = ???
+        |    def parse: IO[scala.util.Try[Int]]         = ???
+        |    def save: IO[Unit]                         = ???
+        |    def next: IO[Unit]                         = ???
+        |
+        |    def unitDropped(done: IO[Unit]): IO[Unit]     = done >> next
+        |    def booleanDropped(flag: IO[Boolean]): IO[Unit] = flag >> next
+        |    def plainOption(found: IO[Option[Int]]): IO[Unit] = found >> next
+        |    def handled: IO[Unit]    = lookup.flatMap(_.fold(_ => save, _ => next))
+        |    def attempted: IO[Unit]  = parse.flatMap(_.fold(_ => save, _ => next))
+        |    def traversedPlain(ids: Vector[Long]): IO[Unit] = ids.traverse_(_ => save)
+        |
+        |    @SuppressWarnings(Array("bonsai:discarded-effect-value"))
+        |    def warmUp: IO[Unit] = fetch >> next
+        |  }
+        |}""".stripMargin
+    val found = tagged(warnings(source), "discarded-effect-value")
+    assertEquals(found, Nil)
+  }
+
   test("parallel local arrays of the same size updated together at the same index are reported") {
     val source =
       """object Pace {

@@ -109,43 +109,118 @@ private class Effects(checks: Checks)(using Context) {
     }
   }
 
-  private def mappedEffect(function: tpd.Tree): Option[(String, Type)] =
-    Calls.selected(function).filter(_.name == nme.map).flatMap(select => unwrapEffect(select.qualifier)).orElse {
-      unwrapImplicits(function) match {
-        case tpd.Apply(inner, List(receiver))
-            if inner.symbol.exists && inner.symbol.name == nme.map && inner.symbol.is(Flags.ExtensionMethod) =>
-          effectType(receiver.tpe)
-        case _ => None
+  private val Combining   = Set(">>", "*>", "productR")
+  private val Suppression = "@SuppressWarnings(Array(\"bonsai:discarded-effect-value\"))"
+
+  private def effectCall(function: tpd.Tree): Option[(String, String, Type)] =
+    Calls.selected(function)
+      .flatMap(select =>
+        unwrapEffect(select.qualifier).map((constructor, value) => (select.name.toString, constructor, value))
+      )
+      .orElse {
+        unwrapImplicits(function) match {
+          case tpd.Apply(inner, List(receiver))
+              if !inner.isInstanceOf[tpd.Apply] && inner.symbol.exists && inner.symbol.is(Flags.ExtensionMethod) =>
+            effectType(receiver.tpe).map((constructor, value) => (inner.symbol.name.toString, constructor, value))
+          case _ => None
+        }
       }
+
+  private def mappedEffect(function: tpd.Tree): Option[(String, Type)] =
+    effectCall(function).collect {
+      case (name, constructor, value) if name == nme.map.toString => (constructor, value)
     }
+
+  private def operation(function: tpd.Tree): Option[String] =
+    Calls.selected(function).map(_.name.toString).orElse {
+      val applied = function.isInstanceOf[tpd.Apply]
+      Option.when(applied && function.symbol.exists && function.symbol.is(Flags.ExtensionMethod))(
+        function.symbol.name.toString
+      )
+    }
+
+  /** Whether dropping a value of `tpe` drops a reported failure rather than an ordinary result. */
+  private def failure(tpe: Type)(using Context): Boolean = {
+    val widened = tpe.widen.dealias
+    if (widened.derivesFrom(defn.OptionClass))
+      widened.baseType(defn.OptionClass).argInfos.headOption.exists(argument =>
+        argument <:< defn.ThrowableType && !argument.isRef(defn.NothingClass) && !argument.isRef(defn.NullClass)
+      )
+    else Classes.derives(widened, "scala.util.Either", "scala.util.Try")
+  }
 
   private class Discarded extends tpd.TreeTraverser {
     override def traverse(tree: tpd.Tree)(using Context): Unit = tree match {
       case definition: tpd.DefDef if definition.symbol.is(Flags.Synthetic) && !definition.symbol.isAnonymousFunction =>
         ()
-      case application @ tpd.Apply(function, List(argument)) if Trees.real(application) =>
-        mappedEffect(function).filter((_, value) =>
-          !value.widen.dealias.isRef(defn.UnitClass) && !value.widen.dealias.isRef(defn.NothingClass)
-        ).foreach { (constructor, _) =>
-          Calls.lambda(argument).foreach { lambda =>
-            lambda.termParamss.flatten match {
-              case List(parameter)
-                  if !lambda.rhs.isEmpty && !lambda.rhs.existsSubTree {
-                    case id: tpd.Ident => id.symbol == parameter.symbol
-                    case _             => false
-                  } =>
-                checks(
-                  Check.DiscardedEffectValue,
-                  s"map over $constructor ignores its argument; use .as(...) to replace the value or drop the effect",
-                  application.srcPos
-                )
-              case _ => ()
-            }
-          }
-        }
+      case application @ tpd.Apply(function, arguments)
+          if Trees.real(application) && !function.tpe.widen.isImplicitMethod =>
+        ignored(application, function, arguments)
+        combined(application, function)
+        replaced(application, function)
+        traversed(application, function)
+        traverseChildren(tree)
+      case select: tpd.Select if Trees.real(select) && select.name.toString == "void" =>
+        voided(select)
         traverseChildren(tree)
       case _ => traverseChildren(tree)
     }
+
+    private def ignored(application: tpd.Apply, function: tpd.Tree, arguments: List[tpd.Tree]): Unit =
+      arguments match {
+        case List(argument) =>
+          mappedEffect(function).filter((_, value) =>
+            !value.widen.dealias.isRef(defn.UnitClass) && !value.widen.dealias.isRef(defn.NothingClass)
+          ).foreach { (constructor, value) =>
+            Calls.lambda(argument).foreach { lambda =>
+              lambda.termParamss.flatten match {
+                case List(parameter)
+                    if !lambda.rhs.isEmpty && !lambda.rhs.existsSubTree {
+                      case id: tpd.Ident => id.symbol == parameter.symbol
+                      case _             => false
+                    } =>
+                  val message =
+                    if (failure(value))
+                      s"map over $constructor ignores its ${value.widen.show}; handle the error instead of replacing it"
+                    else
+                      s"map over $constructor ignores its argument; use .as(...) to replace the value or drop the effect"
+                  checks(Check.DiscardedEffectValue, message, application.srcPos)
+                case _ => ()
+              }
+            }
+          }
+        case _ => ()
+      }
+
+    private def combined(application: tpd.Apply, function: tpd.Tree): Unit =
+      effectCall(function).filter((operation, _, value) => Combining(operation) && failure(value)).foreach {
+        (operation, constructor, value) => report(application, operation, constructor, value)
+      }
+
+    private def replaced(application: tpd.Apply, function: tpd.Tree): Unit =
+      effectCall(function)
+        .filter((operation, _, value) => operation == "as" && application.args.sizeIs == 1 && failure(value))
+        .foreach((operation, constructor, value) => report(application, operation, constructor, value))
+
+    private def voided(select: tpd.Select): Unit =
+      effectCall(select)
+        .filter((operation, _, value) => operation == "void" && failure(value))
+        .foreach((operation, constructor, value) => report(select, operation, constructor, value))
+
+    private def traversed(application: tpd.Apply, function: tpd.Tree): Unit =
+      operation(function).filter(_ == "traverse_").foreach { _ =>
+        application.args.headOption.flatMap(Calls.lambda).flatMap(lambda => effectType(lambda.rhs.tpe))
+          .filter((_, value) => failure(value))
+          .foreach((constructor, value) => report(application, "traverse_", constructor, value))
+      }
+
+    private def report(tree: tpd.Tree, operation: String, constructor: String, value: Type): Unit =
+      checks(
+        Check.DiscardedEffectValue,
+        s"$operation over $constructor drops ${value.widen.show}; handle the error or mark a best-effort call with " +
+          Suppression,
+        tree.srcPos
+      )
   }
 
   private def container(symbol: Symbol): Boolean = symbol.info match {
