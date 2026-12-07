@@ -1,0 +1,29 @@
+# relaxed mode passes whatever it finds, and counts what strict mode would fail on, by tool
+> bonsaiCheck
+> checkStrictCounts compiler 1
+> checkStrictCounts scalafix 4
+> checkStrictCounts analysis 3
+# the count is the same when the compiler and scalafix replay their results
+> bonsaiCheck
+> checkStrictCounts compiler 1
+> checkStrictCounts scalafix 4
+> checkStrictCounts analysis 3
+# strict mode fails on them
+> set ThisBuild / bonsaiMode := BonsaiMode.Strict
+-> bonsaiCheck
+# a check kept a warning is not counted
+> set ThisBuild / bonsaiMode := BonsaiMode.Relaxed
+> set ThisBuild / bonsaiNonfatal += "acyclic"
+> checkStrictCounts compiler 0
+> set ThisBuild / bonsaiNonfatal := Set()
+# a build with nothing to fail on counts none
+$ delete src/main/scala/demo/Left.scala
+$ delete src/main/scala/demo/Right.scala
+$ delete src/main/scala/demo/Counter.scala
+$ delete src/main/scala/demo/Pending.scala
+$ copy-file changes/Main.scala src/main/scala/demo/Main.scala
+> set ThisBuild / scalacOptions += "-Werror"
+> bonsaiCheck
+> checkStrictCounts compiler 0
+> checkStrictCounts scalafix 0
+> checkStrictCounts analysis 0
