@@ -3,20 +3,15 @@ package net.kurobako.bonsai.scalafix
 import scala.meta.*
 import scalafix.v1.*
 
-/** Flags process-global stdio mutation and `scala.Console` redirection in test sources. */
+/** Test sources that replace the streams of the whole process with `System.setOut`, `System.setErr`, or `System.setIn`,
+  * which every suite running in the same JVM then shares. `Console.withOut` and its siblings are left alone, since they
+  * rebind the stream for the calling thread only.
+  */
 class TestStdioMutation extends SemanticRule("TestStdioMutation") {
-  private val SystemMessage =
-    "mutating process-global System stdio in tests races across suites; " +
-      "pass streams explicitly or inject an output abstraction"
-  private val ConsoleMessage =
-    "redirecting scala.Console stdio in tests is unsafe under parallel or async execution; " +
-      "pass streams explicitly or inject an output abstraction"
-  private val Targets = List(
-    "java/lang/System#setOut(" -> SystemMessage,
-    "java/lang/System#setErr(" -> SystemMessage,
-    "scala/Console.withOut("   -> ConsoleMessage,
-    "scala/Console.withErr("   -> ConsoleMessage
-  )
+  private val Message =
+    "replacing a System stream in a test changes it for every suite in the process; " +
+      "pass the stream to the code under test instead"
+  private val Targets = List("java/lang/System#setOut(", "java/lang/System#setErr(", "java/lang/System#setIn(")
 
   override def fix(using document: SemanticDocument): Patch =
     if (!definitions.testSource(document.input)) Patch.empty
@@ -24,9 +19,6 @@ class TestStdioMutation extends SemanticRule("TestStdioMutation") {
       document.tree.collect {
         case reference: Term.Ref if references.notSelectionName(reference) =>
           val symbol = reference.symbol.value
-          Targets.collectFirst {
-            case (prefix, message) if symbol.startsWith(prefix) =>
-              lint("test-stdio-mutation", message, reference.pos)
-          }
+          Option.when(Targets.exists(symbol.startsWith(_)))(lint("test-stdio-mutation", Message, reference.pos))
       }.flatten.asPatch
 }

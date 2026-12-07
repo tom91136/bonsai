@@ -24,8 +24,8 @@ class TestStdioMutationSuite {
     java.lang.System.setOut(PrintStream(out, true, StandardCharsets.UTF_8)) // assert: TestStdioMutation.test-stdio-mutation
     java.lang.System.setErr(PrintStream(err, true, StandardCharsets.UTF_8)) // assert: TestStdioMutation.test-stdio-mutation
     try {
-      val value = scala.Console.withOut(out)(                               // assert: TestStdioMutation.test-stdio-mutation
-        scala.Console.withErr(err)(body)                                    // assert: TestStdioMutation.test-stdio-mutation
+      val value = scala.Console.withOut(out)(
+        scala.Console.withErr(err)(body)
       )
       (value, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8))
     } finally {
