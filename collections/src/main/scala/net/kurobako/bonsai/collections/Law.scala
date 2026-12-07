@@ -5,7 +5,7 @@ import Ops.*
 
 object Law {
 
-  /** The steps a law matched, which start at `from` in `chain`, and what they cost before and after the law. */
+  // The steps a law matched, which start at `from` in `chain`, and what they cost before and after the law.
   private[collections] case class Hit(chain: Chain, from: Int, steps: Vector[Step], before: Cost, after: Cost) {
     def until: Int                = from + steps.size
     def receiver: Kind            = steps.head.receiver
@@ -15,7 +15,7 @@ object Law {
     def gain: String              = Cost.gain(before, after)
   }
 
-  /** How a law reads in Java: what it says, the rewrite where Java has one, and when it holds there. */
+  // How a law reads in Java: what it says, the rewrite where Java has one, and when it holds there.
   private[collections] case class JavaForm(
       message: Hit => String,
       rewrite: Option[(Hit, String) => String] = None,
@@ -23,20 +23,19 @@ object Law {
   )
 }
 
-/** A law over a window of adjacent steps, as data: the methods each step may be, or one slot the `repeat`s of which
-  * make a run of two or more; `applies` for what must hold for it to take the steps; `speaks` for what must hold for it
-  * to say anything of them, where a law that takes steps and stays silent keeps them from the laws after it; `into`,
-  * the method it improves to, which the cost model needs; and what it says. With a `rewrite` and `exact` holding, the
-  * outcome is that rewrite; otherwise it is reported, with `report` or else the `message`, where an exact outcome that
-  * cannot be written keeps the `message`. `advice` laws apply to the steps no other law took. A law that is an `idiom`
-  * is accepted at an equal cost. The compiler plugin reports what the law finds, but for a `deferred` law only the
-  * exact rewrites, the rest being left to the analysis; the analysis also reports what an `analysed` law finds where it
-  * saves passes or intermediate collections. A step written with type arguments, or a call the compiler wrote for a
-  * for-comprehension, is never rewritten, since the rewrite would drop the arguments or have no text to replace, only
-  * reported. The report of a `viewable` law says that a view runs the steps in one pass. A law with a `java` form is
-  * one the javac plugin reports, in the words of that form; the compiler plugin never reads it. A law with a `spelling`
-  * is left out unless that spelling of the default of an option is the one preferred.
-  */
+// A law over a window of adjacent steps, as data: the methods each step may be, or one slot the `repeat`s of which
+// make a run of two or more; `applies` for what must hold for it to take the steps; `speaks` for what must hold for it
+// to say anything of them, where a law that takes steps and stays silent keeps them from the laws after it; `into`,
+// the method it improves to, which the cost model needs; and what it says. With a `rewrite` and `exact` holding, the
+// outcome is that rewrite; otherwise it is reported, with `report` or else the `message`, where an exact outcome that
+// cannot be written keeps the `message`. `advice` laws apply to the steps no other law took. A law that is an `idiom`
+// is accepted at an equal cost. The compiler plugin reports what the law finds, but for a `deferred` law only the
+// exact rewrites, the rest being left to the analysis; the analysis also reports what an `analysed` law finds where it
+// saves passes or intermediate collections. A step written with type arguments, or a call the compiler wrote for a
+// for-comprehension, is never rewritten, since the rewrite would drop the arguments or have no text to replace, only
+// reported. The report of a `viewable` law says that a view runs the steps in one pass. A law with a `java` form is
+// one the javac plugin reports, in the words of that form; the compiler plugin never reads it. A law with a `spelling`
+// is left out unless that spelling of the default of an option is the one preferred.
 private[collections] case class Law(
     id: String,
     pattern: Vector[Set[String]],

@@ -117,10 +117,9 @@ private[analysis] object StructureObserver {
   }
 }
 
-/** The structure model: the extents, constructions, field reads, string mentions and object groupings the structure
-  * rules count. It owns the strings code spells out, which `literals` and `typeNames` give to reflective-use
-  * resolution, and the members `detachable` tells apart for member listing.
-  */
+// The structure model: the extents, constructions, field reads, string mentions and object groupings the structure
+// rules count. It owns the strings code spells out, which `literals` and `typeNames` give to reflective-use
+// resolution, and the members `detachable` tells apart for member listing.
 private[analysis] class StructureObserver(
     symbols: Symbols,
     classes: () => Iterable[Symbol],
@@ -287,7 +286,7 @@ private[analysis] class StructureObserver(
       member.is(Flags.Method) && !member.isOneOf(Flags.Synthetic | Flags.Module) && !member.isConstructor &&
       !member.name.is(DefaultGetterName) && !member.allOverriddenSymbols.hasNext
 
-  /** The members of the owner `member` names, the types it uses, and whether it names the owner itself. */
+  // The members of the owner `member` names, the types it uses, and whether it names the owner itself.
   private def usage(member: Symbol, definition: tpd.ValOrDefDef)(using Context): (Set[String], Set[Symbol], Boolean) = {
     val owner      = member.owner
     val siblings   = reached(definition, owner).filter(_ != member).map(_.name.toString)

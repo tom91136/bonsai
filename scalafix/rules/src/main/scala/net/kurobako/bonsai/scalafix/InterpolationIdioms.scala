@@ -57,7 +57,7 @@ class InterpolationIdioms extends SyntacticRule("InterpolationIdioms") {
     }
   }
 
-  /** Whether the text after the closing brace cannot be read as part of the interpolated name. */
+  // Whether the text after the closing brace cannot be read as part of the interpolated name.
   private def safe(text: String, name: Term.Name): Boolean = {
     val close = text.indexOf('}', name.pos.end)
     close >= 0 && text.lift(close + 1).exists { character =>

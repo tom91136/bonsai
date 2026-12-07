@@ -6,9 +6,8 @@ import scala.sys.process.Process
 import scala.sys.process.ProcessLogger
 import scala.util.Try
 
-/** The JDK the analysis runs on, which is not the one the build targets: the analysis links a compiler that needs JDK
-  * 17, while the build may target 8.
-  */
+// The JDK the analysis runs on, which is not the one the build targets: the analysis links a compiler that needs JDK
+// 17, while the build may target 8.
 private[sbt] object AnalysisJdk {
 
   val Minimum = 17

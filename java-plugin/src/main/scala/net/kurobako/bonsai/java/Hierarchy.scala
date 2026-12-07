@@ -7,7 +7,7 @@ import net.kurobako.bonsai.java.Javac.*
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
-/** What the types of the code say about which methods override which. */
+// What the types of the code say about which methods override which.
 private object Hierarchy {
 
   /** The methods of the supertypes that the method overrides, which the compiler can see. */

@@ -17,12 +17,11 @@ private object Aliases {
   val Checks: Set[Check] = Set(Check.ForwardingAlias, Check.UnusedPrivateParam)
 }
 
-/** Reports leftovers of reshuffling code to satisfy detectors: a private, local or inline method that only calls
-  * another with exactly its own parameters, an object whose members all only pass their parameters on to other objects,
-  * and a parameter of a private or local method marked `@unused`, which nothing in the method needs. A method that is
-  * overloaded, overrides, is annotated, differs in visibility from what it calls, or shows up as a value, where its
-  * parameters must fit a function type, is left alone.
-  */
+// Reports leftovers of reshuffling code to satisfy detectors: a private, local or inline method that only calls
+// another with exactly its own parameters, an object whose members all only pass their parameters on to other objects,
+// and a parameter of a private or local method marked `@unused`, which nothing in the method needs. A method that is
+// overloaded, overrides, is annotated, differs in visibility from what it calls, or shows up as a value, where its
+// parameters must fit a function type, is left alone.
 private class Aliases(checks: Checks)(using Context) {
   private val Unused = Classes.required("scala.annotation.unused")
 
@@ -175,7 +174,7 @@ private class Aliases(checks: Checks)(using Context) {
     }
   }
 
-  /** How the candidates are referenced: as the function of a call, with the arguments of each clause, or as a value. */
+  // How the candidates are referenced: as the function of a call, with the arguments of each clause, or as a value.
   private class Scan(candidates: Set[Symbol]) extends tpd.TreeTraverser {
     val values: mutable.Set[Symbol]                              = mutable.Set.empty[Symbol]
     val calls: mutable.Map[Symbol, List[List[List[Tree[Type]]]]] = mutable.Map.empty[Symbol, List[List[List[tpd.Tree]]]]

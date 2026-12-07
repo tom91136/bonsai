@@ -49,9 +49,8 @@ object Pipelines {
 
   private val SizePreserving = Set("map", "zipWithIndex", "reverse", "sorted", "sortBy", "sortWith")
 
-  /** A `count` subtracted from the size of the collection its subject keeps one element of per element, which counts
-    * what the predicate fails on in the subject.
-    */
+  // A `count` subtracted from the size of the collection its subject keeps one element of per element, which counts
+  // what the predicate fails on in the subject.
   private def complements(chains: Vector[Lifted], nodes: Map[String, Node]): Vector[Finding] =
     chains.groupBy(lifted => (lifted.node, lifted.name)).values.toVector.flatMap { method =>
       method.flatMap { counting =>
@@ -79,9 +78,8 @@ object Pipelines {
       }
     }
 
-  /** An `exists` that tests the collection again for the predicate of a `filter` of the same method, which the
-    * `nonEmpty` of the filtered collection already answers.
-    */
+  // An `exists` that tests the collection again for the predicate of a `filter` of the same method, which the
+  // `nonEmpty` of the filtered collection already answers.
   private def repeats(chains: Vector[Lifted], nodes: Map[String, Node]): Vector[Finding] =
     chains.groupBy(lifted => (lifted.node, lifted.name)).values.toVector.flatMap { method =>
       method.flatMap { existing =>

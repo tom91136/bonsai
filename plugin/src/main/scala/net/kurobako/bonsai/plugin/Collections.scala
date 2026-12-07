@@ -15,9 +15,8 @@ private object Collections {
   val Checks: Set[Check] = Set(Check.ParallelArrays, Check.SlidingPair)
 }
 
-/** Reports parallel local arrays of the same size updated together at the same index, and `sliding(2)` calls consumed
-  * with a two-element sequence pattern where `zip` with `drop(1)` gives typed adjacent pairs.
-  */
+// Reports parallel local arrays of the same size updated together at the same index, and `sliding(2)` calls consumed
+// with a two-element sequence pattern where `zip` with `drop(1)` gives typed adjacent pairs.
 private class Collections(checks: Checks)(using Context) {
   private case class Candidate(definition: tpd.ValDef, size: String)
 

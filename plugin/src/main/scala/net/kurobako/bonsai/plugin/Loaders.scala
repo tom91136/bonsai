@@ -12,12 +12,11 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipFile
 import scala.util.Using
 
-/** The loaders that run the plugin, one for each compiler and plugin jar rather than one for each compilation.
-  *
-  * A compiler loads a plugin jar into a loader of its own for every run, and a build tool makes a run for every project
-  * and again for every change, so the classes of the plugin would be loaded, verified and compiled again each time. The
-  * loader here is the same for all of them, as long as the compiler and the jar are.
-  */
+// The loaders that run the plugin, one for each compiler and plugin jar rather than one for each compilation.
+//
+// A compiler loads a plugin jar into a loader of its own for every run, and a build tool makes a run for every project
+// and again for every change, so the classes of the plugin would be loaded, verified and compiled again each time. The
+// loader here is the same for all of them, as long as the compiler and the jar are.
 private object Loaders {
   private type Table = ConcurrentHashMap[String, java.util.Map.Entry[String, ClassLoader]]
 

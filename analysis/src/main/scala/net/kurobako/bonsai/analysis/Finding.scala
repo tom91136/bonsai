@@ -9,7 +9,7 @@ import scala.collection.mutable
 object Finding {
   private[analysis] val Numbers = "[0-9]+".r
 
-  /** `text` with every run of digits replaced by `#`. */
+  // `text` with every run of digits replaced by `#`.
   private[analysis] def numberless(text: String): String = {
     val out                          = mutable.StringBuilder(text.length)
     def digit(at: Int): Boolean      = text.charAt(at) >= '0' && text.charAt(at) <= '9'
@@ -222,9 +222,8 @@ object Finding {
     case _                         => key
   }
 
-  /** The characters of a text the lines of the report and of the baseline cannot hold as they are, which are written as
-    * their code.
-    */
+  // The characters of a text the lines of the report and of the baseline cannot hold as they are, which are written as
+  // their code.
   private val Codes: Map[Char, String] =
     Map('\t' -> "\\x09", '\n' -> "\\x0a", '\r' -> "\\x0d", '\\' -> "\\x5c")
 

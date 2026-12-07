@@ -17,7 +17,7 @@ object LintScopes {
     NotNullField
   )
 
-  /** An AutoCloseable local used outside try-with-resources. */
+  // An AutoCloseable local used outside try-with-resources.
   private object AutoCloseableResource extends Lint {
     val id               = LintId.AutoCloseableResource.id
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
@@ -40,7 +40,7 @@ object LintScopes {
     }
   }
 
-  /** A non-null field that is not initialized where it is declared. */
+  // A non-null field that is not initialized where it is declared.
   private object NotNullField extends Lint {
     val id               = LintId.NotNullField.id
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
@@ -58,10 +58,10 @@ object LintScopes {
     }
   }
 
-  /** How a local is used: whether its owner is handed on, and whether the local is closed by hand. */
+  // How a local is used: whether its owner is handed on, and whether the local is closed by hand.
   private case class ResourceUse(escaped: Boolean, closed: Boolean)
 
-  /** Whether the local is passed, returned, captured or stored, or is closed by hand. */
+  // Whether the local is passed, returned, captured or stored, or is closed by hand.
   // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
   @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
@@ -124,16 +124,16 @@ object LintScopes {
     ResourceUse(escaped, closed)
   }
 
-  /** The methods that close a resource: its own close, and the release or disposal it closes through. */
+  // The methods that close a resource: its own close, and the release or disposal it closes through.
   private val Closing = Set("close", "release", "dispose")
 
-  /** Types whose close does nothing, which the code need not call. */
+  // Types whose close does nothing, which the code need not call.
   private val NoOpClose = Set("java.io.ByteArrayOutputStream", "java.io.ByteArrayInputStream")
 
-  /** Names of methods that open a resource, which the code that calls one closes. */
+  // Names of methods that open a resource, which the code that calls one closes.
   private val Opening = "(create|open|new|build|start|connect|from|subscribe|acquire)[A-Z0-9_]?.*".r
 
-  /** The static factories of resources, by the class that declares them. */
+  // The static factories of resources, by the class that declares them.
   private val Factories = Map(
     "java.nio.file.Files" -> Set(
       "newInputStream",
@@ -181,7 +181,7 @@ object LintScopes {
     case _ => false
   }
 
-  /** Whether the call takes the resource out of an optional that a call opened. */
+  // Whether the call takes the resource out of an optional that a call opened.
   private def unwrapped(
       context: Context,
       invocation: MethodInvocationTree,
@@ -195,9 +195,8 @@ object LintScopes {
         case _                        => false
       })
 
-  /** Whether a method that returns a resource, or an optional of one, allocates it: the code of the method does when
-    * the build has it, and its name says so when it does not.
-    */
+  // Whether a method that returns a resource, or an optional of one, allocates it: the code of the method does when
+  // the build has it, and its name says so when it does not.
   private def opening(context: Context, method: ExecutableElement, depth: Int): Boolean = {
     val result = method.getReturnType
     val holds  = autoCloseable(context, result) ||
@@ -217,7 +216,7 @@ object LintScopes {
     })
   }
 
-  /** Whether the expression allocates a resource, which an optional factory wraps. */
+  // Whether the expression allocates a resource, which an optional factory wraps.
   private def allocated(context: Context, tree: ExpressionTree, depth: Int): Boolean = tree match {
     case invocation: MethodInvocationTree
         if elementAt(context, invocation.getMethodSelect).exists(method =>
@@ -228,7 +227,7 @@ object LintScopes {
     case other => ownedResource(context, other, depth)
   }
 
-  /** Whether a later try in the enclosing method takes the local as one of its resources. */
+  // Whether a later try in the enclosing method takes the local as one of its resources.
   private def usedAsResource(context: Context, name: CharSequence): Boolean =
     context.ancestors.collectFirst { case method: MethodTree => method }.exists { method =>
       Scan.exists(method.getBody) {
@@ -240,7 +239,7 @@ object LintScopes {
       }
     }
 
-  /** Whether a constructor or an initializer block assigns the field. */
+  // Whether a constructor or an initializer block assigns the field.
   private def assignedInInitializer(context: Context, name: CharSequence): Boolean = {
     val owner = context.ancestors.collectFirst { case tree: ClassTree => tree }
     owner.exists { classTree =>

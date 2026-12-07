@@ -16,11 +16,10 @@ import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeRef
 import net.kurobako.bonsai.lifting.*
 
-/** Definitions and calls that opaque and refined types make mean something other than they read: extensions a member of
-  * the underlying type replaces, methods that only call themselves, checked operations a conversion bypasses, equality
-  * that boxes, and refinements inferred from mixed operands. `checked` names the refinement types, by their qualified
-  * names, whose operations are checked.
-  */
+// Definitions and calls that opaque and refined types make mean something other than they read: extensions a member of
+// the underlying type replaces, methods that only call themselves, checked operations a conversion bypasses, equality
+// that boxes, and refinements inferred from mixed operands. `checked` names the refinement types, by their qualified
+// names, whose operations are checked.
 private class Refinements(checks: Checks, checked: Set[String], hot: => Boolean)(using Context) {
 
   /** An extension on a type whose members, as seen where the extension is called, include one of the same name the call
@@ -47,7 +46,7 @@ private class Refinements(checks: Checks, checked: Set[String], hot: => Boolean)
     }
   }
 
-  /** The type as code outside an opaque type's scope sees it: its upper bound, which is all an opaque type exposes. */
+  // The type as code outside an opaque type's scope sees it: its upper bound, which is all an opaque type exposes.
   @annotation.tailrec
   private def visible(tpe: Type): Type = tpe.widen.dealiasKeepOpaques match {
     case AppliedType(constructor: TypeRef, arguments) if constructor.symbol.isOpaqueAlias =>
@@ -82,7 +81,7 @@ private class Refinements(checks: Checks, checked: Set[String], hot: => Boolean)
       )
   }
 
-  /** The method a call on the instance `owner` defines, or on the object it is, invokes. */
+  // The method a call on the instance `owner` defines, or on the object it is, invokes.
   @annotation.tailrec
   private def callee(tree: tpd.Tree, owner: Symbol): Option[Symbol] = tree match {
     case tpd.Apply(function, _)     => callee(function, owner)
@@ -131,7 +130,7 @@ private class Refinements(checks: Checks, checked: Set[String], hot: => Boolean)
       )
   }
 
-  /** The refined value a tree converts implicitly to its carrier. */
+  // The refined value a tree converts implicitly to its carrier.
   private def unrefined(tree: tpd.Tree): Option[tpd.Tree] = Calls.peelInlined(tree) match {
     case tpd.Apply(function, List(value)) if conversion(function) && refined(value.tpe) && !refined(tree.tpe) =>
       Some(value)
@@ -143,7 +142,7 @@ private class Refinements(checks: Checks, checked: Set[String], hot: => Boolean)
       function.symbol.name ==
       nme.apply && Calls.selected(function).exists(_.qualifier.tpe.derivesFrom(defn.ConversionClass))
 
-  /** The extensions the scope of a refinement type declares, on itself or in its companion. */
+  // The extensions the scope of a refinement type declares, on itself or in its companion.
   private def extensions(tpe: Type): List[Symbol] = refinement(tpe).toList.flatMap { symbol =>
     val scopes = List(symbol.owner, symbol.companionModule.moduleClass).filter(_.exists)
     scopes.flatMap(_.info.decls.toList.filter(_.is(Flags.ExtensionMethod)))
@@ -207,7 +206,7 @@ private class Refinements(checks: Checks, checked: Set[String], hot: => Boolean)
 
   private def opaque(tpe: Type): Boolean = head(tpe.dealias).isOpaqueAlias
 
-  /** The type an opaque type stands for, through any opaque types it is defined by. */
+  // The type an opaque type stands for, through any opaque types it is defined by.
   @annotation.tailrec
   private def underlying(tpe: Type, depth: Int = 8): Type = tpe.widen.dealias match {
     case AppliedType(constructor: TypeRef, arguments) if depth > 0 && constructor.symbol.isOpaqueAlias =>

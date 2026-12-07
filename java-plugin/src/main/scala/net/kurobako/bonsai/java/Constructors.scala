@@ -11,18 +11,17 @@ import net.kurobako.bonsai.java.Lints.*
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
-/** Reads the fields that only the constructors of their class assign, which can be final though they start with no
-  * value.
-  *
-  * A constructor assigns a field once when every path through it ends with the field assigned by one plain assignment,
-  * or when it hands its work to a constructor of the class that does and assigns nothing after. The walk counts the
-  * assignments over the statements the language lets a constructor assign in: blocks, conditionals, switches and switch
-  * expressions, `try`, `synchronized`, loops, and early exits. Conditions are followed as the definite assignment rules
-  * of the language do, with a count for when they hold and one for when they do not, through `&&`, `||`, `!` and `?:`,
-  * and a branch a constant rules out counts for nothing. A jump out of a `try` with a `finally` block takes what that
-  * block does on the way. Any other statement must leave the field alone, and a read of the field before the assignment
-  * makes it unfit, as the compiler would refuse a final field read there.
-  */
+// Reads the fields that only the constructors of their class assign, which can be final though they start with no
+// value.
+//
+// A constructor assigns a field once when every path through it ends with the field assigned by one plain assignment,
+// or when it hands its work to a constructor of the class that does and assigns nothing after. The walk counts the
+// assignments over the statements the language lets a constructor assign in: blocks, conditionals, switches and switch
+// expressions, `try`, `synchronized`, loops, and early exits. Conditions are followed as the definite assignment rules
+// of the language do, with a count for when they hold and one for when they do not, through `&&`, `||`, `!` and `?:`,
+// and a branch a constant rules out counts for nothing. A jump out of a `try` with a `finally` block takes what that
+// block does on the way. Any other statement must leave the field alone, and a read of the field before the assignment
+// makes it unfit, as the compiler would refuse a final field read there.
 private object Constructors {
 
   private val Steps = Set(
@@ -32,7 +31,7 @@ private object Constructors {
     Tree.Kind.POSTFIX_DECREMENT
   )
 
-  /** How many times a path has assigned the field: none, once, or more than once. */
+  // How many times a path has assigned the field: none, once, or more than once.
   private type Counts = Set[Int]
 
   private val Once: Counts = Set(1)
@@ -47,9 +46,8 @@ private object Constructors {
       )
   }
 
-  /** What the jumps pending at a point of the walk carry: for `return`, `break`, `continue` and `yield`, the counts at
-    * each, the innermost target first, and for the labelled ones, by label.
-    */
+  // What the jumps pending at a point of the walk carry: for `return`, `break`, `continue` and `yield`, the counts at
+  // each, the innermost target first, and for the labelled ones, by label.
   private case class Exits(
       returned: Counts,
       breaks: List[Counts],
@@ -165,7 +163,7 @@ private object Constructors {
     private def shift(counts: Counts): Counts =
       if (counts.isEmpty) Once else counts.map(count => (count + 1).min(2))
 
-    /** Whether the code reads or writes the field. */
+    // Whether the code reads or writes the field.
     // A javac visitor is an abstract class, so it is written inline.
     // The state is updated as the walk proceeds.
     @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
@@ -258,9 +256,8 @@ private object Constructors {
       private def block(parent: TreePath, statements: List[? <: StatementTree], counts: Counts): Counts =
         statements.foldLeft(counts)((current, item) => statement(child(parent, item), current))
 
-      /** The expression leaves the field alone, and reads it only once it is assigned. Where no path reaches it, a
-        * write is allowed but still leaves the field assigned, as the compiler counts it.
-        */
+      // The expression leaves the field alone, and reads it only once it is assigned. Where no path reaches it, a
+      // write is allowed but still leaves the field assigned, as the compiler counts it.
       private def expression(path: TreePath, counts: Counts): Counts = {
         val (read, wrote) = touches(path)
         if (counts.isEmpty) if (wrote) Once else counts
@@ -284,7 +281,7 @@ private object Constructors {
         case _ => false
       }
 
-      /** The expression, in which operands, conditional arms and switch expression arms may assign the field. */
+      // The expression, in which operands, conditional arms and switch expression arms may assign the field.
       private def valued(path: TreePath, tree: ExpressionTree, counts: Counts): Counts = tree match {
         case wrapped: ParenthesizedTree   => valued(child(path, wrapped.getExpression), wrapped.getExpression, counts)
         case choice: SwitchExpressionTree => selection(path, choice, counts)
@@ -301,9 +298,8 @@ private object Constructors {
         case _                  => plain(path, tree, counts)
       }
 
-      /** The counts of the boolean expression when it is true and when it is false, an empty set where a constant rules
-        * the outcome out.
-        */
+      // The counts of the boolean expression when it is true and when it is false, an empty set where a constant rules
+      // the outcome out.
       private def test(path: TreePath, counts: Counts): (Counts, Counts) = constant(path) match {
         case Some(true)  => (counts, Set.empty)
         case Some(false) => (Set.empty, counts)
@@ -430,16 +426,14 @@ private object Constructors {
 
       private val pass: Counts => (Counts, Counts) = from => (from, Set.empty)
 
-      /** The counts of a loop condition, which holds when there is none, as the counts that go on and the ones that
-        * leave the loop.
-        */
+      // The counts of a loop condition, which holds when there is none, as the counts that go on and the ones that
+      // leave the loop.
       private def guard(path: TreePath, condition: Option[ExpressionTree])(from: Counts): (Counts, Counts) =
         condition.fold(pass(from))(found => test(child(path, found), from))
 
-      /** A loop assigns once only if nothing it assigns reaches the start of the next round, as the compiler refuses a
-        * final field assigned in a loop. The condition comes before the body for `while` and `for`, and after it for
-        * `do`; a loop with no condition, or a constant one that holds, is left only by a jump.
-        */
+      // A loop assigns once only if nothing it assigns reaches the start of the next round, as the compiler refuses a
+      // final field assigned in a loop. The condition comes before the body for `while` and `for`, and after it for
+      // `do`; a loop with no condition, or a constant one that holds, is left only by a jump.
       private def cycle(
           path: TreePath,
           counts: Counts,
@@ -521,9 +515,8 @@ private object Constructors {
         ended ++ through ++ broken ++ (if (covered) Set.empty[Int] else selected)
       }
 
-      /** The jumps out of the try and catch blocks run the `finally` block on the way, so they carry what it does to
-        * the count as well.
-        */
+      // The jumps out of the try and catch blocks run the `finally` block on the way, so they carry what it does to
+      // the count as well.
       private def attempted(path: TreePath, tree: TryTree, counts: Counts): Counts = {
         val opened = tree.getResources.asScala.foldLeft(counts)((current, resource) =>
           expression(child(path, resource), current)
@@ -560,14 +553,12 @@ private object Constructors {
         }
       }
 
-      /** What a path through the code can have counted at a point where it stops short, which is one more than at its
-        * start when the code assigns the field.
-        */
+      // What a path through the code can have counted at a point where it stops short, which is one more than at its
+      // start when the code assigns the field.
       private def midway(path: TreePath, start: Counts): Counts =
         if (touches(path)._2) shift(start) else Set.empty
 
-      /** A statement the walk does not follow: it leaves the field alone, and the exits it holds are taken as they are.
-        */
+      // A statement the walk does not follow: it leaves the field alone, and the exits it holds are taken as they are.
       // A javac visitor is an abstract class, so it is written inline.
       @SuppressWarnings(Array("bonsai:anonymous-allocation"))
       private def other(path: TreePath, counts: Counts): Counts = {

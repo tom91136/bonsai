@@ -21,7 +21,7 @@ import scala.util.hashing.MurmurHash3
 
 object Clones {
 
-  /** Where the fragments of a method come from. */
+  // Where the fragments of a method come from.
   private case class Context(owner: String, method: ExecutableElement, overriding: Boolean)
 
   /** The variables a fragment holds, as the groups of the analysis read them: a literal or a reference, with the
@@ -29,15 +29,14 @@ object Clones {
     */
   case class Variable(kind: Char, text: String, shown: String, parameter: Int, suffix: String)
 
-  /** What a fragment is told apart by, besides its tree: the locals its code defines, and the parameters of its method.
-    */
+  // What a fragment is told apart by, besides its tree: the locals its code defines, and the parameters of its method.
   private class Scope(val declared: Set[Element], val parameters: Vector[Element]) {
     val variables: mutable.ArrayBuffer[Variable]     = mutable.ArrayBuffer.empty[Variable]
     val inside: mutable.LinkedHashMap[Element, Int]  = mutable.LinkedHashMap.empty[Element, Int]
     val outside: mutable.LinkedHashMap[Element, Int] = mutable.LinkedHashMap.empty[Element, Int]
   }
 
-  /** The node of the single expression that the body of a method consists of, if it consists of one. */
+  // The node of the single expression that the body of a method consists of, if it consists of one.
   private def entire(nodes: mutable.ArrayBuffer[Node], root: Int): Option[Int] =
     nodes(root).children match {
       case Vector(statement) =>
@@ -53,9 +52,8 @@ object Clones {
     case _                                         => false
   }
 
-  /** The fragment of an expression, if it is worth reporting as a chain of calls, the body of a method, or the copy of
-    * the body of one.
-    */
+  // The fragment of an expression, if it is worth reporting as a chain of calls, the body of a method, or the copy of
+  // the body of one.
   private def expression(
       nodes: mutable.ArrayBuffer[Node],
       index: Int,
@@ -85,11 +83,11 @@ object Clones {
     ))
   }
 
-  /** The number of calls and constructions in the code of a node. */
+  // The number of calls and constructions in the code of a node.
   private def invocations(nodes: mutable.ArrayBuffer[Node], index: Int): Int =
     (if (call(nodes(index).tree)) 1 else 0) + nodes(index).children.map(child => invocations(nodes, child)).sum
 
-  /** The steps of the chain an expression ends in, a call or a selection from a result, as `a.b(c).d` holds three. */
+  // The steps of the chain an expression ends in, a call or a selection from a result, as `a.b(c).d` holds three.
   private def steps(tree: Tree): Int = Lint.unwrapped(tree) match {
     case invocation: MethodInvocationTree =>
       invocation.getMethodSelect match {
@@ -107,7 +105,7 @@ object Clones {
     case _                                => 0
   }
 
-  /** Whether a tree names a variable through a chain of selections, which a copy may refer to another of. */
+  // Whether a tree names a variable through a chain of selections, which a copy may refer to another of.
   @tailrec
   private def path(tree: Tree): Boolean = tree match {
     case _: IdentifierTree        => true
@@ -115,7 +113,7 @@ object Clones {
     case _                        => false
   }
 
-  /** Whether a node names a variable, a field or a type that qualifies a selection, as a copy may refer to another. */
+  // Whether a node names a variable, a field or a type that qualifies a selection, as a copy may refer to another.
   private def reference(node: Node): Boolean = {
     def names(element: Element): Boolean =
       element.isInstanceOf[VariableElement] || element.isInstanceOf[TypeElement] && qualifies(node)
@@ -132,7 +130,7 @@ object Clones {
       case _                        => false
     }
 
-  /** The fragment of the code of a run of statements, with the hashes that tell the copies apart. */
+  // The fragment of the code of a run of statements, with the hashes that tell the copies apart.
   private def fragment(
       nodes: mutable.ArrayBuffer[Node],
       items: Vector[Int],
@@ -168,7 +166,7 @@ object Clones {
     )
   }
 
-  /** Whether a method is visible to all the code of the build, as a public static method of a public type is. */
+  // Whether a method is visible to all the code of the build, as a public static method of a public type is.
   private def everywhere(method: ExecutableElement): Boolean = {
     def open(element: Element): Boolean = element match {
       case _: PackageElement        => true
@@ -183,7 +181,7 @@ object Clones {
     modifiers.contains(Modifier.PUBLIC) && modifiers.contains(Modifier.STATIC) && open(method.getEnclosingElement)
   }
 
-  /** The variables and parameters that the code of the nodes defines. */
+  // The variables and parameters that the code of the nodes defines.
   private def declared(nodes: mutable.ArrayBuffer[Node], items: Vector[Int]): Set[Element] = {
     def go(index: Int): Vector[Element] =
       (nodes(index).tree match {
@@ -193,10 +191,9 @@ object Clones {
     items.flatMap(go(_)).toSet
   }
 
-  /** The hash of the code of a node, with the values of the literals as they are and as they are ignored, then with the
-    * references ignored too, and the literals it holds, which the near duplicates differ in. A node that a reference
-    * covers holds nothing for the last.
-    */
+  // The hash of the code of a node, with the values of the literals as they are and as they are ignored, then with the
+  // references ignored too, and the literals it holds, which the near duplicates differ in. A node that a reference
+  // covers holds nothing for the last.
   private def numbered(
       nodes: mutable.ArrayBuffer[Node],
       index: Int,
@@ -228,7 +225,7 @@ object Clones {
   private def chained(seed: (Long, Long, Long), next: (Long, Long, Long)): (Long, Long, Long) =
     (mix(seed._1 * 31 + next._1), mix(seed._2 * 31 + next._2), mix(seed._3 * 31 + next._3))
 
-  /** The reference a node makes, shown without the names the compiler gives, and the parameter it starts at. */
+  // The reference a node makes, shown without the names the compiler gives, and the parameter it starts at.
   private def variable(nodes: mutable.ArrayBuffer[Node], index: Int, scope: Scope): Variable = {
     def text(at: Int): (String, String) = {
       val node = nodes(at)
@@ -262,9 +259,8 @@ object Clones {
     Variable('R', key, shown, parameter, if (parameter >= 0) selections(index) else "")
   }
 
-  /** The part of a node the hash takes, which the local definitions are anonymised in. The last hash leaves out what a
-    * call names, as the node that names it holds that.
-    */
+  // The part of a node the hash takes, which the local definitions are anonymised in. The last hash leaves out what a
+  // call names, as the node that names it holds that.
   private def own(
       node: Node,
       locals: mutable.LinkedHashMap[Element, Long],
@@ -294,18 +290,17 @@ object Clones {
     (mix(base * 31 + literal._1), mix(base * 31 + literal._2), wide)
   }
 
-  /** The cost of the code of a node on the scale of `CloneCost`, which is what makes it worth reporting. */
+  // The cost of the code of a node on the scale of `CloneCost`, which is what makes it worth reporting.
   private def cost(nodes: mutable.ArrayBuffer[Node], index: Int): Int = {
     val node = nodes(index)
     if (node.cost < 0) node.cost = weight(node) + node.children.map(child => cost(nodes, child)).sum
     node.cost
   }
 
-  /** What a node adds to the cost: nothing for what Scala leaves out or writes without a node, as the modifiers, the
-    * types, the wrapper of an expression statement, the parentheses, the block of a single statement, and the return
-    * that ends a method or a lambda; a loop over a collection counts as the call of `foreach` with a lambda that Scala
-    * writes it as.
-    */
+  // What a node adds to the cost: nothing for what Scala leaves out or writes without a node, as the modifiers, the
+  // types, the wrapper of an expression statement, the parentheses, the block of a single statement, and the return
+  // that ends a method or a lambda; a loop over a collection counts as the call of `foreach` with a lambda that Scala
+  // writes it as.
   private def weight(node: Node): Int = node.tree match {
     case _: ModifiersTree | _: AnnotationTree | _: PrimitiveTypeTree | _: ArrayTypeTree | _: ParameterizedTypeTree |
         _: AnnotatedTypeTree | _: WildcardTree | _: TypeParameterTree | _: UnionTypeTree | _: IntersectionTypeTree |
@@ -320,9 +315,8 @@ object Clones {
     case _                                                                      => 1
   }
 
-  /** Whether a node names a type, which the declaration of a variable, a construction, a cast, a test and the type
-    * arguments of a call write as a tree, and the names within that name do.
-    */
+  // Whether a node names a type, which the declaration of a variable, a construction, a cast, a test and the type
+  // arguments of a call write as a tree, and the names within that name do.
   private def named(path: TreePath): Boolean =
     path.parent.exists { parent =>
       val tree = path.getLeaf
@@ -340,7 +334,7 @@ object Clones {
       }
     }
 
-  /** Whether a return statement is the last of the body of a method or a lambda, which Scala writes as the value. */
+  // Whether a return statement is the last of the body of a method or a lambda, which Scala writes as the value.
   private def last(path: TreePath): Boolean =
     path.parent.exists { block =>
       block.getLeaf match {
@@ -353,7 +347,7 @@ object Clones {
       }
     }
 
-  /** Gathers the nodes of the code of a body, with the paths they are at, which the elements are read from. */
+  // Gathers the nodes of the code of a body, with the paths they are at, which the elements are read from.
   // A javac visitor is an abstract class, so it is written inline.
   @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   private def collect(nodes: mutable.ArrayBuffer[Node], trees: Trees, root: TreePath): Unit = {
@@ -378,7 +372,7 @@ object Clones {
     finally { val _ = stack.pop() }
   }
 
-  /** Whether an element is a local definition, which the hashes anonymise. */
+  // Whether an element is a local definition, which the hashes anonymise.
   private def local(element: Element): Boolean =
     element.getKind match {
       case ElementKind.LOCAL_VARIABLE | ElementKind.PARAMETER | ElementKind.EXCEPTION_PARAMETER |
@@ -386,7 +380,7 @@ object Clones {
       case _ => false
     }
 
-  /** The name of an element, which is the name of the type that holds it and its own name. */
+  // The name of an element, which is the name of the type that holds it and its own name.
   private def name(element: Element): String = element match {
     case e: ExecutableElement =>
       val parameters = e.getParameters.asScala.map(parameter => parameter.asType().toString).mkString(",")
@@ -397,7 +391,7 @@ object Clones {
     case other              => other.toString
   }
 
-  /** The name of the type that holds an element. */
+  // The name of the type that holds an element.
   private def owner(element: Element): String = element.enclosing match {
     case Some(e: TypeElement)    => e.getQualifiedName.toString
     case Some(e: PackageElement) => e.getQualifiedName.toString
@@ -405,7 +399,7 @@ object Clones {
     case None                    => ""
   }
 
-  /** The identities of the elements of the build, which are the same everywhere. */
+  // The identities of the elements of the build, which are the same everywhere.
   private val identities = mutable.HashMap.empty[Element, Long]
 
   /** A 64-bit finaliser that spreads every bit of `value`, which the fragment hashes of both languages chain with. */
@@ -431,7 +425,7 @@ object Clones {
   }
   // scalafix:on DisableSyntax.var
 
-  /** A node of the code, which the hashes take. */
+  // A node of the code, which the hashes take.
   private class Node(val trees: Trees, val tree: Tree, val path: TreePath) {
     // The state is updated as the walk proceeds.
     @SuppressWarnings(Array("scalafix:DisableSyntax.var"))

@@ -24,7 +24,7 @@ object LintPerformance {
       ListFrontEditInLoop
     )
 
-  /** A text that is built anew on every turn of a loop. */
+  // A text that is built anew on every turn of a loop.
   private object StringConcatenationInLoop extends Lint {
     val id               = LintId.StringConcatenationInLoop.id
     val kinds: Set[Kind] = Set(Tree.Kind.ASSIGNMENT, Tree.Kind.PLUS_ASSIGNMENT)
@@ -55,7 +55,7 @@ object LintPerformance {
     }
   }
 
-  /** The size of a collection that is asked for on every turn of a loop. */
+  // The size of a collection that is asked for on every turn of a loop.
   private object CollectionSizeInLoop extends Lint {
     val id               = LintId.CollectionSizeInLoop.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -75,7 +75,7 @@ object LintPerformance {
     }
   }
 
-  /** Whether the collection a call is on is a variable the innermost loop declares, so that every turn has its own. */
+  // Whether the collection a call is on is a variable the innermost loop declares, so that every turn has its own.
   private def madeInLoop(context: Context, method: ExpressionTree): Boolean = {
     val receiver = method match {
       case select: MemberSelectTree => Some(select.getExpression)
@@ -94,7 +94,7 @@ object LintPerformance {
     made.getOrElse(false)
   }
 
-  /** Whether the type is a collection, which the lints that care of the size of a collection read. */
+  // Whether the type is a collection, which the lints that care of the size of a collection read.
   private def isCollection(tpe: javax.lang.model.`type`.TypeMirror): Boolean = tpe match {
     case declared: DeclaredType =>
       Set("Collection", "List", "Set", "Map", "ArrayList", "HashMap", "HashSet", "LinkedList", "TreeMap")
@@ -102,7 +102,7 @@ object LintPerformance {
     case _ => false
   }
 
-  /** A value that is boxed on every turn of a loop. */
+  // A value that is boxed on every turn of a loop.
   private object BoxingInLoop extends Lint {
     val id               = LintId.BoxingInLoop.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -116,7 +116,7 @@ object LintPerformance {
     }
   }
 
-  /** A text that is built in a way that another thread may see half of. */
+  // A text that is built in a way that another thread may see half of.
   private object StringBufferInsteadOfBuilder extends Lint {
     val id               = LintId.StringBufferInsteadOfBuilder.id
     val kinds: Set[Kind] = Set(Tree.Kind.NEW_CLASS)
@@ -133,7 +133,7 @@ object LintPerformance {
     }
   }
 
-  /** A loop over a collection that a loop around it runs over as well, which takes time quadratic in its size. */
+  // A loop over a collection that a loop around it runs over as well, which takes time quadratic in its size.
   private object NestedLoopOverSameCollection extends Lint {
     val id               = LintId.NestedLoopOverSameCollection.id
     val kinds: Set[Kind] = Set(Tree.Kind.ENHANCED_FOR_LOOP, Tree.Kind.FOR_LOOP, Tree.Kind.WHILE_LOOP)
@@ -145,7 +145,7 @@ object LintPerformance {
         context.found(s"the loop runs over $collection inside another loop over it, which takes quadratic time")
       ).toVector
 
-    /** The collection a loop runs over, when it names one by a variable or a field. */
+    // The collection a loop runs over, when it names one by a variable or a field.
     private def iterated(loop: Tree): Option[String] = loop match {
       case each: EnhancedForLoopTree => named(each.getExpression)
       case plain: ForLoopTree        => plain.condition.flatMap(bounded(_))
@@ -176,7 +176,7 @@ object LintPerformance {
     }
   }
 
-  /** A search of a list that is made on every turn of a loop, which reads the whole list each time. */
+  // A search of a list that is made on every turn of a loop, which reads the whole list each time.
   private object ListSearchInLoop extends Lint {
     val id               = LintId.ListSearchInLoop.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -193,7 +193,7 @@ object LintPerformance {
       }
   }
 
-  /** An edit at the front of an array list on every turn of a loop, which moves every element after it. */
+  // An edit at the front of an array list on every turn of a loop, which moves every element after it.
   private object ListFrontEditInLoop extends Lint {
     val id               = LintId.ListFrontEditInLoop.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -219,7 +219,7 @@ object LintPerformance {
     }
   }
 
-  /** The name of a variable or a field, which a loop or a call can be matched to another by. */
+  // The name of a variable or a field, which a loop or a call can be matched to another by.
   private def named(expression: ExpressionTree): Option[String] = expression match {
     case identifier: IdentifierTree => Some(identifier.getName.toString)
     case select: MemberSelectTree   =>
@@ -237,7 +237,7 @@ object LintPerformance {
       "java.util.concurrent.CopyOnWriteArrayList"
     )
 
-  /** Whether the type is a list that reads the elements it passes in order, as an array list does. */
+  // Whether the type is a list that reads the elements it passes in order, as an array list does.
   private def isList(tpe: javax.lang.model.`type`.TypeMirror): Boolean = tpe match {
     case declared: DeclaredType => ListTypes.contains(declared.asElement().toString)
     case _                      => false

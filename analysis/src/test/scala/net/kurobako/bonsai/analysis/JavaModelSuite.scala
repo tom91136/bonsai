@@ -9,7 +9,7 @@ import net.kurobako.bonsai.testing.*
 /** The model the javac plugin collected for the Java code of a build, which the analysis reads. */
 class JavaModelSuite extends AnalysisSuite {
 
-  /** The model of a Java class the plugin collected, with a type and a method that refer to another type. */
+  // The model of a Java class the plugin collected, with a type and a method that refer to another type.
   private val model =
     """node	demo.Service	demo/Service.java	6	true
       |node	demo.Service.first	demo/Service.java	14	true	demo.Service

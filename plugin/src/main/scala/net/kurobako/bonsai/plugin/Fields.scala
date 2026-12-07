@@ -11,10 +11,9 @@ private object Fields {
   val Checks: Set[Check] = Set(Check.WriteOnlyField)
 }
 
-/** Reports private fields that are written but never read, or read only by `require` or `assert` as the object is
-  * built. Every use of a private field is in its unit, and any other read, such as one in `toString` or `hashCode`,
-  * counts as a use. Constructor parameters are left alone, since one only checked as the object is built is not kept.
-  */
+// Reports private fields that are written but never read, or read only by `require` or `assert` as the object is
+// built. Every use of a private field is in its unit, and any other read, such as one in `toString` or `hashCode`,
+// counts as a use. Constructor parameters are left alone, since one only checked as the object is built is not kept.
 private class Fields(checks: Checks)(using Context) extends tpd.TreeTraverser {
   private enum Read {
     case Written, Checked

@@ -209,10 +209,9 @@ object Members {
     }.toVector
   }
 
-  /** Fields of derived shapes that no code but tests selects. Their instances read them whatever the build does, so
-    * only a reason outside the build keeps them. A shape that no main code selects a field of, and that no other module
-    * refers to, is left out: the build writes it as a whole for a reader outside.
-    */
+  // Fields of derived shapes that no code but tests selects. Their instances read them whatever the build does, so
+  // only a reason outside the build keeps them. A shape that no main code selects a field of, and that no other module
+  // refers to, is left out: the build writes it as a whole for a reader outside.
   private def unselected(
       fields: Vector[Member],
       nodes: Map[String, Node],
@@ -245,9 +244,8 @@ object Members {
     }.toVector
   }
 
-  /** Constants that only one method of production code reads, which tests read as well to work out what that method
-    * gives. They are the method's parameters, which a caller or a test could then choose.
-    */
+  // Constants that only one method of production code reads, which tests read as well to work out what that method
+  // gives. They are the method's parameters, which a caller or a test could then choose.
   private def hiding(members: Vector[Member], nodes: Map[String, Node], reach: Reach): Vector[Finding] = {
     val methods = members.flatMap(member => member.key.map(_ -> member)).toMap
     members.view.filter(member =>
@@ -280,11 +278,10 @@ object Members {
       Option(root.getFileName).exists(_.toString.startsWith(s"$name-"))
     )
 
-  /** Members of objects that need nothing else of their object and that one other type of the build uses, and nothing
-    * else, not even their own object. Members of one name that the type reads from several objects stay, as it has room
-    * for one of them, and so does a member in a source directory the build keeps for one version beside that of its
-    * user, as `scala-3` is beside `scala`: every version has its own.
-    */
+  // Members of objects that need nothing else of their object and that one other type of the build uses, and nothing
+  // else, not even their own object. Members of one name that the type reads from several objects stay, as it has room
+  // for one of them, and so does a member in a source directory the build keeps for one version beside that of its
+  // user, as `scala-3` is beside `scala`: every version has its own.
   private def misplaced(members: Vector[Member], nodes: Map[String, Node], live: String => Boolean): Vector[Finding] = {
     val moves = members.filter(member =>
       member.detachable && member.public && !member.test && !member.overriding &&

@@ -1,6 +1,6 @@
 package net.kurobako.bonsai.sbt
 
-/** Whether other builds use a project's public API. */
+// Whether other builds use a project's public API.
 private[sbt] object Library {
 
   /** The configuration decides when it names the project. Otherwise a project skipped from publishing is no library,

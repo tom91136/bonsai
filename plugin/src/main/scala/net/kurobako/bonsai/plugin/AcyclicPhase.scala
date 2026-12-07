@@ -51,9 +51,8 @@ private object AcyclicPhase {
     result.result().sortBy(_.head)
   }
 
-  /** The shortest cycle through the members of a component, as its files in order, searching breadth-first from each
-    * member back to itself.
-    */
+  // The shortest cycle through the members of a component, as its files in order, searching breadth-first from each
+  // member back to itself.
   private def shortest(graph: Map[String, Set[String]], members: Vector[String]): Vector[String] = {
     val inside                   = members.toSet
     def successors(node: String) = graph(node).filter(inside).toVector.sorted

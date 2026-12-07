@@ -103,7 +103,7 @@ private[lifting] object Argument {
     )
   }
 
-  /** The pattern of a function written as a block of cases, which the compiler matches its one parameter against. */
+  // The pattern of a function written as a block of cases, which the compiler matches its one parameter against.
   private def matched(definition: tpd.DefDef)(using Context): Option[tpd.Tree] =
     Parameters.sole(definition).filter(_.name.toString.startsWith("x$")).flatMap { parameter =>
       Calls.peelInlined(definition.rhs) match {
@@ -113,7 +113,7 @@ private[lifting] object Argument {
       }
     }
 
-  /** A pattern with every name in it replaced by `_`. */
+  // A pattern with every name in it replaced by `_`.
   private def shape(pattern: tpd.Tree)(using Context): String = pattern match {
     case tpd.Bind(_, inner)                      => shape(inner)
     case tpd.Ident(name) if name.toString == "_" => "_"
@@ -126,7 +126,7 @@ private[lifting] object Argument {
     case other => Texts.of(other)
   }
 
-  /** The tuple a function reads only components of, as a pattern of its arity. */
+  // The tuple a function reads only components of, as a pattern of its arity.
   private def read(body: tpd.Tree, parameter: Symbol)(using Context): Option[String] = {
     val tuple = parameter.info.widenDealias
     val reads = Components(parameter)(0, body)
@@ -135,7 +135,7 @@ private[lifting] object Argument {
     )
   }
 
-  /** The type a function tests its parameter against, in the first of the conditions it conjoins. */
+  // The type a function tests its parameter against, in the first of the conditions it conjoins.
   private def tested(body: tpd.Tree, parameter: Symbol)(using Context): Option[String] = {
     @tailrec def first(tree: tpd.Tree): tpd.Tree = Calls.peelInlined(tree) match {
       case tpd.Apply(tpd.Select(left, name), List(_)) if name.toString == "&&" => first(left)
@@ -149,7 +149,7 @@ private[lifting] object Argument {
     }
   }
 
-  /** The type a function casts its parameter to, when that is all it does with it. */
+  // The type a function casts its parameter to, when that is all it does with it.
   private def cast(body: tpd.Tree, parameter: Symbol)(using Context): Option[String] = {
     val uses  = collect(body, parameter).size
     val casts = Casts(parameter)(Nil, body)
@@ -185,9 +185,8 @@ private[lifting] object Argument {
     }
   }
 
-  /** Whether the compiler wrote a conversion around `tree` to the type it expected, so that its type is not the type of
-    * the expression as written.
-    */
+  // Whether the compiler wrote a conversion around `tree` to the type it expected, so that its type is not the type of
+  // the expression as written.
   @tailrec
   private def converted(tree: tpd.Tree): Boolean = tree match {
     case tpd.Block(_, expression) => converted(expression)
@@ -202,9 +201,8 @@ private[lifting] object Argument {
     case other                            => other.show
   }
 
-  /** Whether `value` is accepted where the parameter's type is: it conforms, or it is an integer literal that a wider
-    * floating or long type takes.
-    */
+  // Whether `value` is accepted where the parameter's type is: it conforms, or it is an integer literal that a wider
+  // floating or long type takes.
   private def assignable(value: tpd.Tree, parameter: Symbol)(using Context): Boolean = {
     val element = parameter.info.widen
     value.tpe.widen <:< element ||
@@ -217,7 +215,7 @@ private[lifting] object Argument {
     })
   }
 
-  /** The body of a function with the parameter used, as the text between the uses, when the uses can be replaced. */
+  // The body of a function with the parameter used, as the text between the uses, when the uses can be replaced.
   private def template(body: Option[tpd.Tree], parameter: Option[Symbol])(using Context): Option[Vector[String]] =
     for {
       expression <- body
@@ -249,9 +247,8 @@ private[lifting] object Argument {
     case _ => false
   }
 
-  /** The tuple pattern and the result of a function the compiler wrote for a generator with a pattern, which matches
-    * its one parameter against the pattern.
-    */
+  // The tuple pattern and the result of a function the compiler wrote for a generator with a pattern, which matches
+  // its one parameter against the pattern.
   private def destructured(definition: tpd.DefDef)(using Context): Option[(List[tpd.Tree], tpd.Tree)] =
     Parameters.sole(definition).filter(_.name.toString.startsWith("x$")).flatMap { _ =>
       Calls.peelInlined(definition.rhs) match {
@@ -276,7 +273,7 @@ private[lifting] object Argument {
     case _                                           => None
   }
 
-  /** The number of the tuple component a pattern function returns, when every component is bound or ignored. */
+  // The number of the tuple component a pattern function returns, when every component is bound or ignored.
   private def selected(pattern: (List[tpd.Tree], tpd.Tree))(using Context): Option[Int] = {
     val (patterns, result) = pattern
     Option.when(patterns.forall(PatternShapes.simple(_)))(result.symbol).filter(_.exists).flatMap { symbol =>
@@ -284,7 +281,7 @@ private[lifting] object Argument {
     }
   }
 
-  /** Whether a pattern function rebuilds the tuple it matches from the components it binds. */
+  // Whether a pattern function rebuilds the tuple it matches from the components it binds.
   private def kept(pattern: (List[tpd.Tree], tpd.Tree))(using Context): Boolean = {
     val (patterns, result) = pattern
     patterns.forall(PatternShapes.bound(_)) &&
@@ -298,9 +295,8 @@ private[lifting] object Argument {
     })
   }
 
-  /** Whether the body of a function of a nested generator is the identity map of its parameter, which the compiler
-    * writes for `for { row <- rows; element <- row } yield element`.
-    */
+  // Whether the body of a function of a nested generator is the identity map of its parameter, which the compiler
+  // writes for `for { row <- rows; element <- row } yield element`.
   private[lifting] def flattening(body: tpd.Tree, parameter: Symbol)(using Context): Boolean = body match {
     case tpd.Apply(function, List(mapper)) =>
       (function match {
@@ -317,7 +313,7 @@ private[lifting] object Argument {
     case _ => false
   }
 
-  /** Whether `text` stays one operand when put in the place of a name. */
+  // Whether `text` stays one operand when put in the place of a name.
   private def atomic(text: String): Boolean = {
     val flat = Source.outline(text)
     flat.nonEmpty && flat.forall(c => c.isLetterOrDigit || c == '_' || c == '$' || c == '.' || c == '`')
@@ -348,7 +344,7 @@ private[lifting] object Argument {
   private def inside(use: tpd.Tree, expression: tpd.Tree): Boolean =
     use.span.start >= expression.span.start && use.span.end <= expression.span.end
 
-  /** A reference that evaluates the same on every call and has no effect: a value, an object or `this`. */
+  // A reference that evaluates the same on every call and has no effect: a value, an object or `this`.
   private def stable(tree: tpd.Tree)(using Context): Boolean = tree match {
     case _: tpd.This              => true
     case _: tpd.Ident             => Purity.Syntactic.value(tree.symbol)
@@ -360,9 +356,8 @@ private[lifting] object Argument {
     tree.tpe.widen.dealias.classSymbol == Classes.required("scala.collection.immutable.Set")
 }
 
-/** An argument of a step: the facts the laws ask of a tree and its text as written. A function written in place, with
-  * the parameter used at least once, keeps its body as the `template` whose pieces lie between the uses.
-  */
+// An argument of a step: the facts the laws ask of a tree and its text as written. A function written in place, with
+// the parameter used at least once, keeps its body as the `template` whose pieces lie between the uses.
 private[lifting] class Argument(
     val text: String,
     val pure: Boolean,

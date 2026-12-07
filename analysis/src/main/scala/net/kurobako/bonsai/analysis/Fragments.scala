@@ -47,10 +47,9 @@ private[analysis] object Fragments {
   */
 class Fragments(lines: Lines)(using Context) {
 
-  /** Where a fragment comes from, as `Clones.Fragment` describes it. `helper` holds when calls of the member may
-    * replace copies of its body, which `reach` limits to the code of a type unless all code may call it, and
-    * `parameters` are what such a call passes.
-    */
+  // Where a fragment comes from, as `Clones.Fragment` describes it. `helper` holds when calls of the member may
+  // replace copies of its body, which `reach` limits to the code of a type unless all code may call it, and
+  // `parameters` are what such a call passes.
   private case class Origin(
       node: String,
       test: Boolean,
@@ -75,7 +74,7 @@ class Fragments(lines: Lines)(using Context) {
       val operand: Boolean = false
   )
 
-  /** What makes a piece a candidate for each of the ways copies are found. */
+  // What makes a piece a candidate for each of the ways copies are found.
   private case class Roles(
       whole: Boolean,
       small: Boolean,
@@ -140,9 +139,8 @@ class Fragments(lines: Lines)(using Context) {
     LongMap.from(referencePieces.view.mapValues(_.size))
   )
 
-  /** Whether a call of `member` has the type of its body, which a declared result type that is wider, or an opaque
-    * alias the body does not have outside its scope, would change.
-    */
+  // Whether a call of `member` has the type of its body, which a declared result type that is wider, or an opaque
+  // alias the body does not have outside its scope, would change.
   private def faithful(member: Symbol, body: tpd.Tree): Boolean = {
     val declared = member.info.widenExpr.finalResultType
     typeOf(body).forall(actual =>
@@ -376,7 +374,7 @@ class Fragments(lines: Lines)(using Context) {
   private def inserted(function: tpd.Tree): Boolean =
     function.symbol.exists && function.symbol.isOneOf(Flags.GivenOrImplicit)
 
-  /** The steps of the chain a tree ends in, a call or a selection from a result, as `a.b(c).d` holds three. */
+  // The steps of the chain a tree ends in, a call or a selection from a result, as `a.b(c).d` holds three.
   private def steps(tree: tpd.Tree): Int = underlying(tree) match {
     case tpd.Apply(function, _)     => called(function)
     case tpd.TypeApply(function, _) => steps(function)
@@ -386,7 +384,7 @@ class Fragments(lines: Lines)(using Context) {
     case _ => 0
   }
 
-  /** A tree without the conversions and the arguments of using clauses that the compiler adds to it. */
+  // A tree without the conversions and the arguments of using clauses that the compiler adds to it.
   private def underlying(tree: tpd.Tree): tpd.Tree = Calls.peel(tree) match {
     case tpd.Apply(function, _) if contextual(function)       => underlying(function)
     case tpd.Apply(function, arguments) if inserted(function) => arguments.headOption.fold(tree)(underlying(_))
@@ -411,9 +409,8 @@ class Fragments(lines: Lines)(using Context) {
     case _                        => false
   })
 
-  /** Whether a tree names a value, as a variable, a field, an object, or a selection from one, which a copy may refer
-    * to another of, as the `apply` of an object may be that of another.
-    */
+  // Whether a tree names a value, as a variable, a field, an object, or a selection from one, which a copy may refer
+  // to another of, as the `apply` of an object may be that of another.
   private def reference(tree: tpd.Tree): Boolean = tree match {
     case tpd.Ident(_)                     => value(tree.symbol)
     case tpd.Select(qualifier, nme.apply) => value(qualifier.symbol) && path(qualifier)
@@ -421,9 +418,8 @@ class Fragments(lines: Lines)(using Context) {
     case _                                => false
   }
 
-  /** Whether a tree names a method through a value, as a work reader and a novel reader of an archive are one function
-    * of the kind they read.
-    */
+  // Whether a tree names a method through a value, as a work reader and a novel reader of an archive are one function
+  // of the kind they read.
   private def namedMethod(tree: tpd.Tree): Boolean = tree match {
     case tpd.Ident(_)             => tree.symbol.exists && tree.symbol.is(Flags.Method)
     case tpd.Select(qualifier, _) => tree.symbol.exists && tree.symbol.is(Flags.Method) && path(qualifier)
@@ -449,9 +445,8 @@ class Fragments(lines: Lines)(using Context) {
     own ++ subtrees.of(tree).flatMap(definitions(_))
   }
 
-  /** The hashes of a fragment, with and without its literal values, then without its value references too, and then
-    * without the methods it calls either, with its locals numbered in order of first occurrence.
-    */
+  // The hashes of a fragment, with and without its literal values, then without its value references too, and then
+  // without the methods it calls either, with its locals numbered in order of first occurrence.
   private def numbered(trees: List[tpd.Tree]): Hashes = {
     val locals  = mutable.Map.empty[Symbol, Long]
     val tracked = Some(locals)
@@ -490,11 +485,10 @@ class Fragments(lines: Lines)(using Context) {
     )
   }
 
-  /** The literals and references that the last hash of `numbered` leaves out, with locals numbered in order of first
-    * occurrence. Where `references` asks for the references of a copy that the broadest hash leaves out, its method
-    * selections count too, and the fields of a class are numbered as locals rather than named by the class they belong
-    * to, so that copies in two classes of different names line up.
-    */
+  // The literals and references that the last hash of `numbered` leaves out, with locals numbered in order of first
+  // occurrence. Where `references` asks for the references of a copy that the broadest hash leaves out, its method
+  // selections count too, and the fields of a class are numbered as locals rather than named by the class they belong
+  // to, so that copies in two classes of different names line up.
   private def variables(
       trees: List[tpd.Tree],
       parameters: List[Symbol],
@@ -600,9 +594,8 @@ class Fragments(lines: Lines)(using Context) {
     }))
   }
 
-  /** Types with the type parameters of `method` opened to any type within their bounds. Bounds stand as type arguments
-    * only; anywhere else, such as an operand of an intersection, the upper bound stands.
-    */
+  // Types with the type parameters of `method` opened to any type within their bounds. Bounds stand as type arguments
+  // only; anywhere else, such as an operand of an intersection, the upper bound stands.
   private class Opened(method: Symbol)(using Context) extends Types.TypeMap { opened =>
     private class Closed extends Types.TypeMap {
       def apply(tpe: Types.Type): Types.Type = (tpe, opened(tpe)) match {
@@ -646,7 +639,7 @@ class Fragments(lines: Lines)(using Context) {
     case _ => None
   }
 
-  /** The literals that may differ between near duplicates, in the order `numbered` visits them. */
+  // The literals that may differ between near duplicates, in the order `numbered` visits them.
   private def literals(trees: List[tpd.Tree]): Vector[Constant] = trees.toVector.flatMap {
     case tpd.Literal(constant) if hole(constant) => Vector(constant)
     // an enum case passes its ordinal and name to `$new`, which the compiler writes
@@ -662,9 +655,8 @@ class Fragments(lines: Lines)(using Context) {
   // A class literal names a type, which is as much part of the fragment as a reference is.
   private def hole(constant: Constant): Boolean = constant.tag != Constants.ClazzTag
 
-  /** The hashes of `tree` itself, with and without the value of a literal; `locals` numbers the symbols local to a
-    * fragment in order of first occurrence, which are otherwise all alike.
-    */
+  // The hashes of `tree` itself, with and without the value of a literal; `locals` numbers the symbols local to a
+  // fragment in order of first occurrence, which are otherwise all alike.
   private def own(tree: tpd.Tree, locals: Option[mutable.Map[Symbol, Long]]): Hashes = {
     val symbol = tree match {
       case typeTree: tpd.TypeTree => typeTree.tpe.typeSymbol

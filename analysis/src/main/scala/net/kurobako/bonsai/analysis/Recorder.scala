@@ -4,7 +4,7 @@ import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Symbols.Symbol
 
-/** What the tree traversal records of the declarations and uses it meets, beyond what the components own. */
+// What the tree traversal records of the declarations and uses it meets, beyond what the components own.
 private[analysis] trait Recorder {
   def initialiser(symbol: Symbol, definition: tpd.ValDef)(using Context): Unit
 

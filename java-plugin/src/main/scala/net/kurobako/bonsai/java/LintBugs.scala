@@ -42,7 +42,7 @@ object LintBugs {
       OptionalSignature
     )
 
-  /** A cast of a value to the type it already has. */
+  // A cast of a value to the type it already has.
   private object RedundantCast extends Lint {
     val id               = LintId.RedundantCast.id
     val kinds: Set[Kind] = Set(Tree.Kind.TYPE_CAST)
@@ -74,7 +74,7 @@ object LintBugs {
     }
   }
 
-  /** A value that is assigned to itself. */
+  // A value that is assigned to itself.
   private object SelfAssignment extends Lint {
     val id               = LintId.SelfAssignment.id
     val kinds: Set[Kind] = Set(Tree.Kind.ASSIGNMENT)
@@ -97,7 +97,7 @@ object LintBugs {
     }
   }
 
-  /** Two strings that are compared by reference and not by their text. */
+  // Two strings that are compared by reference and not by their text.
   private object StringReferenceEquality extends Lint {
     val id               = LintId.StringReferenceEquality.id
     val kinds: Set[Kind] = Set(Tree.Kind.EQUAL_TO, Tree.Kind.NOT_EQUAL_TO)
@@ -112,7 +112,7 @@ object LintBugs {
     }
   }
 
-  /** A type that compares its values and does not give them a hash code. */
+  // A type that compares its values and does not give them a hash code.
   private object EqualsWithoutHashCode extends Lint {
     val id               = LintId.EqualsWithoutHashCode.id
     val kinds: Set[Kind] = Set(Tree.Kind.CLASS, Tree.Kind.ENUM, Tree.Kind.RECORD)
@@ -155,7 +155,7 @@ object LintBugs {
     }
   }
 
-  /** A cast that a narrower declaration of the variable would make unnecessary. */
+  // A cast that a narrower declaration of the variable would make unnecessary.
   private object CastNarrowingVariable extends Lint {
     val id               = LintId.CastNarrowingVariable.id
     val kinds: Set[Kind] = Set(Tree.Kind.TYPE_CAST)
@@ -186,7 +186,7 @@ object LintBugs {
     }
   }
 
-  /** A charset name or `Charset.forName` call that names one of the standard charsets. */
+  // A charset name or `Charset.forName` call that names one of the standard charsets.
   private object StandardCharset extends Lint {
     val id               = LintId.StandardCharset.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -232,7 +232,7 @@ object LintBugs {
     }
   }
 
-  /** A system property that a standard constant or method already names. */
+  // A system property that a standard constant or method already names.
   private object SystemGetProperty extends Lint {
     val id               = LintId.SystemGetProperty.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -258,7 +258,7 @@ object LintBugs {
     }
   }
 
-  /** A thread built without a task, whose default run method does nothing. */
+  // A thread built without a task, whose default run method does nothing.
   private object ThreadDefaultRun extends Lint {
     val id               = LintId.ThreadDefaultRun.id
     val kinds: Set[Kind] = Set(Tree.Kind.NEW_CLASS)
@@ -279,7 +279,7 @@ object LintBugs {
     }
   }
 
-  /** A loop that fills an array with one value, which Arrays.fill says in one call. */
+  // A loop that fills an array with one value, which Arrays.fill says in one call.
   private object ExplicitArrayFilling extends Lint {
     val id               = LintId.ExplicitArrayFilling.id
     val kinds: Set[Kind] = Set(Tree.Kind.FOR_LOOP)
@@ -309,7 +309,7 @@ object LintBugs {
     }
   }
 
-  /** A primitive array passed to a varargs method without saying it is one argument. */
+  // A primitive array passed to a varargs method without saying it is one argument.
   private object PrimitiveArrayVarargs extends Lint {
     val id               = LintId.PrimitiveArrayVarargs.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -328,7 +328,7 @@ object LintBugs {
     }
   }
 
-  /** A call whose result the code drops, where the result says whether the call worked. */
+  // A call whose result the code drops, where the result says whether the call worked.
   private object IgnoredCallResult extends Lint {
     val id               = LintId.IgnoredCallResult.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -363,7 +363,7 @@ object LintBugs {
       }
   }
 
-  /** A string built from the bytes of a file, which Files.readString reads directly. */
+  // A string built from the bytes of a file, which Files.readString reads directly.
   private object ReadString extends Lint {
     val id               = LintId.ReadString.id
     val kinds: Set[Kind] = Set(Tree.Kind.NEW_CLASS)
@@ -396,7 +396,7 @@ object LintBugs {
       context.elements.getAllMembers(files).asScala.exists(_.getSimpleName.contentEquals("readString"))
     }
 
-  /** An InvocationHandler whose invoke returns null for every method, including equals. */
+  // An InvocationHandler whose invoke returns null for every method, including equals.
   private object SuspiciousInvocationHandler extends Lint {
     val id               = LintId.SuspiciousInvocationHandler.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD, Tree.Kind.LAMBDA_EXPRESSION)
@@ -425,7 +425,7 @@ object LintBugs {
       ).toVector
     }
 
-    /** The first value the body returns, when it returns, and returns null on every path that does. */
+    // The first value the body returns, when it returns, and returns null on every path that does.
     private def returnsOnlyNull(body: BlockTree): Option[ExpressionTree] = {
       val returned = Lints.returns(body).map(node => node.returned)
       val allNull  = returned.nonEmpty && returned.forall {
@@ -436,7 +436,7 @@ object LintBugs {
     }
   }
 
-  /** An Optional used as a field or parameter, which a project chooses to forbid or allow. */
+  // An Optional used as a field or parameter, which a project chooses to forbid or allow.
   private object OptionalSignature extends Lint {
     val id               = LintId.OptionalSignature.id
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
@@ -494,7 +494,7 @@ object LintBugs {
     }
   }
 
-  /** A method that always returns the same literal value, and so does every method that overrides it. */
+  // A method that always returns the same literal value, and so does every method that overrides it.
   private object SameReturnValue extends Lint {
     val id               = LintId.SameReturnValue.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD)
@@ -524,7 +524,7 @@ object LintBugs {
       Vector.empty
     }
 
-    /** The literal every return of the method gives, if they all give the same. */
+    // The literal every return of the method gives, if they all give the same.
     private def returnedValue(method: MethodTree): Option[String] = {
       val returned = method.body.toVector.flatMap(Lints.returns(_)).flatMap(_.returned)
       val values   = returned.map(_.toString).distinct
@@ -538,7 +538,7 @@ object LintBugs {
       case _                                              => false
     }
 
-  /** Whether the code assigns the variable after its declaration. */
+  // Whether the code assigns the variable after its declaration.
   private def assigned(context: Context, variable: Element): Boolean = {
     val scope = context.ancestors.collectFirst {
       case declared: (MethodTree | ClassTree) => declared

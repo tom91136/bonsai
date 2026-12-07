@@ -70,12 +70,11 @@ private[analysis] object Derivations {
   }
 }
 
-/** The case classes that code the build does not show builds and reads field by field: those with a `derives` clause,
-  * those a generic derivation reaches through an inline call or a summoned mirror, and everything such a derivation
-  * recurses into: the case classes among the field types and the cases of a sealed type. The walk stops at classes the
-  * build does not define, as no finding concerns their fields. A class can be reached from any file of the build, so
-  * the evidence is complete only once every file is traversed.
-  */
+// The case classes that code the build does not show builds and reads field by field: those with a `derives` clause,
+// those a generic derivation reaches through an inline call or a summoned mirror, and everything such a derivation
+// recurses into: the case classes among the field types and the cases of a sealed type. The walk stops at classes the
+// build does not define, as no finding concerns their fields. A class can be reached from any file of the build, so
+// the evidence is complete only once every file is traversed.
 private[analysis] class Derivations(symbols: Symbols, foreign: Set[Output]) {
   import Derivations.*
 

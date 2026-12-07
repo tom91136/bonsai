@@ -11,11 +11,10 @@ import dotty.tools.dotc.core.Types.Type
 import java.nio.file.Files
 import net.kurobako.bonsai.lifting.*
 
-/** Parameters of inline methods. A by-value parameter is bound once at each expansion, so a function it receives is
-  * allocated as a closure and called through `apply`; an inline one is substituted at every use, so its argument runs
-  * once per use, or not at all where a use is skipped; and only an inline parameter can expand the abstract inline
-  * members of its type.
-  */
+// Parameters of inline methods. A by-value parameter is bound once at each expansion, so a function it receives is
+// allocated as a closure and called through `apply`; an inline one is substituted at every use, so its argument runs
+// once per use, or not at all where a use is skipped; and only an inline parameter can expand the abstract inline
+// members of its type.
 private class Inlines(checks: Checks)(using Context) {
 
   /** Function parameters an inline method only calls, and abstract inline members it calls on by-value parameters. */
@@ -72,7 +71,7 @@ private class Inlines(checks: Checks)(using Context) {
     }
   }
 
-  /** The parameter each argument is passed to; the typer puts named arguments in order, but keeps their names. */
+  // The parameter each argument is passed to; the typer puts named arguments in order, but keeps their names.
   private def bound(application: tpd.Apply): List[(Symbol, tpd.Tree)] =
     Trees.parameters(application).zip(application.args.map {
       case tpd.NamedArg(_, argument) => argument
@@ -104,7 +103,7 @@ private class Inlines(checks: Checks)(using Context) {
     val Once: Count = Count(1, 1)
   }
 
-  /** The fewest and the most times one path through an expansion evaluates a parameter. */
+  // The fewest and the most times one path through an expansion evaluates a parameter.
   private case class Count(least: Int, most: Int) {
     def +(other: Count): Count  = Count(least + other.least, most + other.most)
     def *(other: Count): Count  = Count(least * other.least, most * other.most)
@@ -113,11 +112,10 @@ private class Inlines(checks: Checks)(using Context) {
     def optional: Count = Count(0, most)
   }
 
-  /** How often a path through an expansion evaluates `parameter`: once per use, never in what a macro reads, as often
-    * as one of the branches of an if or match, of which one runs, possibly not at all in the right operand of `&&` and
-    * `||` and in a function body, and as often as an inline method it is passed on to evaluates its own parameter.
-    * `forwarded` holds the parameters already being counted.
-    */
+  // How often a path through an expansion evaluates `parameter`: once per use, never in what a macro reads, as often
+  // as one of the branches of an if or match, of which one runs, possibly not at all in the right operand of `&&` and
+  // `||` and in a function body, and as often as an inline method it is passed on to evaluates its own parameter.
+  // `forwarded` holds the parameters already being counted.
   private class Evaluations(parameter: Symbol, forwarded: Set[(Symbol, Symbol)]) extends tpd.TreeAccumulator[Count] {
     def apply(total: Count, tree: tpd.Tree)(using Context): Count = total +
       (tree match {
@@ -153,7 +151,7 @@ private class Inlines(checks: Checks)(using Context) {
     abstracts.size == 1 && !abstracts.exists(_.symbol.is(Flags.Inline))
   }
 
-  /** Whether every use of `parameter` in `body` calls it. */
+  // Whether every use of `parameter` in `body` calls it.
   private def called(parameter: Symbol, body: tpd.Tree): Boolean = {
     val uses  = references(parameter, body)
     val calls = body.filterSubTrees {

@@ -42,7 +42,7 @@ object LintRedundant {
   /** The lints of the verbose and redundant code of the file as a whole. */
   val FileLints: Vector[Lint] = Vector(UnusedImport, UnnecessaryUnicodeEscape, DanglingDocComment)
 
-  /** A modifier that the code around it already implies. */
+  // A modifier that the code around it already implies.
   private object RedundantModifier extends Lint {
     val id               = LintId.RedundantModifier.id
     val kinds: Set[Kind] = Set(Tree.Kind.CLASS, Tree.Kind.INTERFACE, Tree.Kind.METHOD, Tree.Kind.VARIABLE)
@@ -74,7 +74,7 @@ object LintRedundant {
       }
   }
 
-  /** A qualifier of a member that the code around it already holds. */
+  // A qualifier of a member that the code around it already holds.
   private object RedundantThis extends Lint {
     val id               = LintId.RedundantThis.id
     val kinds: Set[Kind] = Set(Tree.Kind.MEMBER_SELECT)
@@ -106,9 +106,8 @@ object LintRedundant {
     }
   }
 
-  /** The numbers of the members the block writes with the qualifier and without it, which is the way it writes them,
-    * and the number of times it names `this` on its own, which shows that it writes the receiver out.
-    */
+  // The numbers of the members the block writes with the qualifier and without it, which is the way it writes them,
+  // and the number of times it names `this` on its own, which shows that it writes the receiver out.
   private def memberStyle(context: Context, block: Tree, kind: Option[ElementKind]): (Int, Int, Int) =
     context.pathOf(block).fold((0, 0, 0)) { blockPath =>
       def qualifiedSelect(node: Tree): Boolean = node match {
@@ -140,11 +139,11 @@ object LintRedundant {
     case Qualified, Unqualified, Bare
   }
 
-  /** The names the locals of a block have, which the lints that care of what hides a member read. */
+  // The names the locals of a block have, which the lints that care of what hides a member read.
   private def locals(body: Tree): Set[String] =
     Scan.collect(body, _ => true) { case node: VariableTree => node.getName.toString }.toSet
 
-  /** A value that is boxed although the code does not need it. */
+  // A value that is boxed although the code does not need it.
   private object UnnecessaryBoxing extends Lint {
     val id               = LintId.UnnecessaryBoxing.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -159,7 +158,7 @@ object LintRedundant {
     }
   }
 
-  /** Whether the value of a box is wanted as a number, which the box of it is of no use to. */
+  // Whether the value of a box is wanted as a number, which the box of it is of no use to.
   private def unneeded(context: Context): Boolean =
     LintRedundant.holder(context) match {
       // A number the code holds does not need the box of the value.
@@ -181,10 +180,10 @@ object LintRedundant {
       case _ => false
     }
 
-  /** The code the value of a box is used by, which the parentheses of the code hold as a tree of their own. */
+  // The code the value of a box is used by, which the parentheses of the code hold as a tree of their own.
   private def holder(context: Context): Option[Tree] = Lints.enclosing(context.path.getParentPath).map(_.getLeaf)
 
-  /** The type of the parameter the value of the box is passed as, which the call of the value holds. */
+  // The type of the parameter the value of the box is passed as, which the call of the value holds.
   private def parameter(context: Context, invocation: MethodInvocationTree): Option[TypeMirror] = {
     val index = Lints.arguments(invocation).indexWhere(argument => argument == context.tree)
     if (index < 0) None
@@ -196,10 +195,10 @@ object LintRedundant {
       }
   }
 
-  /** Whether the type is a number or a flag, which the code holds without a box. */
+  // Whether the type is a number or a flag, which the code holds without a box.
   private def number(tpe: TypeMirror): Boolean = tpe.getKind.isPrimitive
 
-  /** The types whose values are Boxes, which the lints that care of the boxing of a value read. */
+  // The types whose values are Boxes, which the lints that care of the boxing of a value read.
   private val Boxes: Set[String] = Set("Integer", "Long", "Short", "Byte", "Character", "Boolean", "Double", "Float")
 
   /** Whether the call is `valueOf` of one of the Boxes. */
@@ -209,7 +208,7 @@ object LintRedundant {
 
   val qualifiedBoxes: Set[String] = Boxes.map(name => s"java.lang.$name")
 
-  /** A method that overrides a method of a supertype and does not say so. */
+  // A method that overrides a method of a supertype and does not say so.
   private object MissingOverride extends Lint {
     val id               = LintId.MissingOverride.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD)
@@ -229,11 +228,11 @@ object LintRedundant {
       }
   }
 
-  /** Whether a method says that it overrides a method of a supertype, which the annotation of it says. */
+  // Whether a method says that it overrides a method of a supertype, which the annotation of it says.
   private def overridden(element: Element): Boolean =
     element.getAnnotationMirrors.asScala.exists(_.getAnnotationType.toString == "java.lang.Override")
 
-  /** An initializer of a field that gives it the value it has anyway. */
+  // An initializer of a field that gives it the value it has anyway.
   private object UnusedAssignment extends Lint {
     val id               = LintId.UnusedAssignment.id
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
@@ -252,7 +251,7 @@ object LintRedundant {
         }.toVector
     }
 
-    /** Whether the expression is the value a field of its type has before the code gives it one. */
+    // Whether the expression is the value a field of its type has before the code gives it one.
     private def default(expression: ExpressionTree): Boolean = expression match {
       case literal: LiteralTree =>
         literal.getKind match {
@@ -268,7 +267,7 @@ object LintRedundant {
     }
   }
 
-  /** An override that only calls the method it overrides. */
+  // An override that only calls the method it overrides.
   private object RedundantMethodOverride extends Lint {
     val id               = LintId.RedundantMethodOverride.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD)
@@ -283,7 +282,7 @@ object LintRedundant {
       case _ => Vector.empty
     }
 
-    /** The one call of the body, when the body is only that call or its return. */
+    // The one call of the body, when the body is only that call or its return.
     private def called(method: MethodTree): Option[MethodInvocationTree] = method.getBody match {
       case block: BlockTree if block.getStatements.size == 1 =>
         block.getStatements.get(0) match {
@@ -300,7 +299,7 @@ object LintRedundant {
       case _ => None
     }
 
-    /** Whether the call is `super` with the method's own parameters, in their order. */
+    // Whether the call is `super` with the method's own parameters, in their order.
     private def callsSuper(method: MethodTree, invocation: MethodInvocationTree): Boolean =
       invocation.getMethodSelect match {
         case select: MemberSelectTree
@@ -316,7 +315,7 @@ object LintRedundant {
       }
   }
 
-  /** A private field whose every use is in one method where every read is preceded by a write on every path. */
+  // A private field whose every use is in one method where every read is preceded by a write on every path.
   private object FieldCanBeLocal extends Lint {
     val id               = LintId.FieldCanBeLocal.id
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
@@ -542,9 +541,8 @@ object LintRedundant {
     }
   }
 
-  /** A field or local variable that is never assigned again, so it can be final; a field with no initialiser is one
-    * that only the constructors of its class assign, each of them once.
-    */
+  // A field or local variable that is never assigned again, so it can be final; a field with no initialiser is one
+  // that only the constructors of its class assign, each of them once.
   private object CanBeFinal extends Lint {
     val id               = LintId.CanBeFinal.id
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
@@ -570,9 +568,8 @@ object LintRedundant {
       }
     }
 
-    /** Whether the code assigns the variable after its declaration, or for a field with no initialiser, other than
-      * where its constructors do.
-      */
+    // Whether the code assigns the variable after its declaration, or for a field with no initialiser, other than
+    // where its constructors do.
     private def assigned(context: Context, variable: Element, valued: Boolean): Boolean =
       if (variable.getKind == ElementKind.FIELD) {
         // a field is written through any qualifier by any class of the file, not only the one that declares it
@@ -584,7 +581,7 @@ object LintRedundant {
         }.exists(root => Effects.assigns(context, root, variable))
   }
 
-  /** An explicit constructor type argument that the target type already gives, which `<>` says. */
+  // An explicit constructor type argument that the target type already gives, which `<>` says.
   private object Convert2Diamond extends Lint {
     val id               = LintId.Convert2Diamond.id
     val kinds: Set[Kind] = Set(Tree.Kind.NEW_CLASS)
@@ -621,7 +618,7 @@ object LintRedundant {
         else true
       }
 
-    /** Whether the variable writes its type, rather than leaving it to `var`, whose type the compiler infers. */
+    // Whether the variable writes its type, rather than leaving it to `var`, whose type the compiler infers.
     private def explicitType(context: Context, variable: VariableTree): Boolean = {
       val positions = context.trees.getSourcePositions
       val start     = positions.getStartPosition(context.unit, variable.getType)
@@ -640,7 +637,7 @@ object LintRedundant {
           }
       }
 
-  /** An explicit unboxing conversion that the context performs anyway. */
+  // An explicit unboxing conversion that the context performs anyway.
   private object UnnecessaryUnboxing extends Lint {
     val id               = LintId.UnnecessaryUnboxing.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -670,16 +667,15 @@ object LintRedundant {
     }
   }
 
-  /** A Unicode escape that the source can hold as the character itself. */
+  // A Unicode escape that the source can hold as the character itself.
   private object UnnecessaryUnicodeEscape extends Lint {
     val id               = LintId.UnnecessaryUnicodeEscape.id
     val kinds: Set[Kind] = Set.empty[Tree.Kind]
 
     private val Escape = java.util.regex.Pattern.compile("\\\\u+([0-9a-fA-F]{4})")
 
-    /** Whether the character can be written in the source as it is: control, format, separator, private use and
-      * unassigned characters cannot be seen, or would end the line.
-      */
+    // Whether the character can be written in the source as it is: control, format, separator, private use and
+    // unassigned characters cannot be seen, or would end the line.
     private def printable(code: Int): Boolean =
       Character.getType(code) match {
         case Character.CONTROL | Character.FORMAT | Character.SURROGATE | Character.PRIVATE_USE |
@@ -706,7 +702,7 @@ object LintRedundant {
     }
   }
 
-  /** A doc comment that documents nothing. */
+  // A doc comment that documents nothing.
   private object DanglingDocComment extends Lint {
     val id               = LintId.DanglingDocComment.id
     val kinds: Set[Kind] = Set.empty[Tree.Kind]
@@ -717,9 +713,8 @@ object LintRedundant {
       )
   }
 
-  /** Where the doc comments of the text start that another doc comment, a closing brace or the end of the text follows,
-    * with the comments that are no doc comments skipped as well as the literals that hold the marker of one.
-    */
+  // Where the doc comments of the text start that another doc comment, a closing brace or the end of the text follows,
+  // with the comments that are no doc comments skipped as well as the literals that hold the marker of one.
   // The state is updated as the walk proceeds.
   @SuppressWarnings(Array("scalafix:DisableSyntax.var"))
   private def danglingDocComments(text: String): Vector[Int] = {
@@ -781,7 +776,7 @@ object LintRedundant {
     best
   }
 
-  /** An import that the file never uses. */
+  // An import that the file never uses.
   private object UnusedImport extends Lint {
     val id               = LintId.UnusedImport.id
     val kinds: Set[Kind] = Set(Tree.Kind.COMPILATION_UNIT)
@@ -803,7 +798,7 @@ object LintRedundant {
     }
   }
 
-  /** The names the code of the file uses, which the lints that care of the imports of the file read. */
+  // The names the code of the file uses, which the lints that care of the imports of the file read.
   private def used(unit: CompilationUnitTree): Set[String] = {
     val names = mutable.Set.empty[String]
     Scan.foreach(unit, !_.isInstanceOf[ImportTree]) {
@@ -813,9 +808,8 @@ object LintRedundant {
     names.toSet
   }
 
-  /** The names the Javadoc of the file references, which an import can be needed for even when the code does not use
-    * it.
-    */
+  // The names the Javadoc of the file references, which an import can be needed for even when the code does not use
+  // it.
   private def documented(context: Context, unit: CompilationUnitTree): Set[String] = context.trees match {
     case docs: DocTrees =>
       val references = DocReferences()

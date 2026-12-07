@@ -15,11 +15,10 @@ private object Repeats {
   val Checks: Set[Check] = Set(Check.RepeatedSubexpression)
 }
 
-/** Reports a chain of library reads on values that no one assigns, written out twice or more in one method, where a
-  * value computes it once. A chain is a read when each call is one of the standard library on immutable receivers and
-  * arguments; the occurrences are those the first of them reaches whenever the others run, so a val before it stands
-  * for all of them.
-  */
+// Reports a chain of library reads on values that no one assigns, written out twice or more in one method, where a
+// value computes it once. A chain is a read when each call is one of the standard library on immutable receivers and
+// arguments; the occurrences are those the first of them reaches whenever the others run, so a val before it stands
+// for all of them.
 private class Repeats(checks: Checks)(using Context) {
   private case class Site(tree: tpd.Tree, path: List[Int])
 
@@ -170,9 +169,8 @@ private class Repeats(checks: Checks)(using Context) {
     else s"${Calls.selected(tree).fold(tree.symbol.name.toString)(_.name.toString)}(...)"
   }
 
-  /** The chain as a text that equal chains share and the number of its calls that do work, or none where it reads
-    * anything but standard library calls on values.
-    */
+  // The chain as a text that equal chains share and the number of its calls that do work, or none where it reads
+  // anything but standard library calls on values.
   private def key(tree: tpd.Tree, binders: Map[Symbol, Int]): Option[(String, Int)] =
     if (binders.nonEmpty) read(tree, binders)
     else

@@ -140,7 +140,7 @@ private[analysis] object Provenance {
 
   private def isReturn(opcode: Int): Boolean = opcode >= Opcodes.IRETURN && opcode <= Opcodes.RETURN
 
-  /** The edges of a control flow graph read backwards, by the instruction each ends at. */
+  // The edges of a control flow graph read backwards, by the instruction each ends at.
   private class Predecessors(count: Int, from: Array[Int], to: Array[Int]) {
     private val starts  = Array.ofDim[Int](count + 1)
     private val sources = Array.ofDim[Int](from.length)

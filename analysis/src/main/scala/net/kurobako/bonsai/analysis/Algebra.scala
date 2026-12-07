@@ -190,7 +190,7 @@ object Algebra {
       !candidates.exists(other => other.size > items.size && items.subsetOf(other))
   }
 
-  /** Named fields, rendered as `name: shape`, shared by a set of sum alternatives. */
+  // Named fields, rendered as `name: shape`, shared by a set of sum alternatives.
   private case class Factor(fields: Set[String], cases: Set[String])
 
   private val MinimumDuplicateWeight        = 2
@@ -356,7 +356,7 @@ object Algebra {
     sums ++ duplicates ++ constructions ++ extreme ++ determined ++ derived ++ enumerations
   }
 
-  /** Names relative to their longest common prefix, so same-named types in different owners stay distinguishable. */
+  // Names relative to their longest common prefix, so same-named types in different owners stay distinguishable.
   private def relative(values: Vector[String]): Vector[String] = {
     val segments = values.map(_.split('.').toVector)
     val common   =
@@ -368,11 +368,11 @@ object Algebra {
 
   private def sameParent(group: Iterable[Product]): Boolean = group.map(_.parents).reduce(_ intersect _).nonEmpty
 
-  /** Alternatives with the same non-trivial shape: `n*X` written out as `n` cases instead of one case over `n`. */
+  // Alternatives with the same non-trivial shape: `n*X` written out as `n` cases instead of one case over `n`.
   private def identical(sum: Sum): Vector[Vector[Variant]] =
     sum.cases.groupBy(_.shape.key).values.filter(_.size > 1).toVector.sortBy(group => (-group.size, group.head.name))
 
-  /** Named fields shared by several alternatives, which distributivity would hoist out: `X*A + X*B = X*(A + B)`. */
+  // Named fields shared by several alternatives, which distributivity would hoist out: `X*A + X*B = X*(A + B)`.
   private def commonFactors(sum: Sum, identical: Vector[Vector[Variant]]): Vector[Factor] = {
     val items = sum.cases.map(variant =>
       variant.name -> variant.fields.collect {
@@ -403,9 +403,8 @@ object Algebra {
     }
   }
 
-  /** The fields every construction of one case of a tag field gives the same value, that other constructions do not:
-    * they belong with the case.
-    */
+  // The fields every construction of one case of a tag field gives the same value, that other constructions do not:
+  // they belong with the case.
   private def determinedFields(product: Product, sites: Vector[Site]): Vector[String] = {
     val name = Finding.simple(product.name)
     for {
@@ -426,7 +425,7 @@ object Algebra {
 
   private val Placeholder = "\\$(\\d+)".r
 
-  /** The fields every production construction computes the same way from the arguments of other fields. */
+  // The fields every production construction computes the same way from the arguments of other fields.
   private def derivedFields(product: Product, sites: Vector[Site]): Vector[String] = {
     val production = sites.filterNot(_.test)
     val name       = Finding.simple(product.name)
@@ -441,16 +440,15 @@ object Algebra {
     }
   }
 
-  /** The ends of the field's own number type. A value that only widens from a narrower type is ordinary. */
+  // The ends of the field's own number type. A value that only widens from a narrower type is ordinary.
   private def limits(field: Field): Map[BigDecimal, String] = field.shape.key match {
     case "scala.Long" => LongLimits
     case "scala.Int"  => IntLimits
     case _            => Map.empty
   }
 
-  /** Fields some construction gives an extreme number, which reads as a sentinel for a value the field does not hold; a
-    * field the build keeps within a bound with `min` or `max` holds a real end of its range.
-    */
+  // Fields some construction gives an extreme number, which reads as a sentinel for a value the field does not hold; a
+  // field the build keeps within a bound with `min` or `max` holds a real end of its range.
   private def extremeFields(product: Product, sites: Vector[Site], bounded: Set[String]): Vector[String] = {
     val name     = Finding.simple(product.name)
     val observed = sites.flatMap(_.arguments.zipWithIndex).groupMap(_._2)(_._1)
@@ -472,7 +470,7 @@ object Algebra {
     }
   }
 
-  /** Correlations between the optional and flag arguments of every construction of a product. */
+  // Correlations between the optional and flag arguments of every construction of a product.
   private def construction(product: Product, sites: Vector[Site]): Vector[(Finding.Rule, String)] = {
     val fields =
       product.fields.zipWithIndex.filter((field, _) => field.kind == Kind.Optional || field.kind == Kind.Flag)
@@ -591,7 +589,7 @@ object Algebra {
 
     private def primitive(tpe: Type)(using Context): Boolean = underlying(tpe, 8).typeSymbol.isPrimitiveValueClass
 
-    /** The type an opaque type stands for, through any opaque types it is defined by. */
+    // The type an opaque type stands for, through any opaque types it is defined by.
     @annotation.tailrec
     private def underlying(tpe: Type, depth: Int)(using Context): Type = tpe.widenDealias match {
       case AppliedType(constructor: TypeRef, arguments) if depth > 0 && constructor.symbol.isOpaqueAlias =>

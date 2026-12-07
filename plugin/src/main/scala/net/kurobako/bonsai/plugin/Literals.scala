@@ -239,9 +239,8 @@ private object Literals {
     if (pos < text.length && text.charAt(pos) >= '0' && text.charAt(pos) <= '9') skipDigits(text, pos + 1) else pos
 }
 
-/** Reports untyped JSON manipulation and JSON document literals, multi-line embedded HTML/XML/SVG document literals,
-  * and main-source path literals pointing into build output directories.
-  */
+// Reports untyped JSON manipulation and JSON document literals, multi-line embedded HTML/XML/SVG document literals,
+// and main-source path literals pointing into build output directories.
 private class Literals(checks: Checks)(using Context) {
   private val upickleAvailable: Boolean =
     Classes.named("upickle.Api").exists || Classes.named("upickle.implicits.Readers").exists

@@ -188,7 +188,7 @@ object BonsaiPlugin extends AutoPlugin {
   private val Organization = BonsaiArtifacts.organization
   private val Version      = BonsaiArtifacts.version
 
-  /** Every check the compiler plugin knows. */
+  // Every check the compiler plugin knows.
   private val Checks: Set[String] = BonsaiArtifacts.checks
 
   // The built-in entries are the rule names scalafix provides, their bans, which each contain a dot and name the lints
@@ -208,7 +208,7 @@ object BonsaiPlugin extends AutoPlugin {
   /** Every scalafix rule, in the order they run, with the built-in ones last. */
   val Rules: Seq[String] = BonsaiArtifacts.rules ++ Named
 
-  /** Every analysis rule. */
+  // Every analysis rule.
   private val Findings: Set[String] = BonsaiArtifacts.findings
 
   private val bonsaiScalafixConfig =
@@ -226,7 +226,7 @@ object BonsaiPlugin extends AutoPlugin {
   private val bonsaiConfiguration =
     settingKey[BonsaiConfiguration.Configuration]("The settings .bonsai.conf gives").withRank(KeyRanks.Invisible)
 
-  /** The kinds of effects a policy may allow. */
+  // The kinds of effects a policy may allow.
   private val Effects = Set("reads", "writes", "input", "output", "random", "unknown")
 
   private def modeId(mode: BonsaiMode): String = mode.toString.toLowerCase(java.util.Locale.ROOT)
@@ -472,7 +472,7 @@ object BonsaiPlugin extends AutoPlugin {
     )
   }
 
-  /** The messages of the warnings the compiler reported for this configuration. */
+  // The messages of the warnings the compiler reported for this configuration.
   private def problems: Def.Initialize[Task[Seq[String]]] = Def.task {
     compile.value.asInstanceOf[Analysis].infos.allInfos.values.toSeq.flatMap(_.getReportedProblems.toSeq.map(_.message))
   }
@@ -603,7 +603,7 @@ object BonsaiPlugin extends AutoPlugin {
     file
   }
 
-  /** Compiles what the analysis reads and writes its manifest, or prepares nothing when no project is analysed. */
+  // Compiles what the analysis reads and writes its manifest, or prepares nothing when no project is analysed.
   private def prepare: Def.Initialize[Task[Option[Prepared]]] = Def.taskDyn {
     // Aggregated projects bonsai does not run on, such as native toolchain builds, lack the JVM settings it reads.
     val data       = buildStructure.value.data
@@ -731,7 +731,7 @@ object BonsaiPlugin extends AutoPlugin {
   private def reject(bad: Set[String])(message: Set[String] => String): Unit =
     if (bad.nonEmpty) Compat.fail(message(bad))
 
-  /** Runs the analysis with `extra` arguments derived from the baseline and purity files, returning its exit code. */
+  // Runs the analysis with `extra` arguments derived from the baseline and purity files, returning its exit code.
   private def analyse(extra: (File, File) => Seq[String]): Def.Initialize[Task[Int]] = Def.taskDyn {
     val analysisJdk = AnalysisJdk.select(bonsaiAnalysisJavaHome.value, AnalysisJdk.probe).fold(Compat.fail, identity)
     Def.task {

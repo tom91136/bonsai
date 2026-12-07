@@ -14,9 +14,8 @@ import net.kurobako.bonsai.java.*
 import net.kurobako.bonsai.lifting.*
 import scala.reflect.NameTransformer
 
-/** The key of a method as the javac plugin writes it: the qualified owner, the name and the erased JVM descriptor, so
-  * that overloads do not collide and a Java caller and a Scala callee agree on a method.
-  */
+// The key of a method as the javac plugin writes it: the qualified owner, the name and the erased JVM descriptor, so
+// that overloads do not collide and a Java caller and a Scala callee agree on a method.
 private object Keys {
 
   // Overloads, and a method named like a type beside it, are told apart by their parameter types.

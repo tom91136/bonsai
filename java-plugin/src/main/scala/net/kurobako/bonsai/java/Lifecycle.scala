@@ -8,9 +8,8 @@ import javax.lang.model.element.*
 import net.kurobako.bonsai.java.Javac.*
 import scala.jdk.CollectionConverters.*
 
-/** The Setup and Teardown methods of the JUnit tests, which run around the code of a test and so see its fields before
-  * the Setup has filled them and after a failed Setup has left them empty.
-  */
+// The Setup and Teardown methods of the JUnit tests, which run around the code of a test and so see its fields before
+// the Setup has filled them and after a failed Setup has left them empty.
 private object Lifecycle {
 
   private val Setup = Set(

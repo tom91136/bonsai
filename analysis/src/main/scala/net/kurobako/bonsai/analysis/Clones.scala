@@ -135,7 +135,7 @@ object Clones {
   /** The statements a run must span to be a copy of more than one expression. */
   val WindowLines: Int = 4
 
-  /** The prefixes of the text of a local that the fragment defines, and of one it takes from outside. */
+  // The prefixes of the text of a local that the fragment defines, and of one it takes from outside.
   private[analysis] val Bound = "bound#"
   private[analysis] val Free  = "free#"
 
@@ -287,9 +287,8 @@ object Clones {
     report(identical ++ inlined(candidates) ++ near ++ referring)
   }
 
-  /** The modules the code of a node may share code with: those its module depends on, as the references of its nodes to
-    * the nodes of others show.
-    */
+  // The modules the code of a node may share code with: those its module depends on, as the references of its nodes to
+  // the nodes of others show.
   private class Homes(nodes: Map[String, Node], edges: Map[String, Set[String]]) {
     private lazy val direct: Map[String, Set[String]] =
       edges.toVector.flatMap { (from, targets) =>
@@ -326,10 +325,9 @@ object Clones {
       helper: Option[(Helper, Candidate)] = None
   )
 
-  /** Copies that differ in few places, some of which are references, as one function of them would do: several within
-    * one file, or a pair of larger copies across files. A pair may differ in methods it calls, one method for each,
-    * while several copies differing in them are a table of one method per name.
-    */
+  // Copies that differ in few places, some of which are references, as one function of them would do: several within
+  // one file, or a pair of larger copies across files. A pair may differ in methods it calls, one method for each,
+  // while several copies differing in them are a table of one method per name.
   private def referred(copies: Vector[Candidate]): Option[Found] = {
     val holes = differingVariables(copies)
     val pair  = copies.size == PairCopies && copies.head.cost >= PairCost
@@ -345,7 +343,7 @@ object Clones {
     )(Found(copies.head.cost, copies, holes))
   }
 
-  /** Each copy that is an instance of the body of a method visible to it, named after the one that spans the most. */
+  // Each copy that is an instance of the body of a method visible to it, named after the one that spans the most.
   private def inlined(candidates: Seq[Candidate]): Vector[Found] = {
     val helpers = mutable.LongMap.from(
       candidates
@@ -369,9 +367,8 @@ object Clones {
   private def outside(site: Candidate, helper: Candidate): Boolean =
     site.fragment.path != helper.fragment.path || site.span._1 < helper.span._1 || helper.span._2 < site.span._2
 
-  /** Whether `site` is the body of `helper` with its parameters given values: the references apart from those through
-    * parameters are the same, and each parameter has the one value wherever it is used.
-    */
+  // Whether `site` is the body of `helper` with its parameters given values: the references apart from those through
+  // parameters are the same, and each parameter has the one value wherever it is used.
   private def instance(helper: Candidate, site: Candidate): Boolean = {
     val (parts, values) = (helper.variables.value, site.variables.value)
     parts.size == values.size && {
@@ -415,7 +412,7 @@ object Clones {
   private def repeated(alike: Iterable[Seq[Candidate]]): Vector[Vector[Candidate]] =
     alike.view.collect { case copies if copies.size > 1 => disjoint(copies.toVector) }.filter(_.size > 1).toVector
 
-  /** Copies that do not overlap each other, as sliding windows over repeated statements would. */
+  // Copies that do not overlap each other, as sliding windows over repeated statements would.
   private def disjoint(copies: Vector[Candidate]): Vector[Candidate] =
     copies.sortBy(copy => (copy.fragment.path, copy.span._1)).foldLeft(Vector.empty[Candidate]) { (kept, copy) =>
       val overlaps =
@@ -423,10 +420,10 @@ object Clones {
       if (overlaps) kept else kept :+ copy
     }
 
-  /** The literals of each position that differs between the copies, in copy order. */
+  // The literals of each position that differs between the copies, in copy order.
   private def differing(copies: Vector[Candidate]): Vector[Vector[Literal]] = positions(copies.map(_.literals.value))
 
-  /** The literals, references, and methods of each position that differs between the copies, in copy order. */
+  // The literals, references, and methods of each position that differs between the copies, in copy order.
   private def differingVariables(copies: Vector[Candidate]): Vector[Vector[Literal]] =
     positions(copies.map(_.variableReferences.value))
 
@@ -461,10 +458,9 @@ object Clones {
 
   private def listed(copies: Vector[Candidate]): Boolean = unanimous(copies.map(_.listing))
 
-  /** The largest groups first, without those whose every copy is covered by a copy reported before. Of equal cost,
-    * calls of a helper come first, as the more specific advice. The body of a helper covers the plain duplicates after
-    * it, though not the calls. Calls of a helper and near duplicates do not cover each other.
-    */
+  // The largest groups first, without those whose every copy is covered by a copy reported before. Of equal cost,
+  // calls of a helper come first, as the more specific advice. The body of a helper covers the plain duplicates after
+  // it, though not the calls. Calls of a helper and near duplicates do not cover each other.
   private def report(confirmed: Vector[Found]): Vector[Group] = {
     type Spans = Map[String, Vector[((Int, Int), Boolean, Boolean)]]
     def spans(seen: Spans, copies: Vector[Candidate], near: Boolean, call: Boolean) =

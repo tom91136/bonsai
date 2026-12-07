@@ -54,7 +54,7 @@ private object LintPhase {
   @tailrec private def forwards(content: Array[Char], limit: Int, at: Int, accept: Char => Boolean): Int =
     if (at < limit && accept(content(at))) forwards(content, limit, at + 1, accept) else at
 
-  /** Whether the 256 characters of `content` before `end` finish with `(name = ` or `, name = `. */
+  // Whether the 256 characters of `content` before `end` finish with `(name = ` or `, name = `.
   private def preceded(content: Array[Char], end: Int): Boolean = {
     val from   = (end - 256).max(0)
     val equals = backwards(content, from, end.min(content.length) - 1, space(_))
@@ -70,7 +70,7 @@ private object LintPhase {
     }
   }
 
-  /** Whether the text of `content` from `start` until `end` begins `name = value`. */
+  // Whether the text of `content` from `start` until `end` begins `name = value`.
   private def begins(content: Array[Char], start: Int, end: Int): Boolean = {
     val limit = end.min(content.length)
     if (start >= limit || !identifierStart(content(start))) false
@@ -80,9 +80,8 @@ private object LintPhase {
     }
   }
 
-  /** Whether an argument was written as `name = value`, which typing can erase, as overload resolution does. Its span
-    * may start at the value or at the name.
-    */
+  // Whether an argument was written as `name = value`, which typing can erase, as overload resolution does. Its span
+  // may start at the value or at the name.
   private def labelled(argument: tpd.Tree)(using Context): Boolean = argument.span.exists &&
     !argument.span.isSynthetic && {
       val position = argument.sourcePos
@@ -121,9 +120,8 @@ private object LintPhase {
     val Checks: Set[Check] = Set(Check.AnonymousAllocation, Check.AsInstanceOf, Check.AsInstanceOfMatchable)
   }
 
-  /** Reports the anonymous allocations and `asInstanceOf` casts the source writes, except those of Scala.js types,
-    * whose traits are only instantiated anonymously and whose values only a cast can type.
-    */
+  // Reports the anonymous allocations and `asInstanceOf` casts the source writes, except those of Scala.js types,
+  // whose traits are only instantiated anonymously and whose values only a cast can type.
   private class Bans(checks: Checks)(using Context) {
     private val JsAny    = Classes.named("scala.scalajs.js.Any")
     private val reported = mutable.Set.empty[Span]
@@ -179,9 +177,8 @@ private object LintPhase {
     val Checks: Set[Check] = Set(Check.NowarnSuppression)
   }
 
-  /** Reports `@nowarn` annotations whose filters name only bonsai messages, on definitions and ascribed to expressions,
-    * since a build without bonsai reports them as unused. `@SuppressWarnings` suppresses the same checks without it.
-    */
+  // Reports `@nowarn` annotations whose filters name only bonsai messages, on definitions and ascribed to expressions,
+  // since a build without bonsai reports them as unused. `@SuppressWarnings` suppresses the same checks without it.
   private class Nowarns(checks: Checks)(using Context) {
     private val Nowarn  = Classes.required("scala.annotation.nowarn")
     private val Message = """msg=bonsai(?::([a-z][a-z0-9-]*))?""".r
@@ -231,10 +228,9 @@ private object LintPhase {
   }
 }
 
-/** Lints that need the types of expressions, which SemanticDB does not record: array comparisons, conversions to the
-  * type a value already has, `map` with a function producing `Unit`, nested futures, positional arguments that are easy
-  * to misorder, type tests on open hierarchies, and function types that box their primitives.
-  */
+// Lints that need the types of expressions, which SemanticDB does not record: array comparisons, conversions to the
+// type a value already has, `map` with a function producing `Unit`, nested futures, positional arguments that are easy
+// to misorder, type tests on open hierarchies, and function types that box their primitives.
 private class LintPhase(
     wildcards: Int,
     checks: Checks,
@@ -405,9 +401,8 @@ private class LintPhase(
     tree
   }
 
-  /** Checks a pattern knowing the static type of the value it matches, so a type test the value always passes, as in
-    * the tuples older for comprehensions match their values in, is left alone.
-    */
+  // Checks a pattern knowing the static type of the value it matches, so a type test the value always passes, as in
+  // the tuples older for comprehensions match their values in, is left alone.
   private def patterns(pattern: tpd.Tree, scrutinee: Type, bound: Boolean, fixed: Boolean = false)(using
       Context
   ): Unit = pattern match {
@@ -429,9 +424,8 @@ private class LintPhase(
     case _                             => ()
   }
 
-  /** The static types of the values an extractor's argument patterns match. An option-typed extractor with one argument
-    * pattern matches the element whole; several patterns match its fields.
-    */
+  // The static types of the values an extractor's argument patterns match. An option-typed extractor with one argument
+  // pattern matches the element whole; several patterns match its fields.
   private def selectorTypes(unapply: tpd.UnApply)(using Context): List[Type] = {
     val result   = unapply.fun.tpe.widen.finalResultType
     val optional = result.derivesFrom(defn.OptionClass)
@@ -460,9 +454,8 @@ private class LintPhase(
     tree
   }
 
-  /** Collections of different kinds and unrelated types are compile errors under equality checking; iterators and
-    * arrays are not, and comparing anything with null is an ordinary null check.
-    */
+  // Collections of different kinds and unrelated types are compile errors under equality checking; iterators and
+  // arrays are not, and comparing anything with null is an ordinary null check.
   private def comparison(tree: tpd.Tree, left: tpd.Tree, right: tpd.Tree)(using Context): Unit = {
     val types = List(left.tpe.widen, right.tpe.widen)
     if (types.exists(_.isRef(defn.NullClass))) ()
@@ -481,7 +474,7 @@ private class LintPhase(
 
   private val OrderedComparisons: Set[Name] = Set(termName("sameElements"), termName("corresponds"))
 
-  /** `sameElements` and `corresponds` compare in iteration order, which an unordered Set or Map does not define. */
+  // `sameElements` and `corresponds` compare in iteration order, which an unordered Set or Map does not define.
   private def unordered(tree: tpd.Tree, receiver: tpd.Tree, argument: tpd.Tree)(using Context): Unit =
     if (List(receiver.tpe.widen, argument.tpe.widen).exists(orderless(_)))
       checks(
@@ -504,12 +497,11 @@ private class LintPhase(
 
   private val MaximumPositional = 4
 
-  /** Calls whose positional arguments are easy to misorder: long lists of arguments the type checker cannot tell apart,
-    * adjacent numeric literals of one type, pairs of arguments each named after the other's parameter, and bare Boolean
-    * literals. An argument named after its own parameter already reads as named. Standard library calls keep their
-    * conventional positional style, and parameters named with one or two letters, or by position alone, carry no
-    * meaning to add. A method local to a block declares its parameters next to the literals passed to them.
-    */
+  // Calls whose positional arguments are easy to misorder: long lists of arguments the type checker cannot tell apart,
+  // adjacent numeric literals of one type, pairs of arguments each named after the other's parameter, and bare Boolean
+  // literals. An argument named after its own parameter already reads as named. Standard library calls keep their
+  // conventional positional style, and parameters named with one or two letters, or by position alone, carry no
+  // meaning to add. A method local to a block declares its parameters next to the literals passed to them.
   private def arguments(tree: tpd.Apply)(using Context): Unit = {
     val method = tree.fun.symbol
     if (positionals.active && tree.args.lengthCompare(1) > 0 && method.exists && !standard(method)) positional(tree)
@@ -620,10 +612,9 @@ private class LintPhase(
       standard(overridden.owner)
     )
 
-  /** Only types nothing outside the compilation can extend are reported: local ones and those whose access is confined
-    * to a class or object, which sealing makes checked. A scrutinee whose static type is an open trait of another
-    * module stays unchecked however the tested type is sealed.
-    */
+  // Only types nothing outside the compilation can extend are reported: local ones and those whose access is confined
+  // to a class or object, which sealing makes checked. A scrutinee whose static type is an open trait of another
+  // module stays unchecked however the tested type is sealed.
   private def typeTest(tree: tpd.Tree, tpe: Type, scrutinee: Type, fixed: Boolean)(using Context): Unit = {
     val symbol  = tpe.widen.dealias.classSymbol
     val matched = scrutinee.widen.dealias.classSymbol
@@ -649,9 +640,8 @@ private class LintPhase(
       if (boundary != defn.RootClass && !boundary.is(Flags.Package)) true else confined(symbol.owner)
     }
 
-  /** A type test that no value of the scrutinee's static type passes: two classes neither of which extends the other,
-    * which no class can extend both of, or a trait and a class that cannot be extended and does not implement it.
-    */
+  // A type test that no value of the scrutinee's static type passes: two classes neither of which extends the other,
+  // which no class can extend both of, or a trait and a class that cannot be extended and does not implement it.
   private def unrelated(tree: tpd.Tree, tpe: Type, scrutinee: Type)(using Context): Unit = {
     def cls(of: Type) = of.widen.dealias match {
       case _: OrType | _: AndType => None
@@ -671,7 +661,7 @@ private class LintPhase(
     )
   }
 
-  /** Type tests on types with an extractor, which the extractor states with the shape of the value. */
+  // Type tests on types with an extractor, which the extractor states with the shape of the value.
   private def extractable(typed: tpd.Typed)(using Context): Unit = {
     val cls         = typed.tpt.tpe.widen.dealias.classSymbol
     val constructor = typed.tpt.tpe match {
@@ -718,7 +708,7 @@ private class LintPhase(
     )
   }
 
-  /** Case class patterns with more positional wildcards than the limit, which name the fields they match instead. */
+  // Case class patterns with more positional wildcards than the limit, which name the fields they match instead.
   private def positional(unapply: tpd.UnApply)(using Context): Unit = {
     val extractor = unapply.fun.symbol
     val cls       = extractor.owner.companionClass
@@ -809,9 +799,8 @@ private class LintPhase(
     "scala.math.BigInt"     -> ("java.math.BigInteger", "javaBigInteger2bigInt")
   )
 
-  /** A Java big number wrapped in its Scala counterpart only to be converted, which its own conversion method does
-    * without the wrapper.
-    */
+  // A Java big number wrapped in its Scala counterpart only to be converted, which its own conversion method does
+  // without the wrapper.
   private def wrapped(tree: tpd.Select)(using Context): Unit = Unwrapped.get(tree.name.toString).foreach { method =>
     Calls.peelInlined(tree.qualifier) match {
       case tpd.Apply(function, List(argument)) if function.symbol.exists =>
@@ -849,13 +838,12 @@ private class LintPhase(
   private def reported(symbol: Symbol)(using Context): Boolean =
     loopInvoked(symbol) || symbol.is(Flags.Param) && (!hotDeclared || hotCode) && !LintPhase.enumCaseParameter(symbol)
 
-  /** Function-typed values that Scala does not specialise for their primitive type arguments, so every call boxes. A
-    * value is reported when a loop invokes it, or when it is a parameter of hot code outside enum cases, which store
-    * their functions on purpose as dispatch tables. Boolean predicates are not reported, since boxing one returns a
-    * shared instance. A constructor reports its parameters rather than the fields they become, an overriding method
-    * leaves them to the method it overrides, a lambda's parameters are not declarations, and cold classes, such as test
-    * suites, may box.
-    */
+  // Function-typed values that Scala does not specialise for their primitive type arguments, so every call boxes. A
+  // value is reported when a loop invokes it, or when it is a parameter of hot code outside enum cases, which store
+  // their functions on purpose as dispatch tables. Boolean predicates are not reported, since boxing one returns a
+  // shared instance. A constructor reports its parameters rather than the fields they become, an overriding method
+  // leaves them to the method it overrides, a lambda's parameters are not declarations, and cold classes, such as test
+  // suites, may box.
   private def unspecialised(tree: tpd.ValDef)(using Context): Unit = {
     val symbol   = tree.symbol
     val function = tree.tpt.tpe.dealias
@@ -914,7 +902,7 @@ private class LintPhase(
     )
   }
 
-  /** Variables a pattern binds to the message field of a case class. */
+  // Variables a pattern binds to the message field of a case class.
   private def messages(pattern: tpd.Tree)(using Context): Set[Symbol] = pattern.filterSubTrees {
     case _: tpd.UnApply => true
     case _              => false
@@ -925,9 +913,8 @@ private class LintPhase(
     }
   }.flatten.toSet
 
-  /** A local closed by a statement of its own block after others that can fail first, leaking it when they do. A value
-    * a `Using.Manager` registered closes on every path, as does one an earlier statement already closes.
-    */
+  // A local closed by a statement of its own block after others that can fail first, leaking it when they do. A value
+  // a `Using.Manager` registered closes on every path, as does one an earlier statement already closes.
   private def closing(statements: List[tpd.Tree])(using Context): Unit = {
     val all          = statements.toVector
     lazy val closers = all.zipWithIndex.flatMap((statement, at) =>
@@ -958,9 +945,8 @@ private class LintPhase(
   private def closeable(tpe: Type)(using Context): Boolean =
     tpe.member(termName("close")).alternatives.exists(_.info.paramInfoss.flatten.isEmpty)
 
-  /** Private `Object()` fields used only by identity comparisons, or copied into values that are, which reimplement the
-    * identity of their owner. Lock objects are used otherwise.
-    */
+  // Private `Object()` fields used only by identity comparisons, or copied into values that are, which reimplement the
+  // identity of their owner. Lock objects are used otherwise.
   private def tokens(template: tpd.Template)(using Context): Unit = {
     val candidates = template.body.collect {
       case field: tpd.ValDef

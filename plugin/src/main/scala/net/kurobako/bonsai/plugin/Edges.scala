@@ -10,9 +10,8 @@ import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeTraverser
 import scala.collection.mutable
 
-/** Records the build files a unit references, marking references made inside the splices of macro implementations.
-  * `sourceOf` gives the path of the build file that defines a symbol, or nothing where it is not one.
-  */
+// Records the build files a unit references, marking references made inside the splices of macro implementations.
+// `sourceOf` gives the path of the build file that defines a symbol, or nothing where it is not one.
 private class Edges(path: String, sourceOf: Symbol => Option[String], analysis: Analysis)(using Context)
     extends tpd.TreeTraverser {
   // (inside a macro implementation, inside one of its splices) for the tree being traversed

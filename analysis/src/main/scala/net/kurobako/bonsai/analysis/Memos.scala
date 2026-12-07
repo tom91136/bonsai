@@ -7,15 +7,14 @@ import dotty.tools.dotc.core.Symbols.Symbol
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-/** Methods that answer from a map held by their object, and compute and store the answer on a miss. A recursive search
-  * written this way does its work once per key over the life of the map, however many times it is called.
-  *
-  * A method is memoised when its body is `map.getOrElse(key, miss(key))` or `map.getOrElseUpdate(key, miss)`, where
-  * `map` is an immutable member that outlives the call, `key` is a parameter of the method, and the miss reaches the
-  * method again. For `getOrElse` the miss must also be a call of a method of the build that passes `key` on and stores
-  * its own parameter in `map`. A miss that stores the key further down the call chain, or stores something derived from
-  * it, is not recognised.
-  */
+// Methods that answer from a map held by their object, and compute and store the answer on a miss. A recursive search
+// written this way does its work once per key over the life of the map, however many times it is called.
+//
+// A method is memoised when its body is `map.getOrElse(key, miss(key))` or `map.getOrElseUpdate(key, miss)`, where
+// `map` is an immutable member that outlives the call, `key` is a parameter of the method, and the miss reaches the
+// method again. For `getOrElse` the miss must also be a call of a method of the build that passes `key` on and stores
+// its own parameter in `map`. A miss that stores the key further down the call chain, or stores something derived from
+// it, is not recognised.
 private class Memos(definitions: collection.Map[Symbol, tpd.DefDef], subtrees: Children)(using Context) {
   private val Lookups = Set("getOrElse", "getOrElseUpdate")
   private val Stores  = Set("update", "put", "getOrElseUpdate")

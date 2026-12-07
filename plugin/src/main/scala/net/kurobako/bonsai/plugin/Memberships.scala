@@ -17,11 +17,10 @@ private object Memberships {
   }
 }
 
-/** Tests of a value against a collection of constants written in place, as `Set("Pg", "UPg")(binding)`, which name a
-  * category the code never names. A guard that tests what its pattern binds wants pattern alternatives, a category of
-  * enum cases wants a member of the enum or a match, which checks exhaustiveness, and a set repeated in a file or
-  * rebuilt on every iteration wants a name; a one-off test in code that runs once is left alone.
-  */
+// Tests of a value against a collection of constants written in place, as `Set("Pg", "UPg")(binding)`, which name a
+// category the code never names. A guard that tests what its pattern binds wants pattern alternatives, a category of
+// enum cases wants a member of the enum or a match, which checks exhaustiveness, and a set repeated in a file or
+// rebuilt on every iteration wants a name; a one-off test in code that runs once is left alone.
 private class Memberships(checks: Checks)(using Context) {
   private case class Site(set: tpd.Tree, key: List[String], immediate: Option[String], fallback: Option[String])
 

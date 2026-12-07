@@ -131,9 +131,8 @@ object Effects {
     case _ => false
   }
 
-  /** Whether a call changes nothing: a lookup of a JDK container or text, or the getter of a final field, which it
-    * reads; the call reads nothing of its own to name when it is not a getter.
-    */
+  // Whether a call changes nothing: a lookup of a JDK container or text, or the getter of a final field, which it
+  // reads; the call reads nothing of its own to name when it is not a getter.
   private def readOnly(
       context: Context,
       call: MethodInvocationTree,
@@ -176,11 +175,10 @@ object Effects {
       case _ => false
     }
 
-  /** The final field the method returns when it only does that, if no subclass can change it.
-    *
-    * The compiler drops the trees of the types it has finished with, so a method without a tree is a getter if it is
-    * named for a final field of its type, which it returns.
-    */
+  // The final field the method returns when it only does that, if no subclass can change it.
+  //
+  // The compiler drops the trees of the types it has finished with, so a method without a tree is a getter if it is
+  // named for a final field of its type, which it returns.
   private def getter(context: Context, method: ExecutableElement): Option[Element] = {
     val owner = method.getEnclosingElement
     val fixed = method.getModifiers.contains(Modifier.FINAL) || method.getModifiers.contains(Modifier.PRIVATE) ||
@@ -361,9 +359,8 @@ object Effects {
     trees
   }
 
-  /** Whether the value the path names reaches code that may change it: a call that is not a lookup, or a place that
-    * keeps it.
-    */
+  // Whether the value the path names reaches code that may change it: a call that is not a lookup, or a place that
+  // keeps it.
   private def escapes(context: Context, path: TreePath, scope: Tree): Boolean = {
     @annotation.tailrec
     def climb(below: TreePath): Boolean = {

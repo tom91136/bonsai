@@ -9,7 +9,7 @@ import net.kurobako.bonsai.collections.*
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-/** Sizes of the collection-valued expressions of one method, and the trip counts of its loops. */
+// Sizes of the collection-valued expressions of one method, and the trip counts of its loops.
 private class Sizes(
     library: Library,
     owner: Symbol,
@@ -132,7 +132,7 @@ private class Sizes(
     case _                                                                 => None
   }
 
-  /** The size of a field of a freshly constructed object, from the constructor arguments the class body reads. */
+  // The size of a field of a freshly constructed object, from the constructor arguments the class body reads.
   private def constructedField(tree: tpd.Tree, scope: Scope): Option[Polynomial] = tree match {
     case select: tpd.Select if library.sized(tree.tpe) && field(select.symbol) =>
       construction(select.qualifier, scope).flatMap { application =>
@@ -274,9 +274,8 @@ private class Sizes(
     }
   }
 
-  /** A probe of an open-addressing table: the index wraps around the mask of a mutable array and stops at an empty
-    * entry or at the key. The table doubles when its occupancy passes a fraction of its capacity, so a probe is short.
-    */
+  // A probe of an open-addressing table: the index wraps around the mask of a mutable array and stops at an empty
+  // entry or at the key. The table doubles when its occupancy passes a fraction of its capacity, so a probe is short.
   private def probe(condition: tpd.Tree, body: tpd.Tree): Boolean =
     conjuncts(condition).exists {
       case tpd.Apply(tpd.Select(tpd.Apply(tpd.Select(table, apply), List(index)), operator), List(_)) =>
@@ -371,7 +370,7 @@ private class Sizes(
       case _ => false
     }
 
-  /** The collection a condition says is not empty. */
+  // The collection a condition says is not empty.
   private def emptiness(test: tpd.Tree): Option[Symbol] = test match {
     case select: tpd.Select if select.name.toString == "nonEmpty" => Some(select.qualifier.symbol)
     case tpd.Apply(tpd.Select(inner: tpd.Select, bang), Nil)

@@ -42,7 +42,7 @@ object LintFlow {
       case executable: ExecutableElement => executable
     }
 
-  /** A nullable value used where a non-null one is required. */
+  // A nullable value used where a non-null one is required.
   private object NullableUse extends Lint {
     val id               = LintId.NullableUse.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD)
@@ -90,7 +90,7 @@ object LintFlow {
       }
   }
 
-  /** A method whose result can be null, however its result is annotated: an Optional result says that instead. */
+  // A method whose result can be null, however its result is annotated: an Optional result says that instead.
   private object NullableReturn extends Lint {
     val id               = LintId.NullableReturn.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD)
@@ -115,7 +115,7 @@ object LintFlow {
       case _ => Vector.empty
     }
 
-    /** The first value the method returns that the nullness test accepts. */
+    // The first value the method returns that the nullness test accepts.
     private def returned(context: Context, method: MethodTree)(
         nullable: (ExpressionTree, DataFlow.Facts) => Boolean
     ): Vector[Found] =
@@ -125,9 +125,8 @@ object LintFlow {
         }.toVector
       }
 
-    /** Whether a branch of the expression is the null literal. The null of a type variable comes from the type argument
-      * of the caller, so only this null is one the method returns itself.
-      */
+    // Whether a branch of the expression is the null literal. The null of a type variable comes from the type argument
+    // of the caller, so only this null is one the method returns itself.
     private def nullBranch(expression: ExpressionTree): Boolean = expression match {
       case conditional: ConditionalExpressionTree =>
         nullBranch(conditional.getTrueExpression) || nullBranch(conditional.getFalseExpression)
@@ -135,7 +134,7 @@ object LintFlow {
       case _                                => isNullLiteral(expression)
     }
 
-    /** Whether the method returns a reference other than `Void`, which a generic framework asks for a null of. */
+    // Whether the method returns a reference other than `Void`, which a generic framework asks for a null of.
     private def returnsReference(method: ExecutableElement): Boolean = {
       val result = method.getReturnType
       result.getKind match {
@@ -150,11 +149,11 @@ object LintFlow {
       }
     }
 
-    /** Whether a method outside the analysed code declares the signature, which the code cannot change. */
+    // Whether a method outside the analysed code declares the signature, which the code cannot change.
     private def fixedByLibrary(context: Context, method: ExecutableElement): Boolean =
       Hierarchy.overridden(context, method).exists(parent => !analysed(context, parent))
 
-    /** Whether the code of the element is among the code the compiler compiles, rather than read from a library. */
+    // Whether the code of the element is among the code the compiler compiles, rather than read from a library.
     private def analysed(context: Context, element: Element): Boolean =
       try Option(context.elements.getFileObjectOf(element)).exists(_.getKind == JavaFileObject.Kind.SOURCE)
       catch {
@@ -162,12 +161,12 @@ object LintFlow {
         case _: NoSuchMethodError => Option(context.trees.getTree(element)).isDefined
       }
 
-    /** Whether the method or its result type carries an annotation named `Nullable`, from whichever library. */
+    // Whether the method or its result type carries an annotation named `Nullable`, from whichever library.
     private def declaredNullable(method: ExecutableElement): Boolean =
       Nullness.hasSimpleName(method, "Nullable") || Nullness.hasSimpleName(method.getReturnType, "Nullable")
   }
 
-  /** A condition that is always the same, by the declarations and the checks the code has made. */
+  // A condition that is always the same, by the declarations and the checks the code has made.
   private object ConstantValue extends Lint {
     val id               = LintId.ConstantValue.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD)
@@ -245,14 +244,13 @@ object LintFlow {
     }
   }
 
-  /** A null that reaches a parameter or an array of non-null elements, or that a reference holder starts with where its
-    * value type is not nullable.
-    */
+  // A null that reaches a parameter or an array of non-null elements, or that a reference holder starts with where its
+  // value type is not nullable.
   private object DataFlowNull extends Lint {
     val id               = LintId.DataFlowNull.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD, Tree.Kind.NEW_CLASS)
 
-    /** The holders that start as null, by the types of the constructors that give them no value. */
+    // The holders that start as null, by the types of the constructors that give them no value.
     private val EmptyHolders = Map(
       "java.util.concurrent.atomic.AtomicReference"      -> Set(Vector.empty[String]),
       "java.util.concurrent.atomic.AtomicReferenceArray" -> Set(Vector("int")),
@@ -299,9 +297,8 @@ object LintFlow {
               )
         }
 
-    /** The type of the value the holder keeps, read from the declaration the holder is given to, as the type of a
-      * diamond keeps no annotation.
-      */
+    // The type of the value the holder keeps, read from the declaration the holder is given to, as the type of a
+    // diamond keeps no annotation.
     private def holderValue(context: Context, creation: NewClassTree): Option[TypeMirror] = {
       val diamond = creation.getIdentifier match {
         case parameterized: ParameterizedTypeTree => parameterized.getTypeArguments.isEmpty
@@ -317,9 +314,8 @@ object LintFlow {
     }
   }
 
-  /** A null returned from a method that is not nullable, a nullable method that never returns null, and an override
-    * that breaks the nullness of the method it overrides.
-    */
+  // A null returned from a method that is not nullable, a nullable method that never returns null, and an override
+  // that breaks the nullness of the method it overrides.
   private object NullableProblem extends Lint {
     val id               = LintId.NullableProblem.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD)
@@ -347,7 +343,7 @@ object LintFlow {
         }
       }
 
-    /** Whether no subclass can override the method, whose nullable result then states what it returns. */
+    // Whether no subclass can override the method, whose nullable result then states what it returns.
     private def closed(method: ExecutableElement): Boolean =
       method.getModifiers.asScala.exists(modifier =>
         modifier == Modifier.PRIVATE || modifier == Modifier.STATIC || modifier == Modifier.FINAL

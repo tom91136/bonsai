@@ -6,32 +6,31 @@ import org.objectweb.asm.Opcodes
 import scala.collection.mutable
 import scala.reflect.NameTransformer
 
-/** Effects and cost bounds of the methods of classes that have no TASTy, read from their bytecode: the JDK, Java
-  * dependencies and the build's own Java code.
-  *
-  * A method's effects are those of its body and of the methods it can call, reached by passing each effect to the
-  * callers until none is new, so that recursion ends. An effect on an object acts on the receiver when that is `this`,
-  * on nothing a caller can see when the object was allocated by the method, and otherwise on whatever the caller
-  * passed.
-  *
-  *   - A write to a field or array element is an effect unless the holder was allocated by the method, found by
-  *     following values through locals and the stack. A constructor's writes to `this` are not effects on others.
-  *   - Entering a monitor writes the monitor's object, as the axioms treat `lock` and `acquire` calls.
-  *   - A `native` method, a call to a class the world lacks, a call to Scala code with TASTy, a virtual call no class
-  *     implements and an `invokedynamic` besides lambdas and string Concatenation are unknown.
-  *   - A call takes its callee's axiom when one covers it, and otherwise the union of the callee's possible bodies.
-  *     Constructors are never covered, as their effects are in their bodies. An effect that only some of several
-  *     possible bodies perform is `assumed`, and `Behaviour.certain` reports it as unknown.
-  *   - A class initialiser runs on the first use of its class, which no caller can tell from another, so each method
-  *     that creates an object of the class, calls one of its static methods or accesses one of its static fields has
-  *     the effects of the initialiser, apart from writes to the class's own statics.
-  *   - A field written lazily, such as a cached hash code, is a write like any other.
-  *   - A summary keeps one effect of each kind on the receiver and of each kind elsewhere, which is all a verdict
-  *     reads.
-  *
-  * A method is bounded when it runs in constant time: no loop, no array allocation, no recursion, no dynamic call and
-  * only bounded callees, leaving out the paths that only lead to a throw and the initialisers.
-  */
+// Effects and cost bounds of the methods of classes that have no TASTy, read from their bytecode: the JDK, Java
+// dependencies and the build's own Java code.
+//
+// A method's effects are those of its body and of the methods it can call, reached by passing each effect to the
+// callers until none is new, so that recursion ends. An effect on an object acts on the receiver when that is `this`,
+// on nothing a caller can see when the object was allocated by the method, and otherwise on whatever the caller
+// passed.
+//
+//   - A write to a field or array element is an effect unless the holder was allocated by the method, found by
+//     following values through locals and the stack. A constructor's writes to `this` are not effects on others.
+//   - Entering a monitor writes the monitor's object, as the axioms treat `lock` and `acquire` calls.
+//   - A `native` method, a call to a class the world lacks, a call to Scala code with TASTy, a virtual call no class
+//     implements and an `invokedynamic` besides lambdas and string Concatenation are unknown.
+//   - A call takes its callee's axiom when one covers it, and otherwise the union of the callee's possible bodies.
+//     Constructors are never covered, as their effects are in their bodies. An effect that only some of several
+//     possible bodies perform is `assumed`, and `Behaviour.certain` reports it as unknown.
+//   - A class initialiser runs on the first use of its class, which no caller can tell from another, so each method
+//     that creates an object of the class, calls one of its static methods or accesses one of its static fields has
+//     the effects of the initialiser, apart from writes to the class's own statics.
+//   - A field written lazily, such as a cached hash code, is a write like any other.
+//   - A summary keeps one effect of each kind on the receiver and of each kind elsewhere, which is all a verdict
+//     reads.
+//
+// A method is bounded when it runs in constant time: no loop, no array allocation, no recursion, no dynamic call and
+// only bounded callees, leaving out the paths that only lead to a throw and the initialisers.
 private[analysis] object BytecodeEffects {
 
   /** The effects of one method, as its callers see them, and whether its running time is constant. */
@@ -123,7 +122,7 @@ private[analysis] object BytecodeEffects {
     lazy val declared: String = owner()
   }
 
-  /** A call: the nodes it can run, why some target has no summary, what the receiver is, and the name effects show. */
+  // A call: the nodes it can run, why some target has no summary, what the receiver is, and the name effects show.
   private case class Step(
       targets: Vector[Int],
       absent: Boolean,
@@ -136,7 +135,7 @@ private[analysis] object BytecodeEffects {
     def wide: Boolean = targets.size > 1
   }
 
-  /** A call, or the initialiser of a class, before the trace of its method says what the receiver is. */
+  // A call, or the initialiser of a class, before the trace of its method says what the receiver is.
   private case class Shape(
       targets: Vector[Int],
       absent: Boolean,
@@ -404,9 +403,8 @@ private[analysis] object BytecodeEffects {
       settled(id).flatten.toSet
     }
 
-    /** `ids` and the methods whose effects they take, which are the ones their calls without an axiom reach. A method
-      * takes effects from those alone, so they settle as they would among all the methods.
-      */
+    // `ids` and the methods whose effects they take, which are the ones their calls without an axiom reach. A method
+    // takes effects from those alone, so they settle as they would among all the methods.
     private def reaching(ids: Iterable[Int]): Array[Int] = {
       val seen    = mutable.BitSet.empty ++= ids
       val pending = mutable.Stack.from(ids)
@@ -423,11 +421,10 @@ private[analysis] object BytecodeEffects {
       propagate(order).zip(order).foreach((held, id) => settled.getOrElseUpdate(id, held))
     }
 
-    /** The effects of each of the methods `order` holds, reached by passing each new effect of a callee to its callers
-      * until none is new. A node keeps one effect of each kind on its receiver and of each kind elsewhere, the first to
-      * reach it that is not assumed. That is all a verdict and a report of the kinds a method has read, so a summary
-      * stays as small as the kinds are few, however many fields and callees a cycle of the JDK's methods reaches.
-      */
+    // The effects of each of the methods `order` holds, reached by passing each new effect of a callee to its callers
+    // until none is new. A node keeps one effect of each kind on its receiver and of each kind elsewhere, the first to
+    // reach it that is not assumed. That is all a verdict and a report of the kinds a method has read, so a summary
+    // stays as small as the kinds are few, however many fields and callees a cycle of the JDK's methods reaches.
     private def propagate(order: Array[Int]): Array[Array[Option[Fact[Nothing]]]] = {
       val slots    = EffectKind.values.length * 2
       val position = Array.fill(references.size)(-1)
@@ -467,9 +464,8 @@ private[analysis] object BytecodeEffects {
 
     private def bounded(id: Int): Boolean = bounds.getOrElse(id, descend(id))
 
-    /** Whether the method and every method it calls, bar the paths that only throw and the initialisers, runs in
-      * constant time. A method that reaches itself does not, so a call back to a method being walked ends the walk.
-      */
+    // Whether the method and every method it calls, bar the paths that only throw and the initialisers, runs in
+    // constant time. A method that reaches itself does not, so a call back to a method being walked ends the walk.
     private def descend(root: Int): Boolean = {
       val path                    = mutable.ArrayBuffer.empty[Visit]
       val onPath                  = mutable.BitSet.empty

@@ -15,14 +15,14 @@ import scala.collection.mutable
 
 object Placements {
 
-  /** Runs `body` with `value` on top of `stack`. */
+  // Runs `body` with `value` on top of `stack`.
   private[analysis] def pushing[A](stack: mutable.Stack[A], value: A)(body: => Unit): Unit = {
     stack.push(value)
     try body
     finally stack.pop(): Unit
   }
 
-  /** Runs `body` with `key` held in `members`. */
+  // Runs `body` with `key` held in `members`.
   private[analysis] def marking[A, B](members: mutable.Set[A], key: A)(body: => B): B = {
     members += key
     try body
@@ -38,7 +38,7 @@ object Placements {
       bare: Boolean
   )
 
-  /** The declarations found and the references between them, apart from the compiler state they were read from. */
+  // The declarations found and the references between them, apart from the compiler state they were read from.
   private[analysis] case class Found(
       units: Vector[Held],
       members: Vector[Held],
@@ -77,10 +77,9 @@ object Placements {
   }
 }
 
-/** The declarations of a build and the references between them, for the nesting rule. A reference counts for the
-  * declaration it names and for nothing around it: the imports, the prefix of a type, and a module named only to reach
-  * what it declares are not references, so the graph is the same wherever its declarations stand.
-  */
+// The declarations of a build and the references between them, for the nesting rule. A reference counts for the
+// declaration it names and for nothing around it: the imports, the prefix of a type, and a module named only to reach
+// what it declares are not references, so the graph is the same wherever its declarations stand.
 private class Placements(resolver: Symbols, lines: Lines)(using Context) extends tpd.TreeTraverser {
   import Placements.*
 

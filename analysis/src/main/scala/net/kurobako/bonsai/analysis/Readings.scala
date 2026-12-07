@@ -5,7 +5,7 @@ import scala.annotation.tailrec
 import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
 
-/** The classpaths the reads of a manifest's compiles resolve against. */
+// The classpaths the reads of a manifest's compiles resolve against.
 private[analysis] class Readings(manifest: Manifest) {
   private val built    = manifest.parts.zipWithIndex.toMap
   private val requires = manifest.requires
@@ -58,9 +58,8 @@ private[analysis] class Readings(manifest: Manifest) {
     (merged(members.toVector.sortBy(rank(_)).map(part => manifest.classpath.getOrElse(part, Vector.empty))) ++
       merged(required(members).map(part => manifest.classpath.getOrElse(part, Vector.empty)))).distinct
 
-  /** The entries of `classpaths` in an order that keeps each classpath's own. Entries no classpath orders between come
-    * in the order they first appear; where classpaths disagree, their first appearance decides.
-    */
+  // The entries of `classpaths` in an order that keeps each classpath's own. Entries no classpath orders between come
+  // in the order they first appear; where classpaths disagree, their first appearance decides.
   private def merged(classpaths: Vector[Vector[Path]]): Vector[Path] = {
     val listed = classpaths.flatten.distinct
     if (classpaths.lengthCompare(1) <= 0) listed

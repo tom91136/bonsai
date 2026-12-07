@@ -10,14 +10,13 @@ import net.kurobako.bonsai.java.Javac.*
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
-/** The facts of the data flow of the Java code of a method, which the lints that read values rather than syntax share.
-  *
-  * The analysis walks the trees the compiler attributed, keeping for each local and parameter what the code has shown
-  * of its value: whether it is null, and the constant it holds. Checks refine the values in the code they dominate, the
-  * branches join where they meet, and a loop is walked until its values settle. A lint reads the facts the walk
-  * collects and decides which of them are findings, so that a nullness lint, a lint of constant conditions and a lint
-  * of a pointless operation agree on what a value is.
-  */
+// The facts of the data flow of the Java code of a method, which the lints that read values rather than syntax share.
+//
+// The analysis walks the trees the compiler attributed, keeping for each local and parameter what the code has shown
+// of its value: whether it is null, and the constant it holds. Checks refine the values in the code they dominate, the
+// branches join where they meet, and a loop is walked until its values settle. A lint reads the facts the walk
+// collects and decides which of them are findings, so that a nullness lint, a lint of constant conditions and a lint
+// of a pointless operation agree on what a value is.
 private object DataFlow {
 
   /** What is known of whether a value is null: it is, it is not, the scope says a parameter is not but the code does
@@ -66,9 +65,8 @@ private object DataFlow {
     "java.lang.String"   -> Set("valueOf")
   )
 
-  /** The methods of the JDK whose result is null when a queue is empty, by the type whose subtypes have them; the
-    * declarations carry no annotation for it.
-    */
+  // The methods of the JDK whose result is null when a queue is empty, by the type whose subtypes have them; the
+  // declarations carry no annotation for it.
   private val NullableResults = Map(
     "java.util.Queue" -> Set("poll", "peek"),
     "java.util.Deque" -> Set("pollFirst", "pollLast", "peekFirst", "peekLast")
@@ -133,7 +131,7 @@ private object DataFlow {
 private class DataFlow(context: Context) {
   import DataFlow.*
 
-  /** A place the code can jump to with `break`, `continue` or `yield`. */
+  // A place the code can jump to with `break`, `continue` or `yield`.
   private class Target(val label: Option[String], val loop: Boolean) {
     val breaks: mutable.ArrayBuffer[Map[AccessPath, Value]]    = mutable.ArrayBuffer.empty[Env]
     val continues: mutable.ArrayBuffer[Map[AccessPath, Value]] = mutable.ArrayBuffer.empty[Env]
@@ -204,9 +202,8 @@ private class DataFlow(context: Context) {
   private def inObjects(element: Element): Boolean =
     element.enclosing.exists(_.toString == "java.util.Objects")
 
-  /** The array type of an expression, preferring the declaration of a variable, which keeps the annotations of its
-    * elements that the type of its uses may not.
-    */
+  // The array type of an expression, preferring the declaration of a variable, which keeps the annotations of its
+  // elements that the type of its uses may not.
   private def arrayType(tree: ExpressionTree): Option[ArrayType] = {
     val inner        = Lints.unparenthesised(tree)
     val declaredType = inner match {
@@ -216,7 +213,7 @@ private class DataFlow(context: Context) {
     declaredType.orElse(context.attributedType(tree)).collect { case array: ArrayType => array }
   }
 
-  /** The type a variable declares for the array its initializer lists. */
+  // The type a variable declares for the array its initializer lists.
   private def initialized(newArray: NewArrayTree): Option[TypeMirror] =
     context.pathOf(newArray).map(_.getParentPath).flatMap { parent =>
       parent.getLeaf match {
@@ -227,7 +224,7 @@ private class DataFlow(context: Context) {
 
   private def marked(element: Element): Boolean = Nullness.marked(element)
 
-  /** Whether the parameter is one of a lambda, which the method that holds the lambda does not list among its own. */
+  // Whether the parameter is one of a lambda, which the method that holds the lambda does not list among its own.
   private def lambdaParameter(element: Element): Boolean =
     element.getKind == ElementKind.PARAMETER &&
       (element.getEnclosingElement match {
@@ -235,7 +232,7 @@ private class DataFlow(context: Context) {
         case _                         => true
       })
 
-  /** The value a variable or member has by its declaration alone. */
+  // The value a variable or member has by its declaration alone.
   private def declared(element: Element): Value =
     element.getKind match {
       case ElementKind.ENUM_CONSTANT                                                                    => Value.NonNull
@@ -257,9 +254,8 @@ private class DataFlow(context: Context) {
       case _ => Value.Unknown
     }
 
-  /** Whether the code reads a field that a setup method fills where the field may still be null: a teardown method runs
-    * even when the setup failed, and a lambda or local class made before the setup assigns the field can run before it.
-    */
+  // Whether the code reads a field that a setup method fills where the field may still be null: a teardown method runs
+  // even when the setup failed, and a lambda or local class made before the setup assigns the field can run before it.
   private def filledBySetup(field: Element): Boolean =
     Lifecycle.assignedInSetup(context.trees, field) && {
       val method = functions.head.flatMap(element(_))
@@ -268,16 +264,15 @@ private class DataFlow(context: Context) {
       )
     }
 
-  /** Where the code being walked is created if it is a lambda or in a local class, which may run apart from its
-    * surroundings.
-    */
+  // Where the code being walked is created if it is a lambda or in a local class, which may run apart from its
+  // surroundings.
   private def creation: Option[TreePath] =
     root
       .flatMap(context.pathOf(_))
       .flatMap(enclosingLocalClass(_))
       .orElse(lambdas.lastOption.flatMap(context.pathOf(_)))
 
-  /** The class declaration of the outermost local or anonymous class that holds the path, if any. */
+  // The class declaration of the outermost local or anonymous class that holds the path, if any.
   private def enclosingLocalClass(path: TreePath): Option[TreePath] =
     path.withParents
       .filter(candidate => candidate.getLeaf.isInstanceOf[ClassTree])
@@ -286,7 +281,7 @@ private class DataFlow(context: Context) {
       .toVector
       .lastOption
 
-  /** The variables whose values the walk follows: the code checks and assigns fields as it does locals. */
+  // The variables whose values the walk follows: the code checks and assigns fields as it does locals.
   private def trackable(element: Element): Boolean = element.getKind match {
     case ElementKind.LOCAL_VARIABLE | ElementKind.PARAMETER | ElementKind.RESOURCE_VARIABLE |
         ElementKind.EXCEPTION_PARAMETER =>
@@ -295,15 +290,13 @@ private class DataFlow(context: Context) {
     case _                 => false
   }
 
-  /** A call may null or replace a field the walk saw hold a value, but it rarely empties one the code has filled, so
-    * the walk keeps the fields it knows are not null and forgets the rest.
-    */
+  // A call may null or replace a field the walk saw hold a value, but it rarely empties one the code has filled, so
+  // the walk keeps the fields it knows are not null and forgets the rest.
   private def forgetFields(env: Env): Env =
     env.filter((ref, value) => (ref.root.getKind != ElementKind.FIELD && ref.fields.isEmpty) || value.nonNull)
 
-  /** The environment once the variable or the chain of fields is assigned, which changes what is known of everything
-    * read through it.
-    */
+  // The environment once the variable or the chain of fields is assigned, which changes what is known of everything
+  // read through it.
   private def invalidate(env: Env, ref: Ref): Env =
     env.filterNot { (key, _) =>
       (key.root == ref.root && key.fields.startsWith(ref.fields)) ||
@@ -449,7 +442,7 @@ private class DataFlow(context: Context) {
 
   private def labelled(name: String): Option[Target] = targets.find(_.label.contains(name))
 
-  /** The environment after a loop, whose head is walked again until the values that reach it stop changing. */
+  // The environment after a loop, whose head is walked again until the values that reach it stop changing.
   private def loop(
       entry: Env,
       variable: Option[Element],
@@ -555,7 +548,7 @@ private class DataFlow(context: Context) {
     found.toSet
   }
 
-  /** Walks the cases of a switch, returning the values it yields and the environment after it. */
+  // Walks the cases of a switch, returning the values it yields and the environment after it.
   private def switchCases(cases: List[CaseTree], entry: Env): (Value, Option[Env], Boolean) = {
     val target = Target(None, loop = false)
     targets = target :: targets
@@ -593,7 +586,7 @@ private class DataFlow(context: Context) {
 
   private def use(tree: ExpressionTree, what: String): Unit = once(tree)(uses += Use(tree, what))
 
-  /** Notes that a boxed value is unboxed where a primitive of the target type is required. */
+  // Notes that a boxed value is unboxed where a primitive of the target type is required.
   private def unboxing(tree: ExpressionTree, target: TypeMirror): Unit =
     if (target.getKind.isPrimitive) unbox(tree)
 
@@ -616,16 +609,16 @@ private class DataFlow(context: Context) {
       element.getKind.isClass || element.getKind.isInterface || element.getKind == ElementKind.PACKAGE
     )
 
-  /** Evaluates an expression, returning its value and the environment after it. */
+  // Evaluates an expression, returning its value and the environment after it.
   private def expression(tree: ExpressionTree, env: Env): (Value, Env) = {
     val (value, after) = evaluate(tree, env)
     (record(tree, value), after)
   }
 
-  /** The variable an expression names, or the chain of fields it reads from one. */
+  // The variable an expression names, or the chain of fields it reads from one.
   private def variableOf(tree: ExpressionTree): Option[Ref] = Effects.accessPath(tree, context.elementOf, trackable(_))
 
-  /** Records what a check shows of a variable, which leaves what is known of the fields read through it alone. */
+  // Records what a check shows of a variable, which leaves what is known of the fields read through it alone.
   private def refine(tree: ExpressionTree, env: Env, value: Value): Env =
     variableOf(tree).fold(env)(ref => env + (ref -> value))
 
@@ -887,13 +880,13 @@ private class DataFlow(context: Context) {
     (executable.map(result(invocation, _)).getOrElse(Value.Unknown), narrowed)
   }
 
-  /** Methods whose result the JDK promises to be non-null, which the compiler does not annotate for JSpecify. */
+  // Methods whose result the JDK promises to be non-null, which the compiler does not annotate for JSpecify.
   private def knownNonNull(method: ExecutableElement): Boolean = {
     val owner = Lints.owner(method).getOrElse("")
     DataFlow.NonNullResults.get(owner).exists(_.contains(method.getSimpleName.toString))
   }
 
-  /** Whether the call is of a method that the library says returns null, on a type that has it. */
+  // Whether the call is of a method that the library says returns null, on a type that has it.
   private def libraryNullable(invocation: MethodInvocationTree, method: ExecutableElement): Boolean = {
     val named          = method.getSimpleName.toString
     lazy val receivers = method.getEnclosingElement.asType +:
@@ -909,7 +902,7 @@ private class DataFlow(context: Context) {
     }
   }
 
-  /** The value a call returns, by what its declaration and the type arguments of the call say. */
+  // The value a call returns, by what its declaration and the type arguments of the call say.
   private def result(invocation: MethodInvocationTree, method: ExecutableElement): Value =
     if (knownNonNull(method)) Value.NonNull
     else if (method.getModifiers.contains(Modifier.NATIVE)) Value.Unknown
@@ -928,9 +921,8 @@ private class DataFlow(context: Context) {
     else if (method.getReturnType.getKind.isPrimitive || marked(method)) Value.NonNull
     else Value.Unknown
 
-  /** The type argument a call gives the type variable its method returns, read from the declared types of the
-    * arguments, which keep the annotations of the type arguments that the inferred type of the call loses.
-    */
+  // The type argument a call gives the type variable its method returns, read from the declared types of the
+  // arguments, which keep the annotations of the type arguments that the inferred type of the call loses.
   private def binding(invocation: MethodInvocationTree, method: ExecutableElement): Option[TypeMirror] = {
     val variable = method.getReturnType.asInstanceOf[TypeVariable].asElement
     def unify(parameter: TypeMirror, argument: TypeMirror): Option[TypeMirror] =
@@ -1002,9 +994,8 @@ private class DataFlow(context: Context) {
   private def booleanValue(constant: Option[Boolean]): Value =
     constant.fold(Value.Unknown)(Value.constant(_))
 
-  /** Evaluates a condition, returning its value and the environments where it holds and where it does not; an
-    * environment is empty where a literal settles that the condition cannot take that value.
-    */
+  // Evaluates a condition, returning its value and the environments where it holds and where it does not; an
+  // environment is empty where a literal settles that the condition cannot take that value.
   private def condition(tree: ExpressionTree, env: Env): (Value, Option[Env], Option[Env]) = {
     val (value, whenTrue, whenFalse) = branch(tree, env)
     (record(tree, value), whenTrue, whenFalse)

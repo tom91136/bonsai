@@ -20,14 +20,13 @@ private object Effects {
   val Checks: Set[Check] = Set(Check.EagerEffect, Check.DiscardedEffectValue)
 }
 
-/** Reports side effects a method returning an effect performs when it is called rather than when the effect runs, so
-  * running the effect again, or discarding it, neither repeats nor skips them. An effect is a value of an abstract type
-  * constructor, as in tagless final code, or of a known effect type; an opaque type is abstract only outside its scope,
-  * and a type constructor bounded by a collection, as in `T[X] <: Iterable[X]`, holds values rather than effects. The
-  * effects of calls are those the analysis infers, from the same axioms; calls returning `Unit` that nothing describes
-  * as pure are side effects by definition, and methods of the unit that perform side effects pass them on to their
-  * callers.
-  */
+// Reports side effects a method returning an effect performs when it is called rather than when the effect runs, so
+// running the effect again, or discarding it, neither repeats nor skips them. An effect is a value of an abstract type
+// constructor, as in tagless final code, or of a known effect type; an opaque type is abstract only outside its scope,
+// and a type constructor bounded by a collection, as in `T[X] <: Iterable[X]`, holds values rather than effects. The
+// effects of calls are those the analysis infers, from the same axioms; calls returning `Unit` that nothing describes
+// as pure are side effects by definition, and methods of the unit that perform side effects pass them on to their
+// callers.
 private class Effects(checks: Checks)(using Context) {
   // A side effect, described, or a call to a method of the unit that may perform some.
   private case class Site(tree: tpd.Tree, effect: Either[Symbol, String])
@@ -140,9 +139,8 @@ private class Effects(checks: Checks)(using Context) {
       )
     }
 
-  /** Whether the effect a call is made on comes straight from `attempt`. Dropping that error is swallowing it on
-    * purpose, which `discarded-effect-error` reports where it is not a finaliser.
-    */
+  // Whether the effect a call is made on comes straight from `attempt`. Dropping that error is swallowing it on
+  // purpose, which `discarded-effect-error` reports where it is not a finaliser.
   private def attempted(function: tpd.Tree): Boolean = {
     @tailrec
     def named(tree: tpd.Tree): Boolean = unwrapImplicits(Calls.peelInlined(tree)) match {
@@ -159,7 +157,7 @@ private class Effects(checks: Checks)(using Context) {
     receiver.exists(named(_))
   }
 
-  /** Whether dropping a value of `tpe` drops a reported failure rather than an ordinary result. */
+  // Whether dropping a value of `tpe` drops a reported failure rather than an ordinary result.
   private def failure(tpe: Type)(using Context): Boolean = {
     val widened = tpe.widen.dealias
     if (widened.derivesFrom(defn.OptionClass))
@@ -254,9 +252,8 @@ private class Effects(checks: Checks)(using Context) {
     case _                  => false
   }
 
-  /** The side effects and calls to methods of the unit that run when a definition is called: not those in nested
-    * definitions, in functions that run later, or in arguments passed by name.
-    */
+  // The side effects and calls to methods of the unit that run when a definition is called: not those in nested
+  // definitions, in functions that run later, or in arguments passed by name.
   private class Sites(unit: Symbol => Boolean) extends tpd.TreeTraverser {
     val found: mutable.ListBuffer[Site] = mutable.ListBuffer.empty
 

@@ -14,18 +14,17 @@ import scala.jdk.CollectionConverters.*
 
 object Collector {
 
-  /** The name of a type, without the packages and the type arguments it holds, which is what the analysis reads to know
-    * the type of a value alike with the type of the Scala code.
-    */
+  // The name of a type, without the packages and the type arguments it holds, which is what the analysis reads to know
+  // the type of a value alike with the type of the Scala code.
   private def name(tpe: javax.lang.model.`type`.TypeMirror): String = {
     val erased = tpe.toString.takeWhile(_ != '<')
     erased.split('.').lastOption.getOrElse("").stripSuffix("[]")
   }
 
-  /** The type a method returns, which the analysis reads to know whether a call to it gives a value. */
+  // The type a method returns, which the analysis reads to know whether a call to it gives a value.
   private def returns(element: ExecutableElement): String = name(element.getReturnType)
 
-  /** Whether the constructor of a record is its canonical one, which takes the components in their order. */
+  // Whether the constructor of a record is its canonical one, which takes the components in their order.
   private def canonical(record: TypeElement, constructor: ExecutableElement): Boolean =
     record.getKind == ElementKind.RECORD && {
       val components = record.getRecordComponents.asScala.toVector
@@ -55,7 +54,7 @@ object Collector {
     visible(element) && supertypes(element.getEnclosingElement).exists(overrides(_))
   }
 
-  /** The types a type extends, which the methods of it may override. */
+  // The types a type extends, which the methods of it may override.
   private def supertypes(element: Element): Vector[TypeElement] = {
     val visited                                                = mutable.Set.empty[TypeElement]
     def collect(typeElement: TypeElement): Vector[TypeElement] =
@@ -74,7 +73,7 @@ object Collector {
     }
   }
 
-  /** Whether the method is `Class.forName`, which looks a class up by the name it is given. */
+  // Whether the method is `Class.forName`, which looks a class up by the name it is given.
   private def forName(element: Element): Boolean =
     element.getSimpleName.toString == "forName" &&
       element.enclosing.exists { owner =>
@@ -82,7 +81,7 @@ object Collector {
         owner.asInstanceOf[TypeElement].getQualifiedName.toString == "java.lang.Class"
       }
 
-  /** The text of a string constant, which the compiler folds from the literals the expression holds. */
+  // The text of a string constant, which the compiler folds from the literals the expression holds.
   private def text(tree: ExpressionTree): Option[String] = Lints.unparenthesised(tree) match {
     case binary: BinaryTree if binary.getKind == Tree.Kind.PLUS =>
       for {
@@ -98,18 +97,16 @@ object Collector {
   def discarded(path: TreePath): Boolean =
     path.parent.exists(_.getLeaf.getKind == Tree.Kind.EXPRESSION_STATEMENT)
 
-  /** Whether the code that makes a call at the path inverts the value the call gives with `!`, which is how the
-    * analysis knows that every caller reads a boolean method as the opposite of what it returns.
-    */
+  // Whether the code that makes a call at the path inverts the value the call gives with `!`, which is how the
+  // analysis knows that every caller reads a boolean method as the opposite of what it returns.
   private def negated(path: TreePath): Boolean =
     Lints.enclosing(path.getParentPath).map(_.getLeaf).exists {
       case unary: UnaryTree => unary.getKind == Tree.Kind.LOGICAL_COMPLEMENT
       case _                => false
     }
 
-  /** The shape of a type: its kind, the name that gives it its shape, the cases of an enumeration, and whether it is a
-    * primitive.
-    */
+  // The shape of a type: its kind, the name that gives it its shape, the cases of an enumeration, and whether it is a
+  // primitive.
   private case class Shape(kind: String, name: String, cases: Vector[String], primitive: Boolean)
 
   /** The qualified name of the element, which is the package, the types that hold it and its own name joined by dots.
@@ -132,10 +129,9 @@ object Collector {
   /** The qualified name of the element that holds the element, which is empty where nothing holds it. */
   def qualifiedEnclosing(element: Element)(using Trees): String = element.enclosing.fold("")(qualified(_))
 
-  /** The qualified name of a local class, which is a member of the method that holds it. A second local class of the
-    * same name in that method takes its place among them as well, as the classes of one method are told apart by where
-    * they are declared.
-    */
+  // The qualified name of a local class, which is a member of the method that holds it. A second local class of the
+  // same name in that method takes its place among them as well, as the classes of one method are told apart by where
+  // they are declared.
   // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
   @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
@@ -164,20 +160,20 @@ object Collector {
     if (position == 1) member(element) else s"${member(element)}$$$position"
   }
 
-  /** The qualified name of a member, which is the name of the type that holds it and its own name joined by dots. */
+  // The qualified name of a member, which is the name of the type that holds it and its own name joined by dots.
   private def member(element: Element)(using Trees): String = {
     val owner = qualifiedEnclosing(element)
     if (owner.isEmpty) element.getSimpleName.toString else s"$owner.${element.getSimpleName}"
   }
 
-  /** The enclosing type of the element, if it has one. */
+  // The enclosing type of the element, if it has one.
   private def outer(element: Element)(using Trees): Option[String] =
     element.enclosing
       .filter(_.getKind.isClass)
       .map(qualified(_))
       .filter(_.nonEmpty)
 
-  /** The name a reference to the element at the path has. */
+  // The name a reference to the element at the path has.
   private def reference(trees: Trees, path: TreePath): Option[String] =
     trees.namedElement(path).flatMap { element =>
       element.getKind match {
@@ -192,12 +188,11 @@ object Collector {
   private def annotated(element: Element, names: Set[String]): Boolean =
     element.getAnnotationMirrors.asScala.exists(annotation => names(annotation.getAnnotationType.toString))
 
-  /** Whether a tool generated the type, or the type that holds it, which the annotation says. */
+  // Whether a tool generated the type, or the type that holds it, which the annotation says.
   private[java] def generated(element: Element): Boolean =
     annotated(element, Generated.Annotations) || element.enclosing.exists(generated(_))
 
-  /** Whether the build enters the code through the element, which is the case of a native method and of a main method.
-    */
+  // Whether the build enters the code through the element, which is the case of a native method and of a main method.
   private def enters(element: Element): Boolean =
     element.getModifiers.contains(Modifier.NATIVE) ||
       (element.getKind == ElementKind.METHOD && element.getSimpleName.toString == "main")
@@ -214,9 +209,8 @@ object Collector {
     Tree.Kind.POSTFIX_DECREMENT
   )
 
-  /** Whether the declaration is of a field that is not private, final or volatile and starts with a value or is
-    * assigned by every constructor, which carries no annotation but the suppression of a check.
-    */
+  // Whether the declaration is of a field that is not private, final or volatile and starts with a value or is
+  // assigned by every constructor, which carries no annotation but the suppression of a check.
   private def reassignable(node: VariableTree, element: Element, constructed: => Boolean): Boolean =
     field(element) && {
       val modifiers = element.getModifiers
@@ -225,17 +219,15 @@ object Collector {
       element.getAnnotationMirrors.asScala.forall(_.getAnnotationType.toString == "java.lang.SuppressWarnings")
     } && (node.initializer.isDefined || constructed)
 
-  /** Whether the element is part of the API other code may use. A package-private element is not, as the private one of
-    * a package is not in Scala.
-    */
+  // Whether the element is part of the API other code may use. A package-private element is not, as the private one of
+  // a package is not in Scala.
   private def exported(element: Element): Boolean = {
     val modifiers = element.getModifiers
     modifiers.contains(Modifier.PUBLIC) || modifiers.contains(Modifier.PROTECTED)
   }
 
-  /** Whether other code can call a constructor of the type: any that is public or protected, or for a record the
-    * canonical one.
-    */
+  // Whether other code can call a constructor of the type: any that is public or protected, or for a record the
+  // canonical one.
   private def constructible(element: Element): Boolean =
     element match {
       case typeElement: TypeElement =>
@@ -252,7 +244,7 @@ object Collector {
     Model.Parameter(element.getSimpleName.toString, shape.kind, shape.name, shape.cases, shape.primitive)
   }
 
-  /** The components of a record, which are the fields of the product the analysis makes of it. */
+  // The components of a record, which are the fields of the product the analysis makes of it.
   private def components(element: Element): Vector[Model.Parameter] =
     element match {
       case typeElement: TypeElement =>
@@ -260,7 +252,7 @@ object Collector {
       case _ => Vector.empty
     }
 
-  /** The variants of a sealed type, which are the types it allows to extend it. */
+  // The variants of a sealed type, which are the types it allows to extend it.
   private def variants(element: Element)(using Trees): Vector[Model.Variant] =
     element match {
       case typeElement: TypeElement =>
@@ -273,7 +265,7 @@ object Collector {
       case _ => Vector.empty
     }
 
-  /** The shape of the type of the element, which the analysis compares the parameters of the methods by. */
+  // The shape of the type of the element, which the analysis compares the parameters of the methods by.
   private def shape(tpe: javax.lang.model.`type`.TypeMirror, element: Element): Shape = {
     val held = Collector.optionalValue(tpe)
     val kind = tpe.getKind match {
@@ -306,7 +298,7 @@ object Collector {
     Shape(if (cases.nonEmpty) "tag" else kind, name, cases, primitive)
   }
 
-  /** The values of the `java.util` types that hold at most one, which are optionals like an option in Scala. */
+  // The values of the `java.util` types that hold at most one, which are optionals like an option in Scala.
   private val Optionals = Map(
     "java.util.Optional"       -> None,
     "java.util.OptionalInt"    -> Some("int"),
@@ -314,7 +306,7 @@ object Collector {
     "java.util.OptionalDouble" -> Some("double")
   )
 
-  /** The type an optional of `java.util` holds, if the type is one. */
+  // The type an optional of `java.util` holds, if the type is one.
   private[java] def optionalValue(tpe: javax.lang.model.`type`.TypeMirror): Option[String] = tpe match {
     case declared: DeclaredType =>
       declared.asElement match {
@@ -327,7 +319,7 @@ object Collector {
     case _ => None
   }
 
-  /** Whether the method is a factory of an optional of `java.util`, which is the name of the factory. */
+  // Whether the method is a factory of an optional of `java.util`, which is the name of the factory.
   private def optionalFactory(element: Element): Option[String] =
     Option(element).filter(_.getKind == ElementKind.METHOD).flatMap { method =>
       method.getEnclosingElement match {
@@ -337,9 +329,8 @@ object Collector {
       }
     }
 
-  /** Whether the element may be absent, which the JSpecify annotations say. The annotation is on the type, as it says
-    * how the value may be used, not only whether it is there.
-    */
+  // Whether the element may be absent, which the JSpecify annotations say. The annotation is on the type, as it says
+  // how the value may be used, not only whether it is there.
   private def nullable(tpe: javax.lang.model.`type`.TypeMirror, element: Element): Boolean = {
     def marked(mirrors: java.util.List[? <: javax.lang.model.element.AnnotationMirror]): Boolean =
       mirrors.asScala.exists { mirror =>
@@ -348,7 +339,7 @@ object Collector {
     marked(tpe.getAnnotationMirrors) || marked(element.getAnnotationMirrors)
   }
 
-  /** The parameters, by index, that the body of the method passes only to constructors. */
+  // The parameters, by index, that the body of the method passes only to constructors.
   // A javac visitor is an abstract class, so it is written inline.
   @SuppressWarnings(Array("bonsai:anonymous-allocation"))
   private def stored(trees: Trees, method: TreePath): Set[Int] =
@@ -390,7 +381,7 @@ object Collector {
         }.toSet
       }
 
-  /** The argument a call passes, with the constants and the enum cases it names read as their symbols. */
+  // The argument a call passes, with the constants and the enum cases it names read as their symbols.
   private[java] def argument(trees: Trees, call: TreePath, tree: ExpressionTree): String = {
     val path = TreePath(call, tree)
     tree match {
@@ -421,7 +412,7 @@ object Collector {
     }
   }
 
-  /** The symbol of a constant or an enum case, which the argument names. */
+  // The symbol of a constant or an enum case, which the argument names.
   private def symbol(element: Element)(using Trees): Option[String] = {
     val constant = element.getKind match {
       case ElementKind.ENUM_CONSTANT => true
@@ -431,15 +422,14 @@ object Collector {
     Option.when(constant)(s"symbol:${Collector.qualified(element)}")
   }
 
-  /** Whether the variable cannot be null, which is the case of a primitive and of a parameter or field of a null-marked
-    * scope that is not annotated as nullable. The nullness of a local variable is inferred from what it is assigned.
-    */
+  // Whether the variable cannot be null, which is the case of a primitive and of a parameter or field of a null-marked
+  // scope that is not annotated as nullable. The nullness of a local variable is inferred from what it is assigned.
   private def present(element: Element): Boolean =
     element.asType.getKind.isPrimitive ||
       (Set(ElementKind.PARAMETER, ElementKind.FIELD)(element.getKind) &&
         Nullness.marked(element) && !Nullness.nullableElement(element))
 
-  /** The argument a call passes when it is a literal, which the analysis reads the values the callers pass by. */
+  // The argument a call passes when it is a literal, which the analysis reads the values the callers pass by.
   private def literalArgument(literal: LiteralTree): String = (literal.getValue: Any) match {
     case value: Boolean               => if (value) "true" else "false"
     case value: (Int | Long | Double) => s"number:$value"
@@ -480,7 +470,7 @@ object Collector {
 
   private val sources = java.util.Collections.synchronizedMap(java.util.WeakHashMap[CompilationUnitTree, String]())
 
-  /** The line the node is defined on. */
+  // The line the node is defined on.
   private def line(trees: Trees, compilation: CompilationUnitTree, node: Tree): Int = {
     val position = trees.getSourcePositions.getStartPosition(compilation, node)
     if (position < 0) 0 else compilation.getLineMap.getLineNumber(position).toInt
@@ -547,9 +537,8 @@ class Collector(trees: Trees) {
     )
   }
 
-  /** A construction of a class, which is a site of it once the fields of the class are all known: its arguments are
-    * those of the fields the constructor stores them in, and unknown for the other fields.
-    */
+  // A construction of a class, which is a site of it once the fields of the class are all known: its arguments are
+  // those of the fields the constructor stores them in, and unknown for the other fields.
   private def aligned(instance: Model.Instance): Option[Model.Site] =
     for {
       _      <- constructions.get(instance.owner)
@@ -562,7 +551,7 @@ class Collector(trees: Trees) {
       Model.Site(instance.caller, instance.owner, values, instance.location)
     }
 
-  /** The place a node is defined, which the findings name. */
+  // The place a node is defined, which the findings name.
   private def location(compilation: CompilationUnitTree, node: Tree): String =
     s"${Collector.source(compilation)}:${Collector.line(trees, compilation, node)}"
 
@@ -578,10 +567,9 @@ class Collector(trees: Trees) {
       collect(compilation, declaration)
     }
 
-  /** Adds the nodes of the class and of the types it holds, which the compiler has just attributed. The walk is of the
-    * declaration alone, as the types of the other types of the file are not resolved yet, and their code is walked when
-    * the compiler attributes them.
-    */
+  // Adds the nodes of the class and of the types it holds, which the compiler has just attributed. The walk is of the
+  // declaration alone, as the types of the other types of the file are not resolved yet, and their code is walked when
+  // the compiler attributes them.
   // A javac visitor is an abstract class, so it is written inline.
   // The state is updated as the walk proceeds.
   @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))

@@ -11,7 +11,7 @@ import scalafix.interfaces.ScalafixDiagnostic
 import scalafix.interfaces.ScalafixMainCallback
 import scalafix.interfaces.ScalafixSeverity
 
-/** What the strict mode would have failed on, which the relaxed mode counts from what the three tools reported. */
+// What the strict mode would have failed on, which the relaxed mode counts from what the three tools reported.
 private[sbt] object StrictCount {
   case class Counts(compiler: Int, scalafix: Int, analysis: Int) {
     def total: Int = compiler + scalafix + analysis

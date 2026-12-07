@@ -3,7 +3,7 @@ package net.kurobako.bonsai.analysis
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** The classes of platform twins that the run over the JVM modules' classes cannot read. */
+// The classes of platform twins that the run over the JVM modules' classes cannot read.
 private[analysis] object Twins {
 
   /** What a twin's own runs read: `own` are the classes the JVM modules lack, and `replaced` its copies of theirs that

@@ -12,7 +12,7 @@ private[analysis] object ClassWorld {
   def apply(load: String => Option[Array[Byte]]): ClassWorld = new ClassWorld(load)
 }
 
-/** The classes `load` finds, read on demand. */
+// The classes `load` finds, read on demand.
 private[analysis] class ClassWorld(load: String => Option[Array[Byte]]) {
   private val classes         = mutable.Map.empty[String, Option[ClassFile]]
   private val ancestries      = mutable.Map.empty[String, Vector[String]]

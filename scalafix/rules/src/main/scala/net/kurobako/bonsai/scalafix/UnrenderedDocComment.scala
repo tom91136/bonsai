@@ -68,10 +68,9 @@ class UnrenderedDocComment extends SyntacticRule("UnrenderedDocComment") {
   private def documentation(token: Token): Boolean =
     token.is[Token.Comment] && token.syntax.startsWith("/**") && token.syntax != "/**/"
 
-  /** The rewrite of the doc comment at `index`, when the comment stands on its own line and the declaration follows on
-    * that line or a later one. A comment with code or another comment beside it would take the code with it, so it
-    * keeps only the lint.
-    */
+  // The rewrite of the doc comment at `index`, when the comment stands on its own line and the declaration follows on
+  // that line or a later one. A comment with code or another comment beside it would take the code with it, so it
+  // keeps only the lint.
   private def rewritten(
       document: SyntacticDocument,
       tokens: Vector[Token],

@@ -23,7 +23,7 @@ class LintSuite extends FunSuite {
     (errors, warnings)
   }
 
-  /** The source after compiling it with `-rewrite`, which applies the fixes of the warnings. */
+  // The source after compiling it with `-rewrite`, which applies the fixes of the warnings.
   private def rewritten(source: String, options: String*): String = {
     val (errors, _, content) = run("Lints.scala", source, ("-rewrite" +: options)*)
     assertEquals(errors, Nil)
@@ -35,17 +35,17 @@ class LintSuite extends FunSuite {
     (errors, warnings.map(_._1), content)
   }
 
-  /** The information, warnings and errors the checks report, tagged with their levels. */
+  // The information, warnings and errors the checks report, tagged with their levels.
   private def diagnostics(source: String, options: String*): List[String] = {
     val (errors, warnings, infos, _) = report("Lints.scala", source, options*)
     errors.map("error: " + _) ++ warnings.map("warning: " + _._1) ++ infos.map("info: " + _)
   }
 
-  /** Warnings with their lines and columns, since a console reporter shows only one warning per position. */
+  // Warnings with their lines and columns, since a console reporter shows only one warning per position.
   private def positioned(source: String): List[(String, Int, Int)] =
     report("Lints.scala", source)._2.map((message, line, column, _) => (message, line, column))
 
-  /** Warnings with the lines their positions start and end on. */
+  // Warnings with the lines their positions start and end on.
   private def spanned(source: String): List[(String, Int, Int)] =
     report("Lints.scala", source)._2.map((message, line, _, end) => (message, line, end))
 

@@ -65,9 +65,8 @@ private[analysis] object Wrappers {
     catch { case NonFatal(_) => tpd.EmptyTree }
 }
 
-/** Finds raw calls that a method of a library the build imports wraps, by the body of that method as the classpath
-  * holds it.
-  */
+// Finds raw calls that a method of a library the build imports wraps, by the body of that method as the classpath
+// holds it.
 private[analysis] class Wrappers(symbols: Symbols, lines: Lines) {
   import Wrappers.*
   import symbols.*

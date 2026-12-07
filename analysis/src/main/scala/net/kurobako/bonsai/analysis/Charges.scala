@@ -3,7 +3,7 @@ package net.kurobako.bonsai.analysis
 import net.kurobako.bonsai.collections.*
 import scala.collection.mutable
 
-/** The bounds and charges the cost model of either language is made of. */
+// The bounds and charges the cost model of either language is made of.
 private object Charges {
 
   object Bound {

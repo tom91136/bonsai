@@ -13,8 +13,7 @@ class JavaFactsSuite extends AnalysisSuite {
       "package org.jspecify.annotations;\npublic @interface NullMarked {}\n"
   )
 
-  /** The result of analysing Java sources, each named by its path, as the analysis reads the model the plugin writes.
-    */
+  // The result of analysing Java sources, each named by its path, as the analysis reads the model the plugin writes.
   private def read(sources: (String, String)*): Extraction.Result = javaFacts(Set.empty, (Annotations ++ sources)*)
 
   private def product(result: Extraction.Result, name: String): Algebra.Product =

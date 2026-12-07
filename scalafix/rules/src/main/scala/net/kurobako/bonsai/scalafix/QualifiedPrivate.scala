@@ -53,9 +53,8 @@ class QualifiedPrivate extends SemanticRule("QualifiedPrivate") {
       case pkg: Pkg if pkg.ref.syntax.split('.').contains(qualifier) => false
     }.contains(true)
 
-  /** The qualified definition and the type whose members plain `private` would leave it visible to. Overrides keep the
-    * access of what they override, `@publicInBinary` needs a qualifier, and a type may appear in wider signatures.
-    */
+  // The qualified definition and the type whose members plain `private` would leave it visible to. Overrides keep the
+  // access of what they override, `@publicInBinary` needs a qualifier, and a type may appear in wider signatures.
   private def target(modifier: Mod.Private)(using SemanticDocument): Option[(Symbol, Defn)] =
     modifier.parent.filterNot {
       case definition: Stat.WithMods =>

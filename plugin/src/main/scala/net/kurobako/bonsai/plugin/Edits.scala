@@ -7,7 +7,7 @@ import dotty.tools.dotc.rewrites.Rewrites.ActionPatch
 import dotty.tools.dotc.util.SourcePosition
 import dotty.tools.dotc.util.Spans.Span
 
-/** Fixes that edit the source of the unit being checked, by character offsets. */
+// Fixes that edit the source of the unit being checked, by character offsets.
 private object Edits {
 
   def source(using Context): String = ctx.source.content().mkString

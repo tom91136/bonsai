@@ -9,7 +9,7 @@ import scala.jdk.CollectionConverters.*
 private object ClassArrays {
   private type Env = Map[Element, Known]
 
-  /** What the evaluation knows of a value. */
+  // What the evaluation knows of a value.
   private enum Known {
     case Item(tpe: TypeMirror)
     case Items(types: Vector[Option[TypeMirror]])
@@ -17,12 +17,11 @@ private object ClassArrays {
   }
 }
 
-/** Evaluates the arrays of class literals that code builds to name a reflected signature, through the local variables
-  * that hold them and the helper methods of the build that extend them.
-  *
-  * The evaluation runs the statements of a helper over values it knows: arrays of classes, a class, a length. It gives
-  * up, and the signature stays unknown, at any statement it does not read.
-  */
+// Evaluates the arrays of class literals that code builds to name a reflected signature, through the local variables
+// that hold them and the helper methods of the build that extend them.
+//
+// The evaluation runs the statements of a helper over values it knows: arrays of classes, a class, a length. It gives
+// up, and the signature stays unknown, at any statement it does not read.
 private class ClassArrays(context: Context) {
   import ClassArrays.*
   import Known.*
@@ -91,9 +90,8 @@ private class ClassArrays(context: Context) {
       case _ => None
     }
 
-  /** A variable's value: what the walk of a helper bound it to, or else the initializer of a local the code never
-    * assigns again.
-    */
+  // A variable's value: what the walk of a helper bound it to, or else the initializer of a local the code never
+  // assigns again.
   private def lookup(identifier: IdentifierTree, env: Env, depth: Int): Option[Known] =
     context.namedElement(identifier).flatMap { element =>
       env.get(element).orElse {
@@ -114,7 +112,7 @@ private class ClassArrays(context: Context) {
   private def invokedMethod(invocation: MethodInvocationTree): Option[ExecutableElement] =
     context.namedElement(invocation.getMethodSelect).collect { case method: ExecutableElement => method }
 
-  /** The value a call of a helper of the build gives: its statements run over the values of the arguments. */
+  // The value a call of a helper of the build gives: its statements run over the values of the arguments.
   private def call(invocation: MethodInvocationTree, env: Env, depth: Int): Option[Known] =
     invokedMethod(invocation).flatMap {
       method =>
@@ -143,7 +141,7 @@ private class ClassArrays(context: Context) {
           }
     }
 
-  /** Runs the statements of a helper, which may declare locals, copy arrays and set elements, until it returns. */
+  // Runs the statements of a helper, which may declare locals, copy arrays and set elements, until it returns.
   private def run(statements: List[StatementTree], env: Env, depth: Int): Option[Known] =
     statements match {
       case Nil          => None
@@ -182,7 +180,7 @@ private class ClassArrays(context: Context) {
         }
     }
 
-  /** The environment after `System.arraycopy`, which copies a range of classes between arrays. */
+  // The environment after `System.arraycopy`, which copies a range of classes between arrays.
   private def copying(invocation: MethodInvocationTree, env: Env, depth: Int): Option[Env] =
     invokedMethod(invocation)
       .filter(method =>

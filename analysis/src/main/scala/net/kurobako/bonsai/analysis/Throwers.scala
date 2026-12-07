@@ -45,7 +45,7 @@ private[analysis] object Throwers {
       )
     }
 
-  /** Whether `pattern` catches an exception of type `thrown`. */
+  // Whether `pattern` catches an exception of type `thrown`.
   private def covers(pattern: tpd.Tree, thrown: Type)(using Context): Boolean = pattern match {
     case tpd.Typed(_, tpt)             => thrown <:< tpt.tpe
     case tpd.Bind(_, body)             => body.isEmpty || covers(body, thrown)
@@ -78,9 +78,8 @@ private[analysis] object Throwers {
     case _                        => false
   }
 
-  /** Whether a handler's clause turns the exception it caught into a result: an Either, an Option, a logged default, or
-    * any other value than `Unit`. A clause that only rethrows or swallows to `Unit` turns nothing into a result.
-    */
+  // Whether a handler's clause turns the exception it caught into a result: an Either, an Option, a logged default, or
+  // any other value than `Unit`. A clause that only rethrows or swallows to `Unit` turns nothing into a result.
   private def converts(body: tpd.Tree)(using Context): Boolean = {
     val tpe = body.tpe.widen
     if (tpe.isRef(defn.NothingClass)) false
@@ -96,9 +95,8 @@ private[analysis] object Throwers {
     }
 }
 
-/** The methods of the build that throw for their production callers to catch and turn into a result, read from the
-  * trees of every class the run holds.
-  */
+// The methods of the build that throw for their production callers to catch and turn into a result, read from the
+// trees of every class the run holds.
 private[analysis] class Throwers(symbols: Symbols, lines: Lines) extends tpd.TreeTraverser {
   import Throwers.*
   import symbols.*
@@ -112,10 +110,9 @@ private[analysis] class Throwers(symbols: Symbols, lines: Lines) extends tpd.Tre
       followed: Boolean
   )
 
-  /** The handlers around a call, innermost first: `clauses` when the call sits in a `try`, and `tried` when it is the
-    * argument of `scala.util.Try`, which catches every `Exception`. `converts` is what the handler turns `tried`'s
-    * failure into, when it does.
-    */
+  // The handlers around a call, innermost first: `clauses` when the call sits in a `try`, and `tried` when it is the
+  // argument of `scala.util.Try`, which catches every `Exception`. `converts` is what the handler turns `tried`'s
+  // failure into, when it does.
   private case class Handler(clauses: List[tpd.CaseDef], tried: Boolean, converts: Boolean = false) {
 
     /** Whether this handler catches `thrown` without letting it pass, and whether it turns it into a result. */
@@ -144,7 +141,7 @@ private[analysis] class Throwers(symbols: Symbols, lines: Lines) extends tpd.Tre
     traverse(unit)
   }
 
-  /** A method's body, or a class body or function value, whose exceptions no handler outside it covers. */
+  // A method's body, or a class body or function value, whose exceptions no handler outside it covers.
   private def within(method: Option[Symbol], test: Boolean, reset: Boolean = true)(body: => Unit): Unit = {
     val saved = handlers
     if (reset) handlers = Nil
@@ -254,7 +251,7 @@ private[analysis] class Throwers(symbols: Symbols, lines: Lines) extends tpd.Tre
         }
       }
 
-  /** A Try converted by a selection without an application, as a nullary `toEither` or `toOption` is. */
+  // A Try converted by a selection without an application, as a nullary `toEither` or `toOption` is.
   private def convertedSelect(select: tpd.Select)(using Context): Option[tpd.Tree] =
     Option.when(tryType(select.qualifier.tpe.widen) && Set("toEither", "toOption")(select.name.toString))(
       select.qualifier

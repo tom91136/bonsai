@@ -20,7 +20,7 @@ object Tuples {
     "scala.util.Either"
   )
 
-  /** The tuple a result type is, or holds in a known wrapper, where the classpath holds every class it names. */
+  // The tuple a result type is, or holds in a known wrapper, where the classpath holds every class it names.
   private[analysis] def shape(tpe: Type)(using Context): Option[Shape] =
     try {
       val dealiased = tpe.widenDealias

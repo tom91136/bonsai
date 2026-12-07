@@ -25,7 +25,7 @@ object LintLoops {
   val All: Vector[Lint] =
     Vector(LoopToMatch, ConsecutiveIdenticalLoops, TemporaryListIteratedOnce, LoopInvariantCondition)
 
-  /** A loop that returns on the first element that matches and a literal otherwise, which a stream match states. */
+  // A loop that returns on the first element that matches and a literal otherwise, which a stream match states.
   private object LoopToMatch extends Lint {
     val id               = LintId.LoopToMatch.id
     val kinds: Set[Kind] = Set(Tree.Kind.ENHANCED_FOR_LOOP, Tree.Kind.FOR_LOOP)
@@ -46,7 +46,7 @@ object LintLoops {
         context.found(s"use $method instead of the loop that returns on the first match")
       }).toVector
 
-    /** Whether the condition can become the predicate of a stream match: it holds in a lambda over the element. */
+    // Whether the condition can become the predicate of a stream match: it holds in a lambda over the element.
     private def matchable(context: Context, loop: Tree, condition: ExpressionTree): Boolean = {
       val element = loop match {
         case each: EnhancedForLoopTree =>
@@ -68,7 +68,7 @@ object LintLoops {
       case _                => derives(context, tpe, "java.util.Collection")
     }
 
-    /** Whether the code of the tree calls a method or a constructor that declares a checked exception. */
+    // Whether the code of the tree calls a method or a constructor that declares a checked exception.
     // A javac visitor is an abstract class, so it is written inline.
     // The state is updated as the walk proceeds.
     @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
@@ -98,7 +98,7 @@ object LintLoops {
       thrown
     }
 
-    /** The index of a loop that walks a list from some start to its size, when the condition reads the list by it. */
+    // The index of a loop that walks a list from some start to its size, when the condition reads the list by it.
     private def indexed(context: Context, plain: ForLoopTree, condition: ExpressionTree): Option[Element] =
       for {
         index <- plain.getInitializer.asScala.toVector match {
@@ -139,7 +139,7 @@ object LintLoops {
       case _ => false
     }
 
-    /** Whether the condition uses the index only to read the list. */
+    // Whether the condition uses the index only to read the list.
     private def readsBy(condition: ExpressionTree, index: String, list: String): Boolean = {
       def read(node: Tree): Boolean = node match {
         case call: MethodInvocationTree =>
@@ -157,7 +157,7 @@ object LintLoops {
     }
   }
 
-  /** A loop that has the same body as the loop before it, which one loop over both sources runs. */
+  // A loop that has the same body as the loop before it, which one loop over both sources runs.
   private object ConsecutiveIdenticalLoops extends Lint {
     val id               = LintId.ConsecutiveIdenticalLoops.id
     val kinds: Set[Kind] = Set(Tree.Kind.ENHANCED_FOR_LOOP)
@@ -178,7 +178,7 @@ object LintLoops {
         lacks(current.getStatement, Set(Tree.Kind.BREAK)) &&
         !Effects.changes(context, previous, Effects.locals(context, current.getExpression))
 
-    /** The body of the loop with the name of its variable replaced, so that loops that differ only by it are equal. */
+    // The body of the loop with the name of its variable replaced, so that loops that differ only by it are equal.
     private def normalised(loop: EnhancedForLoopTree): String =
       loop.getStatement.toString.replaceAll(
         "\\b" + java.util.regex.Pattern.quote(loop.getVariable.getName.toString) + "\\b",
@@ -186,14 +186,14 @@ object LintLoops {
       )
   }
 
-  /** A list that one loop fills and the next loop iterates once, which the first loop can use directly. */
+  // A list that one loop fills and the next loop iterates once, which the first loop can use directly.
   private object TemporaryListIteratedOnce extends Lint {
     val id               = LintId.TemporaryListIteratedOnce.id
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
 
     private val lists = Set("java.util.ArrayList", "java.util.LinkedList")
 
-    /** The variables the code of the tree declares. */
+    // The variables the code of the tree declares.
     // A javac visitor is an abstract class, so it is written inline.
     @SuppressWarnings(Array("bonsai:anonymous-allocation"))
     private def declared(context: Context, tree: Tree): Set[Element] = {
@@ -245,7 +245,7 @@ object LintLoops {
       paths.result()
     }
 
-    /** Whether the loop only adds to the list, and never leaves the method before the loop after it runs. */
+    // Whether the loop only adds to the list, and never leaves the method before the loop after it runs.
     private def fills(context: Context, loop: EnhancedForLoopTree, list: Element): Boolean =
       uses(context, loop, list).forall { path =>
         path.getParentPath.getLeaf match {
@@ -258,14 +258,14 @@ object LintLoops {
         }
       } && lacks(loop.getStatement, Set(Tree.Kind.RETURN))
 
-    /** Whether the loop iterates the list and does nothing else with it, and does not leave the loop early. */
+    // Whether the loop iterates the list and does nothing else with it, and does not leave the loop early.
     private def reads(context: Context, loop: EnhancedForLoopTree, list: Element): Boolean = {
       val paths = uses(context, loop, list)
       paths.size == 1 && (paths.head.getLeaf eq loop.getExpression) &&
       lacks(loop.getStatement, Set(Tree.Kind.RETURN, Tree.Kind.BREAK))
     }
 
-    /** Whether the two loops can run in one: neither changes what the other, or the code between them, reads. */
+    // Whether the two loops can run in one: neither changes what the other, or the code between them, reads.
     private def independent(
         context: Context,
         fill: EnhancedForLoopTree,
@@ -287,9 +287,8 @@ object LintLoops {
 
   }
 
-  /** A condition that guards the whole body of a loop and that nothing the loop does changes, which can be tested once
-    * outside the loop.
-    */
+  // A condition that guards the whole body of a loop and that nothing the loop does changes, which can be tested once
+  // outside the loop.
   private object LoopInvariantCondition extends Lint {
     val id               = LintId.LoopInvariantCondition.id
     val kinds: Set[Kind] = Set(Tree.Kind.IF)
@@ -320,7 +319,7 @@ object LintLoops {
     }
   }
 
-  /** Whether the code of the tree holds no statement of the kinds. */
+  // Whether the code of the tree holds no statement of the kinds.
   private def lacks(body: Tree, kinds: Set[Tree.Kind]): Boolean = !Scan.exists(body) {
     case node => kinds(node.getKind)
   }

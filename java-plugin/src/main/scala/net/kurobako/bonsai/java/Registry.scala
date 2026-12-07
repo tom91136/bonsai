@@ -26,9 +26,8 @@ class Registry(named: Option[Int] = None) {
     }
   }
 
-  /** A method that has one trait, such as the value it returns or that its body is empty, or an abstract method, which
-    * the end of the compilation reports if every method that overrides it has the trait too.
-    */
+  // A method that has one trait, such as the value it returns or that its body is empty, or an abstract method, which
+  // the end of the compilation reports if every method that overrides it has the trait too.
   private case class Declared(
       kind: String,
       method: ExecutableElement,

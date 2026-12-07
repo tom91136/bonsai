@@ -6,11 +6,10 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
-/** Holds back what an attempt prints, to show it only when the attempt stands, or when the process ends first. Scala's
-  * console is scoped to the attempt, and the platform's streams, which the compiler writes stack traces to, are routed
-  * by thread, so a thread the attempt starts is held back too and no other thread is. The text travels as UTF-8 and is
-  * printed through the stream it was written to, which encodes it as that stream does.
-  */
+// Holds back what an attempt prints, to show it only when the attempt stands, or when the process ends first. Scala's
+// console is scoped to the attempt, and the platform's streams, which the compiler writes stack traces to, are routed
+// by thread, so a thread the attempt starts is held back too and no other thread is. The text travels as UTF-8 and is
+// printed through the stream it was written to, which encodes it as that stream does.
 private[analysis] object Quiet {
 
   private class Tape {

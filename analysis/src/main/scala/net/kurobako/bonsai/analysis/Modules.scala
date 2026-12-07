@@ -79,7 +79,7 @@ object Modules {
       }
     }
 
-  /** Whether the module reads the other one, directly or through a module it reads that re-exports it. */
+  // Whether the module reads the other one, directly or through a module it reads that re-exports it.
   private def reads(from: String, target: String, modules: Map[String, Descriptor]): Boolean = {
     def visit(module: String, seen: Set[String]): Boolean =
       if (seen(module)) false
@@ -90,7 +90,7 @@ object Modules {
     visit(from, Set.empty)
   }
 
-  /** The file and line a location names, which the model writes as `path:line`. */
+  // The file and line a location names, which the model writes as `path:line`.
   private def located(location: String): Option[(String, Int)] = {
     val split = location.lastIndexOf(':')
     if (split < 0) None

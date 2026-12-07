@@ -3,11 +3,10 @@ package net.kurobako.bonsai.analysis
 import Polynomial.*
 import Polynomial.Factor.*
 
-/** The atoms of a bound: sizes of collections by access path, logarithms of those, and the unknown `?`.
-  *
-  * A path is rooted at a parameter (`name#id`), at `this`, or at a module's qualified name, and continues with the
-  * fields read from the root, so equal paths are equal atoms and bounds can be rebound from a callee to its caller.
-  */
+// The atoms of a bound: sizes of collections by access path, logarithms of those, and the unknown `?`.
+//
+// A path is rooted at a parameter (`name#id`), at `this`, or at a module's qualified name, and continues with the
+// fields read from the root, so equal paths are equal atoms and bounds can be rebound from a callee to its caller.
 private object Atoms {
   val Unknown: Polynomial = Polynomial.atom("?")
 
@@ -23,7 +22,7 @@ private object Atoms {
     if (degree(size) == 0) Polynomial.One
     else single(size).fold(Unknown)(path => Polynomial.atom(LogPrefix + path))
 
-  /** The path of a polynomial that is the size of exactly one path. */
+  // The path of a polynomial that is the size of exactly one path.
   private def single(size: Polynomial): Option[String] = size.terms.toVector match {
     case Vector((monomial, count)) if count == 1 =>
       monomial.toVector match {

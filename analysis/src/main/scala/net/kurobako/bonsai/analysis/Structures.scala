@@ -155,7 +155,7 @@ object Structures {
       )
   }
 
-  /** Strings naming a member of a build type that has no such member, as a rename leaves behind. */
+  // Strings naming a member of a build type that has no such member, as a rename leaves behind.
   private def stale(mentions: Vector[Mention], nodes: Map[String, Node]): Vector[Finding] =
     mentions.distinct.flatMap(mention =>
       Finding.at(
@@ -184,9 +184,8 @@ object Structures {
         )
     }
 
-  /** Packages whose files fall into two groups of which only one depends on the other, at the split crossed least. A
-    * group holding an entry point or a type others name, which a package change would break, is not offered a move.
-    */
+  // Packages whose files fall into two groups of which only one depends on the other, at the split crossed least. A
+  // group holding an entry point or a type others name, which a package change would break, is not offered a move.
   private def packages(graph: Graph): Vector[Finding] = {
     val nodes          = graph.nodes
     val files          = nodes.values.filterNot(_.test).groupBy(node => pkg(node.name, nodes))
@@ -262,7 +261,7 @@ object Structures {
   private val Classes =
     Owners(Finding.Rule.DisjointClass, MinimumClassGroup, shared = true, "class", "methods that never call each other")
 
-  /** Owners whose members fall into groups that never name each other and use different types. */
+  // Owners whose members fall into groups that never name each other and use different types.
   private def disjoint(members: Vector[Member], owners: Owners, nodes: Map[String, Node]): Vector[Finding] =
     members.groupBy(_.owner).toVector.sortBy(_._1).flatMap { (_, declared) =>
       partitions(declared, owners.minimum, owners.shared).flatMap { (head, groups) =>
@@ -277,9 +276,8 @@ object Structures {
       }
     }
 
-  /** The groups `declared` falls into when at least two hold `minimum` members and no two use a common type. Methods
-    * that share a type are one group when `shared` is set, as a class's methods over one row type are.
-    */
+  // The groups `declared` falls into when at least two hold `minimum` members and no two use a common type. Methods
+  // that share a type are one group when `shared` is set, as a class's methods over one row type are.
   private def partitions(
       declared: Vector[Member],
       minimum: Int,
@@ -324,12 +322,11 @@ object Structures {
 
   private case class Move(node: String, why: String, host: Option[String], entry: Boolean)
 
-  /** Top-level types alone in their file that few other types use, and entry points that only run one type, with the
-    * type each belongs in. A type whose results and parents are nested types of one other goes there, whoever calls it;
-    * so does one that only that other names in a signature, up to twice the size a lone user is given. Failing both, a
-    * small type one type uses goes to it, and a tiny one two types use has no host to name. A type is no larger than
-    * half as much again as its host, and a host takes at most two.
-    */
+  // Top-level types alone in their file that few other types use, and entry points that only run one type, with the
+  // type each belongs in. A type whose results and parents are nested types of one other goes there, whoever calls it;
+  // so does one that only that other names in a signature, up to twice the size a lone user is given. Failing both, a
+  // small type one type uses goes to it, and a tiny one two types use has no host to name. A type is no larger than
+  // half as much again as its host, and a host takes at most two.
   private def satellites(model: Model, graph: Graph): Vector[Finding] = {
     val nodes                   = graph.nodes
     def production(key: String) = nodes.get(key).isProduction

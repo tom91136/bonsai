@@ -11,14 +11,13 @@ private object JavaCosts {
   type Resolver = String => Option[Charges.Callee]
 }
 
-/** The bounds of the methods of the Java code, evaluated from the trees of loops, library work and calls that the javac
-  * plugin wrote, with the same charges and scopes as the Scala code. A call is bound by key to a Java method here or to
-  * a Scala method through the resolver, so each language sees the other's loops. The sink the plugin recorded for an
-  * operation or call says how long what it builds stays live, as the sinks of the Scala code do.
-  *
-  * The extents of the trees are positions, `$0` for the first parameter; they are named after the parameters here, so
-  * that the findings read as the Scala ones do.
-  */
+// The bounds of the methods of the Java code, evaluated from the trees of loops, library work and calls that the javac
+// plugin wrote, with the same charges and scopes as the Scala code. A call is bound by key to a Java method here or to
+// a Scala method through the resolver, so each language sees the other's loops. The sink the plugin recorded for an
+// operation or call says how long what it builds stays live, as the sinks of the Scala code do.
+//
+// The extents of the trees are positions, `$0` for the first parameter; they are named after the parameters here, so
+// that the findings read as the Scala ones do.
 private class JavaCosts(costs: Iterable[JavaModel.Cost], declared: Complexity.Declared) {
   import Charges.*
   import JavaCosts.*
@@ -64,7 +63,7 @@ private class JavaCosts(costs: Iterable[JavaModel.Cost], declared: Complexity.De
 
   private case class Evaluation(charges: Vector[Charge], recursion: Recursion)
 
-  /** A call a method makes to itself: the arguments, and whether it is in a loop. */
+  // A call a method makes to itself: the arguments, and whether it is in a loop.
   private case class SelfCall(arguments: Vector[String], looped: Boolean)
 
   private def evaluate(cost: JavaModel.Cost, resolve: Resolver, inherit: Bound => Bound): Evaluation = {

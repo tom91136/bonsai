@@ -79,7 +79,7 @@ object CostTrees {
       case _ => None
     }
 
-  /** The qualified owner, the name and the erased JVM descriptor of a method or constructor. */
+  // The qualified owner, the name and the erased JVM descriptor of a method or constructor.
   private[java] def key(element: ExecutableElement)(using Trees): String = {
     val name       = if (element.getKind == ElementKind.CONSTRUCTOR) "<init>" else element.getSimpleName.toString
     val parameters = synthetic(element) ++ parametersOf(element).map(parameter => descriptor(parameter.asType))
@@ -87,9 +87,8 @@ object CostTrees {
     Descriptors.key(owner, name, parameters, descriptor(element.getReturnType))
   }
 
-  /** The leading parameters javac gives a constructor: the name and ordinal of an enum, the outer instance of an inner
-    * class.
-    */
+  // The leading parameters javac gives a constructor: the name and ordinal of an enum, the outer instance of an inner
+  // class.
   private def synthetic(element: ExecutableElement): Vector[String] =
     if (element.getKind != ElementKind.CONSTRUCTOR) Vector.empty
     else
@@ -156,7 +155,7 @@ object CostTrees {
       supers.foldLeft(Set(element.getQualifiedName.toString))(_ ++ lineage(_))
     }
 
-  /** The nodes of a loop or branch being collected; an exit is a branch that ends the recursion. */
+  // The nodes of a loop or branch being collected; an exit is a branch that ends the recursion.
   private case class Frame(nodes: mutable.ArrayBuffer[Node], exit: Boolean)
 
   // A javac visitor is an abstract class, so it is written inline.
@@ -327,7 +326,7 @@ object CostTrees {
       sequence(statements.zip(recursing))
     }
 
-    /** The statements of a block, each with whether a recursive call follows it. */
+    // The statements of a block, each with whether a recursive call follows it.
     private def sequence(statements: List[(StatementTree, Boolean)]): Unit = statements match {
       case (head: IfTree, later) :: rest
           if rest.nonEmpty && head.elseStatement.isEmpty && ending(head.getThenStatement) &&

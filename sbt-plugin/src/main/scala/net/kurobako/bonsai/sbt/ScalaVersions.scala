@@ -1,8 +1,7 @@
 package net.kurobako.bonsai.sbt
 
-/** The Scala releases the tools serve: the compiler plugin, by the minor line it is built for, and the analysis, by the
-  * TASTy its compiler reads.
-  */
+// The Scala releases the tools serve: the compiler plugin, by the minor line it is built for, and the analysis, by the
+// TASTy its compiler reads.
 private[sbt] object ScalaVersions {
   private val Release  = """3\.(\d+)\.(\d+)""".r
   private val Prefixed = """3\.(\d+)\.(\d+)(?:-.*)?""".r

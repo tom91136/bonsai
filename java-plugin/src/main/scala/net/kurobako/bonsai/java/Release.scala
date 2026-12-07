@@ -11,7 +11,7 @@ import net.kurobako.bonsai.java.Javac.*
   */
 object Release {
 
-  /** The classes or methods, written `Type` or `Type#method`, that the releases introduced, the oldest first. */
+  // The classes or methods, written `Type` or `Type#method`, that the releases introduced, the oldest first.
   private val Markers = Vector(
     9  -> "java.lang.StackWalker",
     10 -> "java.util.List#copyOf",
@@ -26,7 +26,7 @@ object Release {
     25 -> "java.lang.ScopedValue"
   )
 
-  /** The newest release whose class the code can see, or 8 when it can see none of them. */
+  // The newest release whose class the code can see, or 8 when it can see none of them.
   private def probe(context: Context): Int =
     Markers.foldLeft(8) { case (found, (release, marker)) =>
       val (name, member) = marker.span(_ != '#')

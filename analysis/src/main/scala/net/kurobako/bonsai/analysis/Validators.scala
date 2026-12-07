@@ -16,9 +16,8 @@ object Validators {
   // a check reads its instance, throws, and may call code whose effects are not known
   private val Checking = Set(Kind.Reads, Kind.Throws, Kind.Unknown)
 
-  /** Whether `method` takes no parameters, returns its own class, checks with `require` or `throw` without writing or
-    * copying, and returns `this` on every path that returns.
-    */
+  // Whether `method` takes no parameters, returns its own class, checks with `require` or `throw` without writing or
+  // copying, and returns `this` on every path that returns.
   private[analysis] def identifying(method: Symbol, body: tpd.Tree)(using Context): Boolean = {
     val cls = method.owner
     cls.isClass && !cls.isOneOf(Flags.Abstract | Flags.Trait | Flags.ModuleClass | Flags.Private | Flags.Synthetic) &&

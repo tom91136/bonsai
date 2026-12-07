@@ -13,7 +13,7 @@ import scala.jdk.CollectionConverters.*
   */
 class LintSuite extends munit.FunSuite {
 
-  /** The processor path of the compiler, which holds the plugin and the library it runs on. */
+  // The processor path of the compiler, which holds the plugin and the library it runs on.
   private def processorPath: String =
     getClass.getClassLoader match {
       case loader: java.net.URLClassLoader =>
@@ -24,14 +24,14 @@ class LintSuite extends munit.FunSuite {
       case _ => sys.props("java.class.path")
     }
 
-  /** Compiles the sources with the plugin, and returns the model the plugin wrote of them. */
+  // Compiles the sources with the plugin, and returns the model the plugin wrote of them.
   private def compile(sources: (String, String)*): Model.Model = compileEnabled(Vector.empty, sources*)
 
-  /** Compiles the sources with the given opt-in lints enabled, and returns the model. */
+  // Compiles the sources with the given opt-in lints enabled, and returns the model.
   private def compileEnabled(enabled: Vector[String], sources: (String, String)*): Model.Model =
     compileWith(Nil, enabled, sources*)
 
-  /** Compiles the sources with the extra options of the compiler, such as the release, and the lints enabled. */
+  // Compiles the sources with the extra options of the compiler, such as the release, and the lints enabled.
   private def compileWith(options: Seq[String], enabled: Vector[String], sources: (String, String)*): Model.Model = {
     val root    = Scratch.directory("bonsai-lint")
     val files   = Fixtures.write(root, sources)
@@ -64,7 +64,7 @@ class LintSuite extends munit.FunSuite {
     Model.read(output).fold(problem => fail(problem), identity)
   }
 
-  /** The lint of the id the model holds, which the suite asserts on. */
+  // The lint of the id the model holds, which the suite asserts on.
   private def lint(model: Model.Model, id: String): Model.Lint =
     model.lints.find(_.id == id).getOrElse(fail(s"the model holds no $id lint: ${model.lints.mkString(", ")}"))
 

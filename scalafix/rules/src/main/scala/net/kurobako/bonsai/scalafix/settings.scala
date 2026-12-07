@@ -2,7 +2,7 @@ package net.kurobako.bonsai.scalafix
 
 import metaconfig.Conf
 
-/** Reads rule sections of `.scalafix.conf` without derived decoders, which need Scala 2 macros. */
+// Reads rule sections of `.scalafix.conf` without derived decoders, which need Scala 2 macros.
 private object settings {
   def section(conf: Conf, name: String): Map[String, Conf] = conf match {
     case Conf.Obj(values) =>

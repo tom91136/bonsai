@@ -4,7 +4,7 @@ import dotty.tools.dotc.core.Contexts.Context
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 
-/** A value the first phase to ask for it computes. */
+// A value the first phase to ask for it computes.
 private class Deferred[A](compute: Context ?=> A) {
   private val lock     = ReentrantLock()
   private val computed = AtomicReference[Option[A]](None)

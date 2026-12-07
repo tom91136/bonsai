@@ -13,7 +13,7 @@ class OptionIdioms extends SemanticRule("OptionIdioms") {
     case conditional: Term.If => conditional_(conditional)
   }.asPatch
 
-  /** Emulations of headOption, lastOption and lift, and if statements that are a filter of an Option. */
+  // Emulations of headOption, lastOption and lift, and if statements that are a filter of an Option.
   private def conditional_(tree: Term.If)(using SemanticDocument): Patch =
     emptyOrLast(tree) + boundsToLift(tree) + simulatedFilter(tree) + filteredOption(tree)
 
@@ -35,7 +35,7 @@ class OptionIdioms extends SemanticRule("OptionIdioms") {
     case _ => Patch.empty
   }
 
-  /** `if (i < xs.length) Some(xs(i)) else None` is `xs.lift(i)`. */
+  // `if (i < xs.length) Some(xs(i)) else None` is `xs.lift(i)`.
   private def boundsToLift(tree: Term.If)(using SemanticDocument): Patch = tree.cond match {
     case comparison: Term.ApplyInfix if comparison.op.value == "<" =>
       (comparison.argClause.values, tree.thenp) match {
@@ -54,7 +54,7 @@ class OptionIdioms extends SemanticRule("OptionIdioms") {
     case _ => Patch.empty
   }
 
-  /** `if (opt.isDefined && p(opt.get)) opt else None` is `opt.filter(p)`. */
+  // `if (opt.isDefined && p(opt.get)) opt else None` is `opt.filter(p)`.
   private def simulatedFilter(tree: Term.If)(using SemanticDocument): Patch = tree.cond match {
     case condition: Term.ApplyInfix if condition.op.value == "&&" && condition.argClause.values.size == 1 =>
       (condition.lhs, condition.argClause.values.head) match {
@@ -79,7 +79,7 @@ class OptionIdioms extends SemanticRule("OptionIdioms") {
   private def functionArgument(predicate: Term)(using SemanticDocument): String =
     if (definitions.methodReference(predicate)) s"${predicate.syntax}(_)" else predicate.syntax
 
-  /** `if (p(v)) Some(v) else None` is `Some(v).filter(p)` for a stable `v`. */
+  // `if (p(v)) Some(v) else None` is `Some(v).filter(p)` for a stable `v`.
   private def filteredOption(tree: Term.If)(using SemanticDocument): Patch = tree.cond match {
     case condition: Term.Apply if condition.argClause.values.size == 1 && isNone(tree.elsep) =>
       (condition.argClause.values.head, tree.thenp) match {
@@ -95,7 +95,7 @@ class OptionIdioms extends SemanticRule("OptionIdioms") {
     case _ => Patch.empty
   }
 
-  /** The value of `Some(value)`. */
+  // The value of `Some(value)`.
   private object SomeOf {
     def unapply(tree: Term)(using SemanticDocument): Option[Term] = tree match {
       case application: Term.Apply

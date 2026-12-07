@@ -61,9 +61,8 @@ object Equality {
     }
   }
 
-  /** The classes whose values are compared, each with the comparison that reaches it and the class holding it when that
-    * comparison is of the holder. Comparisons in main code are followed before those in tests.
-    */
+  // The classes whose values are compared, each with the comparison that reaches it and the class holding it when that
+  // comparison is of the holder. Comparisons in main code are followed before those in tests.
   private def reaching(model: Model): Map[String, Reach] = {
     val byName                       = model.cases.groupBy(_.name)
     val children                     = model.cases.flatMap(found => found.parents.map(_ -> found)).groupMap(_._1)(_._2)

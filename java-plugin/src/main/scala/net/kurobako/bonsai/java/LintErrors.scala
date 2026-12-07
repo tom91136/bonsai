@@ -24,7 +24,7 @@ object LintErrors {
   val All: Vector[Lint] =
     Vector(SwallowedException, CatchThrowable, PrintStackTrace, CatchMayIgnoreException, RedundantThrows)
 
-  /** An exception that is caught and never looked at. */
+  // An exception that is caught and never looked at.
   private object SwallowedException extends Lint {
     val id               = LintId.SwallowedException.id
     val kinds: Set[Kind] = Set(Tree.Kind.CATCH)
@@ -123,10 +123,10 @@ object LintErrors {
   private def callsInitCause(context: Context, block: BlockTree, elements: scala.collection.Set[Element]): Boolean =
     callsMethod(block, "initCause", call => Lints.arguments(call).exists(arg => mentionsAny(context, arg, elements)))
 
-  /** Whether the code of a block calls `interrupt`, which sets the flag of the thread again. */
+  // Whether the code of a block calls `interrupt`, which sets the flag of the thread again.
   private def callsInterrupt(body: Tree): Boolean = callsMethod(body, "interrupt", _ => true)
 
-  /** The names the code of a block uses, which the lints that care of what the code catches read. */
+  // The names the code of a block uses, which the lints that care of what the code catches read.
   private[java] def named(body: Tree): Set[String] = {
     val names = mutable.Set.empty[String]
     Scan.foreach(body) {
@@ -165,7 +165,7 @@ object LintErrors {
     }
   }
 
-  /** An exception that is caught so generally that the failures of the program are hidden. */
+  // An exception that is caught so generally that the failures of the program are hidden.
   private object CatchThrowable extends Lint {
     val id               = LintId.CatchThrowable.id
     val kinds: Set[Kind] = Set(Tree.Kind.CATCH)
@@ -186,7 +186,7 @@ object LintErrors {
     }
   }
 
-  /** A stack trace that is written to the output of the program instead of being reported. */
+  // A stack trace that is written to the output of the program instead of being reported.
   private object PrintStackTrace extends Lint {
     val id               = LintId.PrintStackTrace.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -204,7 +204,7 @@ object LintErrors {
     }
   }
 
-  /** A checked exception a method declares but never throws. */
+  // A checked exception a method declares but never throws.
   private object RedundantThrows extends Lint {
     val id               = LintId.RedundantThrows.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD)
@@ -226,13 +226,13 @@ object LintErrors {
       case _ => Vector.empty
     }
 
-    /** Whether the declared type is one the compiler does not require the method to declare. */
+    // Whether the declared type is one the compiler does not require the method to declare.
     private def unchecked(context: Context, tpe: TypeMirror): Boolean =
       Seq("java.lang.RuntimeException", "java.lang.Error").exists { name =>
         context.elements.typeNamed(name).exists(unchecked => Lints.subtype(context, tpe, unchecked.asType()))
       }
 
-    /** Whether the body throws the declared type, or calls something that declares it. */
+    // Whether the body throws the declared type, or calls something that declares it.
     private def thrown(context: Context, body: BlockTree, declared: TypeMirror): Boolean =
       Scan.exists(body) {
         case node: ThrowTree => context.mirrorOf(node.getExpression).exists(Lints.subtype(context, _, declared))
@@ -258,7 +258,7 @@ object LintErrors {
 
   }
 
-  /** A catch parameter named as ignored that the catch block reads, which says the code meant to handle it. */
+  // A catch parameter named as ignored that the catch block reads, which says the code meant to handle it.
   private object CatchMayIgnoreException extends Lint {
     val id               = LintId.CatchMayIgnoreException.id
     val kinds: Set[Kind] = Set(Tree.Kind.CATCH)

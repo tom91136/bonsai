@@ -72,10 +72,9 @@ private[analysis] object Comparisons {
   private val Hashing = Set("hashCode", "##")
 }
 
-/** The case classes of the build with fields that make their equality unstable, and the places that compare values:
-  * with `==` and the other methods of equality and hashing, as set elements and map keys, in operations that look
-  * elements up by equality, against stable identifiers in patterns, and in assertions.
-  */
+// The case classes of the build with fields that make their equality unstable, and the places that compare values:
+// with `==` and the other methods of equality and hashing, as set elements and map keys, in operations that look
+// elements up by equality, against stable identifiers in patterns, and in assertions.
 private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Symbol], lines: Lines) {
   import Comparisons.*
   import symbols.*
@@ -173,9 +172,8 @@ private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Sy
 
   private def container(tpe: Type)(using Context): Boolean = Classes.derives(tpe.widenDealias, Containers*)
 
-  /** The build classes whose values a comparison of `tpe` compares: the type itself, and what the containers it names
-    * hold.
-    */
+  // The build classes whose values a comparison of `tpe` compares: the type itself, and what the containers it names
+  // hold.
   private def elements(tpe: Type)(using Context): Set[Symbol] = tpe.widenDealias match {
     case or: OrType   => elements(or.tp1) ++ elements(or.tp2)
     case and: AndType => elements(and.tp1) ++ elements(and.tp2)
@@ -187,7 +185,7 @@ private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Sy
       else Set.empty
   }
 
-  /** The build classes a search of a container compares: the keys of a map, and the elements of the others. */
+  // The build classes a search of a container compares: the keys of a map, and the elements of the others.
   private def searched(tpe: Type)(using Context): Set[Symbol] =
     if (Classes.derives(tpe.widenDealias, "scala.collection.Map"))
       tpe.widenDealias.baseType(Classes.required("scala.collection.Map")).argInfos.headOption.fold(Set.empty[Symbol])(
@@ -196,7 +194,7 @@ private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Sy
       )
     else elements(tpe)
 
-  /** The stable identifiers a pattern compares the scrutinee with. */
+  // The stable identifiers a pattern compares the scrutinee with.
   private def identifiers(pattern: tpd.Tree)(using Context): List[tpd.Tree] = pattern match {
     case tpd.Bind(_, body)             => identifiers(body)
     case tpd.Typed(body, _)            => identifiers(body)

@@ -149,7 +149,7 @@ class BonsaiPlugin extends StandardPlugin {
     ) ++ records.map(BonsaiPlugin.RecordPhase(_))
   }
 
-  /** The checks an option names: one by its id, or every check with `*`. */
+  // The checks an option names: one by its id, or every check with `*`.
   private def named(id: String, problems: mutable.ListBuffer[String]): List[Check] =
     if (id == "*") Check.all
     else {

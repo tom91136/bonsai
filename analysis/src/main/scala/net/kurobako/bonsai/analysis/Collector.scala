@@ -121,7 +121,7 @@ private[analysis] object Collector {
   // A hierarchy of one case is a single implementation, which another rule reports.
   private val MinimumCases = 2
 
-  /** A member of a build class whose references decide whether it is used, test-only or wider than needed. */
+  // A member of a build class whose references decide whether it is used, test-only or wider than needed.
   private case class Definition(
       name: String,
       node: String,
@@ -137,18 +137,16 @@ private[analysis] object Collector {
       tuning: Boolean = false
   )
 
-  /** Whether an annotation beyond the standard ones marks a field of `cls`, as one that spells the field for a format
-    * defined outside the build does.
-    */
+  // Whether an annotation beyond the standard ones marks a field of `cls`, as one that spells the field for a format
+  // defined outside the build does.
   private def annotated(cls: Symbol)(using Context): Boolean =
     cls.primaryConstructor.paramSymss.flatten.exists(_.annotations.exists { annotation =>
       val name = annotation.symbol.fullName.toString
       !name.startsWith("scala.") && !name.startsWith("java.")
     })
 
-  /** Whether the predicate says something of the values, and more than a probe of one, which makes a method that
-    * requires it a check of its argument rather than a function of it.
-    */
+  // Whether the predicate says something of the values, and more than a probe of one, which makes a method that
+  // requires it a check of its argument rather than a function of it.
   private def constrains(predicate: Predicate): Boolean = {
     @annotation.tailrec
     def probe(predicate: Predicate): Boolean = predicate match {
@@ -165,7 +163,7 @@ private[analysis] object Collector {
     informative(predicate) && !probe(predicate)
   }
 
-  /** Values of one type that a collection literal of their siblings, all of one type constructor, registers. */
+  // Values of one type that a collection literal of their siblings, all of one type constructor, registers.
   private object Registries {
     private val Collections     = Set("Vector", "Seq", "List", "Set", "IndexedSeq")
     private val MinimumRegistry = 2
@@ -742,9 +740,8 @@ private[analysis] class Collector(
     case _                     => true
   }
 
-  /** A sealed hierarchy an enum could state: case classes and objects without bodies, companion members or derived
-    * instances, which nothing extends and which belong to no other sealed hierarchy.
-    */
+  // A sealed hierarchy an enum could state: case classes and objects without bodies, companion members or derived
+  // instances, which nothing extends and which belong to no other sealed hierarchy.
   private def enumeration(parent: Symbol, name: String, key: String)(using Context): Option[Algebra.Enumeration] = {
     val cases                         = Symbols.childClasses(parent)
     def plain(child: Symbol): Boolean =
@@ -816,9 +813,8 @@ private[analysis] class Collector(
     case _                                                                             => true
   }
 
-  /** The optional parameters with a default of the first term parameter list that `body` only folds to one constant, by
-    * index.
-    */
+  // The optional parameters with a default of the first term parameter list that `body` only folds to one constant, by
+  // index.
   private def folded(method: Symbol, body: tpd.Tree)(using Context): Map[Int, String] = {
     @tailrec
     def bare(tree: tpd.Tree): tpd.Tree = tree match {
@@ -871,9 +867,8 @@ private[analysis] class Collector(
     }
   }
 
-  /** The parameters of the first term parameter list that the first statement of `body` tests, or that `body` only
-    * passes to calls of methods of the build other than constructors, by index.
-    */
+  // The parameters of the first term parameter list that the first statement of `body` tests, or that `body` only
+  // passes to calls of methods of the build other than constructors, by index.
   private def tested(method: Symbol, body: tpd.Tree)(using Context): Set[Int] = {
     val first = body match {
       case tpd.Block(statement :: _, _) => statement
@@ -897,7 +892,7 @@ private[analysis] class Collector(
   private def constructs(application: tpd.Apply)(using Context): Boolean = application.symbol.isConstructor ||
     application.symbol.name == nme.apply && application.symbol.is(Flags.Synthetic)
 
-  /** The parameters of the first term parameter list that `body` passes only to constructors, by index. */
+  // The parameters of the first term parameter list that `body` passes only to constructors, by index.
   private def stored(method: Symbol, body: tpd.Tree)(using Context): Set[Int] = passed(method, body)(constructs(_))
 
   private def passed(method: Symbol, body: tpd.Tree)(accept: tpd.Apply => Boolean)(using Context): Set[Int] = {
@@ -990,24 +985,22 @@ private[analysis] class Collector(
     }).map(qualifiedName(_))
   }
 
-  /** Whether `parameter` is a receiver the method cannot move onto: a type that has a member of the method's name
-    * already, or an inline instance of a type-parameterised trait, as an algebra or tagless-final interpreter is.
-    */
+  // Whether `parameter` is a receiver the method cannot move onto: a type that has a member of the method's name
+  // already, or an inline instance of a type-parameterised trait, as an algebra or tagless-final interpreter is.
   private def fixedReceiver(method: Symbol, parameter: Symbol)(using Context): Boolean = {
     val tpe = parameter.info.widenDealias
     tpe.member(method.name).exists ||
     parameter.is(Flags.Inline) && tpe.typeSymbol.is(Flags.Trait) && tpe.typeSymbol.typeParams.nonEmpty
   }
 
-  /** Whether `parameter` is a primitive or a `String`, whose operations the library offers rather than the build. */
+  // Whether `parameter` is a primitive or a `String`, whose operations the library offers rather than the build.
   private def scalar(parameter: Symbol)(using Context): Boolean = {
     val symbol = parameter.info.widenDealias.typeSymbol
     symbol.isPrimitiveValueClass || symbol == defn.StringClass
   }
 
-  /** Whether every method `body` calls, beside those of objects, is called on `parameter`, and nothing in it names
-    * another member of the method's owner.
-    */
+  // Whether every method `body` calls, beside those of objects, is called on `parameter`, and nothing in it names
+  // another member of the method's owner.
   private def receiving(method: Symbol, parameter: Symbol, body: tpd.Tree)(using Context): Boolean = {
     val receivers = body.filterSubTrees {
       case select: tpd.Select =>
@@ -1065,7 +1058,7 @@ private[analysis] class Collector(
 
   def equality: Equality.Model = comparing.equality
 
-  /** Whether construction is private, open beside companion factories returning the class in an effect, or open. */
+  // Whether construction is private, open beside companion factories returning the class in an effect, or open.
   private def access(cls: Symbol, fields: Vector[Algebra.Field])(using Context): Algebra.Access = {
     @annotation.tailrec
     def isRestricted(symbol: Symbol): Boolean =
@@ -1091,7 +1084,7 @@ private[analysis] class Collector(
     }
   }
 
-  /** The condition of a `require` call. */
+  // The condition of a `require` call.
   private def asserted(statement: tpd.Tree)(using Context): Option[tpd.Tree] = statement match {
     case tpd.Apply(function, condition :: _)
         if function.symbol.name.toString == "require" &&
@@ -1100,7 +1093,7 @@ private[analysis] class Collector(
     case _ => None
   }
 
-  /** The condition an `if` without an `else` throws on, when throwing is all it does. */
+  // The condition an `if` without an `else` throws on, when throwing is all it does.
   private def rejected(statement: tpd.Tree)(using Context): Option[tpd.Tree] = statement match {
     case tpd.If(condition, thrown, tpd.Literal(Constant(()))) =>
       Calls.peel(thrown) match {
@@ -1110,7 +1103,7 @@ private[analysis] class Collector(
     case _ => None
   }
 
-  /** What the guards that throw require, of those that only requirements, other guards and declarations precede. */
+  // What the guards that throw require, of those that only requirements, other guards and declarations precede.
   private def guards(statements: List[tpd.Tree], declares: tpd.Tree => Boolean)(using Context): List[tpd.Tree] =
     statements
       .takeWhile(statement => asserted(statement).isDefined || rejected(statement).isDefined || declares(statement))
@@ -1118,7 +1111,7 @@ private[analysis] class Collector(
 
   private def declaration(statement: tpd.Tree): Boolean = statement.isDef || statement.isInstanceOf[tpd.Import]
 
-  /** The conditions of the `require` calls and leading guards among the statements of a class body. */
+  // The conditions of the `require` calls and leading guards among the statements of a class body.
   private def requirements(statements: List[tpd.Tree])(using Context): List[tpd.Tree] =
     statements.flatMap(asserted(_)) ++ guards(statements, declaration(_))
 
@@ -1279,10 +1272,9 @@ private[analysis] class Collector(
         other.info.finalResultType =:= symbol.info.finalResultType
     )
 
-  /** Counts the members and types that strings name by their full qualified names as used from the node holding the
-    * string. A type so named is a reflective root, and the members it declares are exempt. Rendered code calls such a
-    * member by name, so it is neither unused nor movable.
-    */
+  // Counts the members and types that strings name by their full qualified names as used from the node holding the
+  // string. A type so named is a reflective root, and the members it declares are exempt. Rendered code calls such a
+  // member by name, so it is neither unused nor movable.
   private def exposures(using Context): Set[String] =
     dispatching.classes.filter(exported(_)).flatMap(_.asClass.baseClasses.drop(1)).filter(isForeign(_)).flatMap(key(_))
       .toSet

@@ -6,10 +6,9 @@ import java.nio.file.Path
 import scala.annotation.tailrec
 import scala.collection.mutable
 
-/** Lines of offsets in sources, taken from the source's own text. The compiler's line table of a source read back from
-  * TASTy is replaced by that of the last class read from it, so the lines it gives depend on the order classes were
-  * read in.
-  */
+// Lines of offsets in sources, taken from the source's own text. The compiler's line table of a source read back from
+// TASTy is replaced by that of the last class read from it, so the lines it gives depend on the order classes were
+// read in.
 private[analysis] class Lines(relative: Path => Path = identity) {
   private val starts = mutable.Map.empty[SourceFile, Array[Int]]
 

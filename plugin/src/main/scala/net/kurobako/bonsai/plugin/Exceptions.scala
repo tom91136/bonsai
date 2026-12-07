@@ -47,11 +47,10 @@ private object Exceptions {
   )
 }
 
-/** Exceptions used for control flow where a result type can carry the failure: throws a surrounding handler turns into
-  * a result, throws standing in for an Option or Either's absent value, helpers that throw only for their callers'
-  * handlers, partial calls inside handlers, catch-alls around calls with a documented exception, and handlers that drop
-  * the exception an error value has a place for, and effects whose error is dropped for a unit.
-  */
+// Exceptions used for control flow where a result type can carry the failure: throws a surrounding handler turns into
+// a result, throws standing in for an Option or Either's absent value, helpers that throw only for their callers'
+// handlers, partial calls inside handlers, catch-alls around calls with a documented exception, and handlers that drop
+// the exception an error value has a place for, and effects whose error is dropped for a unit.
 private class Exceptions(
     checks: Checks,
     partials: Map[String, Partials.Partial],
@@ -59,7 +58,7 @@ private class Exceptions(
 )(using Context)
     extends tpd.TreeTraverser {
 
-  /** A region whose exceptions `cases` handle, or the non-fatal ones when `tried` it is the argument of `Try`. */
+  // A region whose exceptions `cases` handle, or the non-fatal ones when `tried` it is the argument of `Try`.
   private class Handler(val cases: List[tpd.CaseDef], val tried: Option[tpd.Tree] = None) {
     val partial: mutable.ArrayBuffer[tpd.Select]                         = mutable.ArrayBuffer.empty
     val boundary: mutable.ArrayBuffer[(tpd.Tree, List[String], Boolean)] = mutable.ArrayBuffer.empty
@@ -227,7 +226,7 @@ private class Exceptions(
       case _                   => None
     })
 
-  /** Whether a type carries failure as a value: Option, Either, Try or Future, or an effect producing one. */
+  // Whether a type carries failure as a value: Option, Either, Try or Future, or an effect producing one.
   private def channel(tpe: Type)(using Context): Boolean = {
     val result = tpe.widenDealias.finalResultType
     Trees.optional(result) || result.derivesFrom(FutureClass) || result.argInfos.lastOption.exists(channel(_))
@@ -484,7 +483,7 @@ private class Exceptions(
       types.forall(tpe => handler.sharers.exists(tpe <:< _))
     )
 
-  /** The exceptions a build method throws outside its handlers, directly or through the build methods it calls. */
+  // The exceptions a build method throws outside its handlers, directly or through the build methods it calls.
   private def escapes(symbol: Symbol)(using Context): Set[Type] =
     escaping.getOrElse(
       symbol,
@@ -749,7 +748,7 @@ private class Exceptions(
       other.symbol.name.is(DefaultGetterName) || other.symbol == defn.NoneModule
   }
 
-  /** Private and local methods that throw for none of their own handlers, with what they throw. */
+  // Private and local methods that throw for none of their own handlers, with what they throw.
   private def throwingHelpers(tree: tpd.Tree)(using Context): Unit = {
     val candidates = tree.filterSubTrees {
       case definition: tpd.DefDef =>
@@ -776,7 +775,7 @@ private class Exceptions(
     )
   }
 
-  /** What a body throws outside its own handlers and the functions it defines. */
+  // What a body throws outside its own handlers and the functions it defines.
   private class Thrown extends tpd.TreeTraverser {
     private val found                = mutable.Set.empty[Type]
     val invoked: mutable.Set[Symbol] = mutable.Set.empty[Symbol]

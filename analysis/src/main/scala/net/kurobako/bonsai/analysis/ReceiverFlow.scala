@@ -163,14 +163,13 @@ private[analysis] object ReceiverFlow {
   }
 }
 
-/** Which classes and lambdas reach a virtual call, told apart by the method that passes them in. The call graph
-  * resolves every call of a callee to the same receivers, so a body shared by callers with different receivers looks as
-  * polluted as one that sees them all. Here the receiver of a call is followed in the bytecode of its method to where
-  * it is made (`new`, a `MODULE$` load, a lambda), or to the parameter it is, and from there to the matching argument
-  * of each caller, as far back as the callers go. A field, a call result or an element is open.
-  *
-  * Nothing is computed until asked, and only the methods on the way back are read.
-  */
+// Which classes and lambdas reach a virtual call, told apart by the method that passes them in. The call graph
+// resolves every call of a callee to the same receivers, so a body shared by callers with different receivers looks as
+// polluted as one that sees them all. Here the receiver of a call is followed in the bytecode of its method to where
+// it is made (`new`, a `MODULE$` load, a lambda), or to the parameter it is, and from there to the matching argument
+// of each caller, as far back as the callers go. A field, a call result or an element is open.
+//
+// Nothing is computed until asked, and only the methods on the way back are read.
 private[analysis] class ReceiverFlow(world: ClassWorld, graph: CallGraph) {
   import ReceiverFlow.*
 
@@ -230,7 +229,7 @@ private[analysis] class ReceiverFlow(world: ClassWorld, graph: CallGraph) {
     world.body(method).fold(Vector.empty)(calls(method.owner, _))
   )
 
-  /** A call into `target`, with the operands it passes. */
+  // A call into `target`, with the operands it passes.
   private case class Edge(caller: Reference, call: Call, target: Reference) {
 
     /** The sources of parameter `index` of the target at this call, or none when they cannot be told. */

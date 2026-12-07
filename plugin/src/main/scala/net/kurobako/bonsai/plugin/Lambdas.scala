@@ -13,13 +13,12 @@ private object Lambdas {
   val Checks: Set[Check] = Set(Check.FunctionAppliedOnce, Check.LambdaTrait)
 }
 
-/** Reports indirection that only passes a call on: a private single-method trait nothing but lambdas implement, however
-  * many, which a function type would state, and a private or local method that takes a function, applies it once on
-  * every path through its body to arguments its callers have, and is only ever given lambdas forwarding to a method, so
-  * the caller can pass the result instead. A conditional or by-name application stays, since passing the result would
-  * evaluate it eagerly. Single-method traits in hot classes are left alone, since they are how primitives avoid boxing
-  * there, and so is one whose method a function type would box, outside the classes the build leaves cold.
-  */
+// Reports indirection that only passes a call on: a private single-method trait nothing but lambdas implement, however
+// many, which a function type would state, and a private or local method that takes a function, applies it once on
+// every path through its body to arguments its callers have, and is only ever given lambdas forwarding to a method, so
+// the caller can pass the result instead. A conditional or by-name application stays, since passing the result would
+// evaluate it eagerly. Single-method traits in hot classes are left alone, since they are how primitives avoid boxing
+// there, and so is one whose method a function type would box, outside the classes the build leaves cold.
 private class Lambdas(checks: Checks, hot: String => Boolean, cold: String => Boolean)(using Context) {
   private val closures = mutable.Map.empty[Symbol, mutable.ListBuffer[tpd.Closure]]
   private val calls    = mutable.Map.empty[Symbol, mutable.ListBuffer[tpd.Apply]]
@@ -143,9 +142,8 @@ private class Lambdas(checks: Checks, hot: String => Boolean, cold: String => Bo
     }
   }
 
-  /** The applications of a function parameter on every path through the body of its method, outside anything that runs
-    * more than once or only sometimes: loops, local methods, lazy values, branches, `try`, and by-name arguments.
-    */
+  // The applications of a function parameter on every path through the body of its method, outside anything that runs
+  // more than once or only sometimes: loops, local methods, lazy values, branches, `try`, and by-name arguments.
   private class Uses(parameter: Symbol, method: tpd.DefDef) extends tpd.TreeTraverser {
     private val mentioned = mutable.ListBuffer.empty[tpd.Tree]
     private val found     = mutable.ListBuffer.empty[tpd.Apply]

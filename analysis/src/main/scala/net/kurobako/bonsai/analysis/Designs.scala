@@ -60,9 +60,8 @@ object Designs {
     detached(model.methods, nodes, edges) ++ aliased(model.aliases, nodes) ++ receivers(model.methods, nodes) ++
       numbered(model.methods, nodes)
 
-  /** Objects named for a type, as its plural, whose public methods all take that type first or whose public members all
-    * produce it, provided moving the object into the type's file closes no file cycle.
-    */
+  // Objects named for a type, as its plural, whose public methods all take that type first or whose public members all
+  // produce it, provided moving the object into the type's file closes no file cycle.
   private def detached(
       methods: Vector[Method],
       nodes: Map[String, Node],
@@ -135,7 +134,7 @@ object Designs {
       )
     }.toVector
 
-  /** Families of functions in one object that call nothing but the parameter they take first. */
+  // Families of functions in one object that call nothing but the parameter they take first.
   private def receivers(methods: Vector[Method], nodes: Map[String, Node]): Vector[Finding] =
     methods.filter(method => !method.accessor && method.receiving).groupBy(method => (method.owner, method.first))
       .toVector.sortBy(_._1._1).flatMap {
@@ -153,7 +152,7 @@ object Designs {
         case _ => None
       }
 
-  /** Sibling methods named and typed alike but for a width, one per width where one generic method would do. */
+  // Sibling methods named and typed alike but for a width, one per width where one generic method would do.
   private def numbered(methods: Vector[Method], nodes: Map[String, Node]): Vector[Finding] =
     methods.filter(method => !method.accessor && Finding.Numbers.findAllIn(method.short).size == 1)
       .groupBy(method => (method.owner, Finding.numberless(method.short))).toVector.sortBy(
@@ -180,7 +179,7 @@ object Designs {
             )
       }
 
-  /** A type with the widths in its names made alike, and its type arguments, such as `SInt[8]`, kept as they are. */
+  // A type with the widths in its names made alike, and its type arguments, such as `SInt[8]`, kept as they are.
   private def unsized(tpe: String): String = {
     val marked = tpe.foldLeft((0, Vector.empty[Char])) { case ((depth, kept), character) =>
       val nested = depth + (if (character == '[') 1 else if (character == ']') -1 else 0)

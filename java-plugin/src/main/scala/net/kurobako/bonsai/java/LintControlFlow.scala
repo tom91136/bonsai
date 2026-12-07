@@ -42,7 +42,7 @@ object LintControlFlow {
       NullDefault
     )
 
-  /** A switch of an enumeration that does not handle every case of it. */
+  // A switch of an enumeration that does not handle every case of it.
   private object MissingDefaultInSwitch extends Lint {
     val id               = LintId.MissingDefaultInSwitch.id
     val kinds: Set[Kind] = Set(Tree.Kind.SWITCH)
@@ -92,7 +92,7 @@ object LintControlFlow {
     }
   }
 
-  /** A case of a switch that falls through to the case after it. */
+  // A case of a switch that falls through to the case after it.
   private object FallthroughInSwitch extends Lint {
     val id               = LintId.FallthroughInSwitch.id
     val kinds: Set[Kind] = Set(Tree.Kind.SWITCH)
@@ -110,7 +110,7 @@ object LintControlFlow {
       else Vector(context.found(s"${falling.size} case(s) of the switch fall through to the case after them"))
     }
 
-    /** Whether a statement ends the case it is in, which a break, a return or a throw does. */
+    // Whether a statement ends the case it is in, which a break, a return or a throw does.
     private def endsTheCase(statement: StatementTree): Boolean = statement match {
       case _: BreakTree     => true
       case _: ReturnTree    => true
@@ -121,7 +121,7 @@ object LintControlFlow {
     }
   }
 
-  /** An if chain that compares one value with constants, which a switch states more directly. */
+  // An if chain that compares one value with constants, which a switch states more directly.
   private object IfCanBeSwitch extends Lint {
     val id               = LintId.IfCanBeSwitch.id
     val kinds: Set[Kind] = Set(Tree.Kind.IF)
@@ -153,7 +153,7 @@ object LintControlFlow {
       }
     }
 
-    /** A comparison of a value with a constant, and whether the code compares them as texts. */
+    // A comparison of a value with a constant, and whether the code compares them as texts.
     private case class Comparison(expression: ExpressionTree, name: String, constant: String, equalsKind: Boolean)
 
     private def chain(head: IfTree): Vector[(ExpressionTree, StatementTree)] = {
@@ -218,7 +218,7 @@ object LintControlFlow {
       case _ => None
     }
 
-    /** Whether a switch can hold the value, which strings, the integral types and enumerations can. */
+    // Whether a switch can hold the value, which strings, the integral types and enumerations can.
     private def switchable(context: Context, compared: Comparison): Boolean =
       context.typeOf(compared.expression).getKind match {
         case TypeKind.CHAR | TypeKind.BYTE | TypeKind.SHORT | TypeKind.INT | TypeKind.LONG => true
@@ -237,7 +237,7 @@ object LintControlFlow {
       }
   }
 
-  /** The branches of an if that hold the same code, or end or start with it. */
+  // The branches of an if that hold the same code, or end or start with it.
   private object IdenticalBranches extends Lint {
     val id               = LintId.IdenticalBranches.id
     val kinds: Set[Kind] = Set(Tree.Kind.IF)
@@ -286,14 +286,14 @@ object LintControlFlow {
       result.toVector
     }
 
-    /** The statements of a branch, which tells the same code apart from other code. */
+    // The statements of a branch, which tells the same code apart from other code.
     private def statements(statement: StatementTree): Vector[StatementTree] = statement match {
       case block: BlockTree => block.getStatements.asScala.toVector
       case other            => Vector(other)
     }
   }
 
-  /** An if that returns two boolean literals, which a return of the condition says in one statement. */
+  // An if that returns two boolean literals, which a return of the condition says in one statement.
   private object TrivialIf extends Lint {
     val id               = LintId.TrivialIf.id
     val kinds: Set[Kind] = Set(Tree.Kind.IF)
@@ -316,7 +316,7 @@ object LintControlFlow {
     }
   }
 
-  /** A return that is unnecessary as the last statement of a void method. */
+  // A return that is unnecessary as the last statement of a void method.
   private object UnnecessaryReturn extends Lint {
     val id               = LintId.UnnecessaryReturn.id
     val kinds: Set[Kind] = Set(Tree.Kind.RETURN)
@@ -343,7 +343,7 @@ object LintControlFlow {
     }
   }
 
-  /** An arithmetic expression with the identity of its operator, which the other operand alone says. */
+  // An arithmetic expression with the identity of its operator, which the other operand alone says.
   private object PointlessArithmetic extends Lint {
     val id               = LintId.PointlessArithmetic.id
     val kinds: Set[Kind] = Set(
@@ -366,7 +366,7 @@ object LintControlFlow {
       }.toVector
     }
 
-    /** The other operand, when the expression is the operator's identity around it. */
+    // The other operand, when the expression is the operator's identity around it.
     private def comparable(context: Context, binary: BinaryTree): Option[ExpressionTree] = {
       val left     = binary.getLeftOperand
       val right    = binary.getRightOperand
@@ -394,7 +394,7 @@ object LintControlFlow {
       identity.filter(other => numeric(context, other) && number(other).isEmpty)
     }
 
-    /** Whether the type of the expression is one the arithmetic operators work on. */
+    // Whether the type of the expression is one the arithmetic operators work on.
     private def numeric(context: Context, tree: ExpressionTree): Boolean =
       context.attributedType(tree).exists(tpe =>
         Set(
@@ -425,7 +425,7 @@ object LintControlFlow {
     private def minusOne(tree: ExpressionTree): Boolean = number(tree).contains(-1.0)
   }
 
-  /** A boolean expression with the identity of its operator, which the other operand alone says. */
+  // A boolean expression with the identity of its operator, which the other operand alone says.
   private object PointlessBoolean extends Lint {
     val id               = LintId.PointlessBoolean.id
     val kinds: Set[Kind] = Set(
@@ -446,7 +446,7 @@ object LintControlFlow {
       case _                                      => Vector.empty
     }
 
-    /** `Boolean.TRUE.equals(value)` and `Boolean.FALSE.equals(value)`, which the value alone says. */
+    // `Boolean.TRUE.equals(value)` and `Boolean.FALSE.equals(value)`, which the value alone says.
     private def boxed(context: Context, invocation: MethodInvocationTree): Vector[Found] = {
       val constant = invocation.getMethodSelect match {
         case select: MemberSelectTree
@@ -471,7 +471,7 @@ object LintControlFlow {
       }
     }
 
-    /** `true && x`, `false || x` and the comparisons with the boolean literals, which the other operand alone says. */
+    // `true && x`, `false || x` and the comparisons with the boolean literals, which the other operand alone says.
     private def binaryExpression(context: Context, binary: BinaryTree): Vector[Found] = {
       val left        = boolean(binary.getLeftOperand)
       val right       = boolean(binary.getRightOperand)
@@ -520,7 +520,7 @@ object LintControlFlow {
       value(tree).collect { case flag: Boolean => flag }
   }
 
-  /** A method whose body is empty, and so is that of every method that overrides it. */
+  // A method whose body is empty, and so is that of every method that overrides it.
   private object EmptyMethod extends Lint {
     val id               = LintId.EmptyMethod.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD)
@@ -547,7 +547,7 @@ object LintControlFlow {
     }
   }
 
-  /** A loop or conditional whose body is the empty statement. */
+  // A loop or conditional whose body is the empty statement.
   private object EmptyStatementBody extends Lint {
     val id               = LintId.EmptyStatementBody.id
     val kinds: Set[Kind] = Set(
@@ -578,7 +578,7 @@ object LintControlFlow {
     }
   }
 
-  /** A conditional expression that a call or a boolean states more directly. */
+  // A conditional expression that a call or a boolean states more directly.
   private object SimplifiableConditional extends Lint {
     val id               = LintId.SimplifiableConditional.id
     val kinds: Set[Kind] = Set(Tree.Kind.CONDITIONAL_EXPRESSION)
@@ -599,7 +599,7 @@ object LintControlFlow {
     }
   }
 
-  /** A check for null that picks a default, which `Objects.requireNonNullElse` states in one call. */
+  // A check for null that picks a default, which `Objects.requireNonNullElse` states in one call.
   private object NullDefault extends Lint {
     val id               = LintId.NullDefault.id
     val kinds: Set[Kind] = Set(Tree.Kind.CONDITIONAL_EXPRESSION, Tree.Kind.IF)
@@ -629,9 +629,8 @@ object LintControlFlow {
       case _               => None
     }
 
-    /** The value that is checked and the default that stands for it, when the branches return the value or a default by
-      * the check.
-      */
+    // The value that is checked and the default that stands for it, when the branches return the value or a default by
+    // the check.
     private def choice(
         condition: ExpressionTree,
         whenTrue: ExpressionTree,
@@ -668,7 +667,7 @@ object LintControlFlow {
         }
     }
 
-    /** Whether the default is built only when the value is null, and nothing when it may be null itself or may fail. */
+    // Whether the default is built only when the value is null, and nothing when it may be null itself or may fail.
     private def eager(context: Context, fallback: ExpressionTree): Option[Boolean] =
       Lints.unparenthesised(fallback) match {
         case literal: LiteralTree => Option.when(literal.getKind != Tree.Kind.NULL_LITERAL)(false)
@@ -682,7 +681,7 @@ object LintControlFlow {
         case _ => None
       }
 
-    /** Whether the default has the type of the value, or one it converts to without the arithmetic of a conditional. */
+    // Whether the default has the type of the value, or one it converts to without the arithmetic of a conditional.
     private def related(context: Context, value: ExpressionTree, fallback: ExpressionTree): Boolean = {
       val types                               = context.types
       def erased(tpe: TypeMirror): TypeMirror =
@@ -692,7 +691,7 @@ object LintControlFlow {
       Lints.subtype(context, left, right) || Lints.subtype(context, right, left)
     }
 
-    /** Whether the expression names a variable, which reading cannot fail. */
+    // Whether the expression names a variable, which reading cannot fail.
     private def cheap(context: Context, expression: ExpressionTree): Boolean = expression match {
       case _: IdentifierTree        => true
       case select: MemberSelectTree =>
@@ -719,7 +718,7 @@ object LintControlFlow {
       }
   }
 
-  /** A condition that is always the same. */
+  // A condition that is always the same.
   private object ConstantCondition extends Lint {
     val id               = LintId.ConstantCondition.id
     val kinds: Set[Kind] = Set(Tree.Kind.IF, Tree.Kind.WHILE_LOOP, Tree.Kind.DO_WHILE_LOOP)
@@ -741,14 +740,14 @@ object LintControlFlow {
     }
   }
 
-  /** The value of a literal, which the parentheses of the code hold as a tree of their own. */
+  // The value of a literal, which the parentheses of the code hold as a tree of their own.
   private def value(tree: Tree): Option[Any] = tree match {
     case parenthesized: ParenthesizedTree => LintControlFlow.value(parenthesized.getExpression)
     case literal: LiteralTree             => literal.value
     case _                                => None
   }
 
-  /** A method that returns from its `finally` block, which hides the exception the method was to report. */
+  // A method that returns from its `finally` block, which hides the exception the method was to report.
   private object ReturnInFinally extends Lint {
     val id               = LintId.ReturnInFinally.id
     val kinds: Set[Kind] = Set(Tree.Kind.RETURN)
@@ -766,7 +765,7 @@ object LintControlFlow {
     }
   }
 
-  /** A resource that the finally block closes, which the try statement can close instead. */
+  // A resource that the finally block closes, which the try statement can close instead.
   private object CloseInFinally extends Lint {
     val id               = LintId.CloseInFinally.id
     val kinds: Set[Kind] = Set(Tree.Kind.TRY)
@@ -796,8 +795,7 @@ object LintControlFlow {
       }
     }
 
-    /** The name of the resource the code closes, when it is a closeable variable that the code does not give a value.
-      */
+    // The name of the resource the code closes, when it is a closeable variable that the code does not give a value.
     private def resource(context: Context, tryTree: TryTree, expression: ExpressionTree): Option[String] =
       context.namedElement(expression).flatMap { element =>
         element.getKind match {
@@ -816,7 +814,7 @@ object LintControlFlow {
         }
       }
 
-    /** Whether the type is a closeable one, which the try statement can hold as a resource. */
+    // Whether the type is a closeable one, which the try statement can hold as a resource.
     private def closeable(tpe: TypeMirror): Boolean = tpe match {
       case declared: DeclaredType =>
         val element = declared.asElement().asInstanceOf[TypeElement]
@@ -826,7 +824,7 @@ object LintControlFlow {
       case _ => false
     }
 
-    /** Whether the code gives the variable a value, which the try statement cannot hold as a resource then. */
+    // Whether the code gives the variable a value, which the try statement cannot hold as a resource then.
     private def assigned(context: Context, tree: Tree, element: javax.lang.model.element.Element): Boolean = {
       def same(node: Tree): Boolean =
         context.pathOf(node).exists(path => context.trees.getElement(path) == element)

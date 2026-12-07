@@ -13,13 +13,12 @@ import net.kurobako.bonsai.lifting.*
 import scala.annotation.tailrec
 import scala.collection.mutable
 
-/** The tuple results of the methods of the build, and the elements of each that the code calling them reads.
-  *
-  * A call site reads a tuple whole when it passes it to anything the analysis does not follow, so the site leaves the
-  * method's tuple opaque and no element of it is reported. The calls the analysis follows are a selection of an
-  * element, a pattern that destructures the tuple, the body of a `map` or `flatMap` over the value, and the value an
-  * effect forwards with `>>`, `*>`, `productR`, `<*` or `productL`.
-  */
+// The tuple results of the methods of the build, and the elements of each that the code calling them reads.
+//
+// A call site reads a tuple whole when it passes it to anything the analysis does not follow, so the site leaves the
+// method's tuple opaque and no element of it is reported. The calls the analysis follows are a selection of an
+// element, a pattern that destructures the tuple, the body of a `map` or `flatMap` over the value, and the value an
+// effect forwards with `>>`, `*>`, `productR`, `<*` or `productL`.
 private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
   import symbols.*
 

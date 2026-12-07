@@ -1,8 +1,7 @@
 package net.kurobako.bonsai.sbt
 
-/** The compiler options the plugin adds to the ones the build gives, judged by the options as they stand once the build
-  * has given them all.
-  */
+// The compiler options the plugin adds to the ones the build gives, judged by the options as they stand once the build
+// has given them all.
 private[sbt] object CompilerOptions {
   private val Fatal  = Set("-Werror", "-Xfatal-warnings")
   private val Unused = "-(Wunused|Ywarn-unused|Wall).*"

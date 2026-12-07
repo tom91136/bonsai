@@ -9,7 +9,7 @@ object LintLogging {
 
   val All: Vector[Lint] = Vector(SimilarMessages)
 
-  /** Two log calls whose messages say nearly the same thing. */
+  // Two log calls whose messages say nearly the same thing.
   private object SimilarMessages extends Lint {
     val id               = LintId.LoggingSimilar.id
     val kinds: Set[Kind] = Set.empty[Tree.Kind]

@@ -35,9 +35,8 @@ private[analysis] object Feeds {
   )
 }
 
-/** The reads of a field that only compute the value a copy or construction of its class gives that field again, which
-  * leave it unread.
-  */
+// The reads of a field that only compute the value a copy or construction of its class gives that field again, which
+// leave it unread.
 private[analysis] class Feeds(callSites: CallSites) {
   import Feeds.*
 

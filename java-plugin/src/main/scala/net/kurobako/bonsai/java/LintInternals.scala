@@ -35,7 +35,7 @@ object LintInternals {
     */
   object JdkPackages {
 
-    /** The module that holds each package of the JDK, and whether the module exports the package to every module. */
+    // The module that holds each package of the JDK, and whether the module exports the package to every module.
     private lazy val packages: Map[String, (String, Boolean)] =
       ModuleFinder.ofSystem.findAll.asScala.toVector.flatMap { reference =>
         val descriptor = reference.descriptor
@@ -62,7 +62,7 @@ object LintInternals {
     }
   }
 
-  /** A type or member the code names. */
+  // A type or member the code names.
   private object JdkInternalApi extends Lint {
     val id               = LintId.JdkInternalApi.id
     val kinds: Set[Kind] = Set(Tree.Kind.IDENTIFIER, Tree.Kind.MEMBER_SELECT, Tree.Kind.METHOD_INVOCATION)
@@ -70,7 +70,7 @@ object LintInternals {
     private def reason(context: Context, declared: Element): Option[String] =
       JdkPackages.unsupported(context.elements.getPackageOf(declared).getQualifiedName.toString)
 
-    /** The method a call invokes, by the name of the type that declares it and its own name. */
+    // The method a call invokes, by the name of the type that declares it and its own name.
     private def invoked(context: Context, invocation: MethodInvocationTree): Option[(String, String)] =
       context.elementOf(invocation) match {
         case executable: ExecutableElement =>
@@ -78,9 +78,8 @@ object LintInternals {
         case _ => None
       }
 
-    /** The class an expression names by a class literal, or by a lookup of a constant name, when the JDK does not
-      * support it.
-      */
+    // The class an expression names by a class literal, or by a lookup of a constant name, when the JDK does not
+    // support it.
     private def classReason(context: Context, tree: ExpressionTree): Option[(String, String)] = tree match {
       case select: MemberSelectTree if select.getIdentifier.contentEquals("class") =>
         context.elementOf(select.getExpression) match {
@@ -156,7 +155,7 @@ object LintInternals {
     }
   }
 
-  /** The imports of a file, which name a package or a type the JDK does not support. */
+  // The imports of a file, which name a package or a type the JDK does not support.
   private object JdkImports extends Lint {
     val id               = LintId.JdkInternalApi.id
     val kinds: Set[Kind] = Set.empty[Tree.Kind]

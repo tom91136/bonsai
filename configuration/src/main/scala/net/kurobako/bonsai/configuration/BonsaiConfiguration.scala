@@ -201,7 +201,7 @@ object BonsaiConfiguration {
 
   private val NestingLimits = Seq("depth", "damping", "size")
 
-  /** The limits of the nesting rule the configuration names. */
+  // The limits of the nesting rule the configuration names.
   private def nesting(config: Config): Map[String, Int] =
     if (!config.hasPath("nesting")) Map.empty
     else {
@@ -222,7 +222,7 @@ object BonsaiConfiguration {
   ).map { case (kind, fields) => kind -> (fields ++ Set("files", "exclude", "level")) }
   private val TextLists = Set("words", "files", "exclude")
 
-  /** The manifest lines of the text rules: the exclusions, then each rule's fields by its index. */
+  // The manifest lines of the text rules: the exclusions, then each rule's fields by its index.
   private def texts(config: Config): Vector[String] = {
     def known(found: Set[String], keys: Set[String], where: String) =
       rejectUnknown(found -- keys, where, keys.toSeq.sorted)

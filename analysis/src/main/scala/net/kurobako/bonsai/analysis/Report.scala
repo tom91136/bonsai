@@ -139,7 +139,7 @@ object Report {
     (kept ++ records(lines, tag)).distinct.map(row => s"${row.key}\t${row.module}").mkString("", "\n", "\n")
   }
 
-  /** The findings of the compiler plugin are left out, as no baseline holds them back. */
+  // The findings of the compiler plugin are left out, as no baseline holds them back.
   private def records(lines: Vector[Line], tag: String): Vector[Row] =
     lines.filterNot(_.finding.rule.recorded).map { line =>
       val node = line.finding.node

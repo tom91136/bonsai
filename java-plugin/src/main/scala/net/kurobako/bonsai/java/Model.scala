@@ -919,9 +919,8 @@ object Model {
     }
   }
 
-  /** A text, escaped so that the format holds it whole: the characters that end a field, a list item or a line, the
-    * escape itself, and the surrogates that have no pair, which UTF-8 cannot encode.
-    */
+  // A text, escaped so that the format holds it whole: the characters that end a field, a list item or a line, the
+  // escape itself, and the surrogates that have no pair, which UTF-8 cannot encode.
   // The state is updated as the walk proceeds.
   @SuppressWarnings(Array("scalafix:DisableSyntax.var"))
   private def escape(value: String): String = {
@@ -962,7 +961,7 @@ object Model {
 
   private def needsEscape(char: Char): Boolean = replacement(char).isDefined || Character.isSurrogate(char)
 
-  /** A text the format held whole. */
+  // A text the format held whole.
   // The state is updated as the walk proceeds.
   @SuppressWarnings(Array("scalafix:DisableSyntax.var"))
   private def unescape(value: String): String = {

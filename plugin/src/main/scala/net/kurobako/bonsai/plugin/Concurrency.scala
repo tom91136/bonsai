@@ -14,9 +14,8 @@ private object Concurrency {
     Set(Check.BlockingCommonPool, Check.OrphanThread, Check.ReimplementedJoin, Check.UnboundedWait)
 }
 
-/** Reports blocking work handed to a shared pool sized for computation, waits with no limit, threads nothing stops, and
-  * an interruptible wait retried by hand where an uninterruptible one exists.
-  */
+// Reports blocking work handed to a shared pool sized for computation, waits with no limit, threads nothing stops, and
+// an interruptible wait retried by hand where an uninterruptible one exists.
 private class Concurrency(checks: Checks)(using Context) extends tpd.TreeTraverser {
   private val Thread        = Classes.required("java.lang.Thread")
   private val Future        = Classes.required("java.util.concurrent.Future")
@@ -151,7 +150,7 @@ private class Concurrency(checks: Checks)(using Context) extends tpd.TreeTravers
     }.map(_.span.start).toSet
   }
 
-  /** The name of a call that blocks its thread on IO, another thread, or time. */
+  // The name of a call that blocks its thread on IO, another thread, or time.
   private def blocking(application: tpd.Apply): Option[String] = {
     val symbol                     = application.fun.symbol
     val name                       = symbol.name.toString
@@ -259,9 +258,8 @@ private class Concurrency(checks: Checks)(using Context) extends tpd.TreeTravers
   private def executor(method: Symbol): Boolean = method.name.toString == "execute" &&
     method.allOverriddenSymbols.exists(overridden => overridden.owner == Executor || overridden.owner == Executing)
 
-  /** Futures that `invokeAll` returns, which it returns only once they are all complete: the values holding its result,
-    * and the parameters of the functions run over it.
-    */
+  // Futures that `invokeAll` returns, which it returns only once they are all complete: the values holding its result,
+  // and the parameters of the functions run over it.
   private def invoked(body: tpd.Tree): Set[Symbol] = body.filterSubTrees {
     case _: tpd.ValDef | _: tpd.Apply => true
     case _                            => false
@@ -296,7 +294,7 @@ private class Concurrency(checks: Checks)(using Context) extends tpd.TreeTravers
     case _                        => false
   }
 
-  /** Local threads used only through members other than those that stop them. */
+  // Local threads used only through members other than those that stop them.
   private def orphans(definition: tpd.DefDef): Unit = if (!executing.top && !executor(definition.symbol))
     definition.rhs.filterSubTrees {
       case value: tpd.ValDef =>

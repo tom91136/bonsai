@@ -12,9 +12,8 @@ private object Completions {
   val Checks: Set[Check] = Set(Check.SkippedCompletion)
 }
 
-/** Reports a `Deferred#complete` reachable only through the success or error handler of an effect that runs on a fiber
-  * of its own, since cancellation never runs those handlers and leaves the waiters of `get` waiting.
-  */
+// Reports a `Deferred#complete` reachable only through the success or error handler of an effect that runs on a fiber
+// of its own, since cancellation never runs those handlers and leaves the waiters of `get` waiting.
 private class Completions(checks: Checks)(using Context) extends tpd.TreeTraverser {
 
   private val Finalisers = Set("guaranteeCase", "bracketCase", "onCancel")
@@ -57,10 +56,9 @@ private class Completions(checks: Checks)(using Context) extends tpd.TreeTravers
     case _ => traverseChildren(tree)
   }
 
-  /** The effect `function` runs on a fiber of its own, either because it is passed to `start`, `supervise` or
-    * `background`, or because it reaches a constructor parameter that every construction here fills with such a
-    * function.
-    */
+  // The effect `function` runs on a fiber of its own, either because it is passed to `start`, `supervise` or
+  // `background`, or because it reaches a constructor parameter that every construction here fills with such a
+  // function.
   private def forked(function: tpd.Tree, argument: tpd.Tree)(using Context): Option[tpd.Tree] =
     Calls.selected(function).flatMap { select =>
       val name = select.name.toString
@@ -115,7 +113,7 @@ private class Completions(checks: Checks)(using Context) extends tpd.TreeTravers
       case _                  => false
     }
 
-  /** The `complete` calls reachable only from the handler of an error-handling call inside `effect`. */
+  // The `complete` calls reachable only from the handler of an error-handling call inside `effect`.
   private def completions(effect: tpd.Tree)(using Context): List[tpd.Tree] = {
     val found = mutable.ListBuffer.empty[tpd.Tree]
     effect.foreachSubTree {

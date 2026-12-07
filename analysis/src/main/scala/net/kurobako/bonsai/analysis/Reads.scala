@@ -14,9 +14,8 @@ import dotty.tools.dotc.core.Types.TypeTraverser
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-/** The reads of the fields of a case class that showing, comparing, hashing and bounding a value make, passed to `use`
-  * as uses of the fields.
-  */
+// The reads of the fields of a case class that showing, comparing, hashing and bounding a value make, passed to `use`
+// as uses of the fields.
 private[analysis] class Reads(symbols: Symbols, use: (Symbol, Option[Use]) => Context ?=> Unit) {
   import symbols.*
 

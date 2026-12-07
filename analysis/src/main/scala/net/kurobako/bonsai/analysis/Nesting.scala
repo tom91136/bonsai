@@ -104,7 +104,7 @@ object Nesting {
     }
   }
 
-  /** The immediate dominator of every node reachable from `root`, with -1 for the others. */
+  // The immediate dominator of every node reachable from `root`, with -1 for the others.
   private def dominators(successors: Array[Array[Int]], root: Int): Array[Int] = {
     @tailrec
     def depthFirst(stack: List[(Int, Int)], seen: Set[Int], finished: List[Int]): List[Int] = stack match {

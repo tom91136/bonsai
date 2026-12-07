@@ -6,9 +6,8 @@ import scalafix.v1.*
 
 private object DuplicateAnnotation {
 
-  /** Removes the tokens from `first` to `last` with the whitespace that would leave a gap: the whole line when they are
-    * alone on it, else the whitespace on one side.
-    */
+  // Removes the tokens from `first` to `last` with the whitespace that would leave a gap: the whole line when they are
+  // alone on it, else the whitespace on one side.
   private def remove(tokens: Vector[Token], first: Int, last: Int): Patch = {
     val start      = tokens.lastIndexWhere(!_.is[Token.HSpace], first - 1) + 1
     val end        = tokens.indexWhere(!_.is[Token.HSpace], last + 1)

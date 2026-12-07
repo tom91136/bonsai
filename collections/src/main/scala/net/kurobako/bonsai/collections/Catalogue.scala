@@ -3,7 +3,7 @@ package net.kurobako.bonsai.collections
 import Law.*
 import java.util.regex.Pattern
 
-/** The laws, in the order that breaks a tie between two of the same length. */
+// The laws, in the order that breaks a tie between two of the same length.
 private[collections] object Catalogue {
 
   private def sequence(kind: Kind): Boolean = kind.library && kind.ordered && !kind.single && !kind.keyed &&
@@ -139,9 +139,8 @@ private[collections] object Catalogue {
   private def comparison(hit: Hit, at: Int, equal: Boolean): Option[Arg.Comparison] =
     single(hit, at).flatMap(_.comparison).filter(_.equal == equal)
 
-  /** The constant of an equality test, or an inequality test, that `contains` takes on the receiver: any on a strict
-    * sequence, one the elements conform to on a hashed set.
-    */
+  // The constant of an equality test, or an inequality test, that `contains` takes on the receiver: any on a strict
+  // sequence, one the elements conform to on a hashed set.
   private def tested(hit: Hit, equal: Boolean): Option[String] =
     comparison(hit, 0, equal).filter(found =>
       strictReceiver(hit) || HashedSets(hit.receiver.name) && found.assignable
@@ -190,7 +189,7 @@ private[collections] object Catalogue {
     constantLaw(id, "find", render, hit => tested(hit, equal = true).filter(_ => HashedSets(hit.receiver.name)))
       .copy(idiom = false)
 
-  /** The keys of a hashed map searched for a constant, which `contains` of the map looks up. */
+  // The keys of a hashed map searched for a constant, which `contains` of the map looks up.
   private def keyTest(id: String, method: Search, wrap: String => String): Law = {
     def constant(hit: Hit) = comparison(hit, 1, method.equal).filter(_.assignable).map(_.constant)
     Law(
@@ -277,7 +276,7 @@ private[collections] object Catalogue {
     message = hit => s"$method then ${hit.method(1)} traverses every element; $into stops at the first match"
   )
 
-  /** `contains` of the one argument, negated when step `at` is the method `negated`. */
+  // `contains` of the one argument, negated when step `at` is the method `negated`.
   private def containsOf(at: Int, negated: String)(hit: Hit, receiver: String): String =
     s"${negation(hit.method(at) == negated)}$receiver.contains(${hit.args(0).head.text})"
 
@@ -308,7 +307,7 @@ private[collections] object Catalogue {
 
   private def separator(hit: Hit): String = hit.args(1).headOption.fold("\"\"")(_.text)
 
-  /** A law of the Java code only, whose steps the Java front end lowers to and whose rewrite is `render`. */
+  // A law of the Java code only, whose steps the Java front end lowers to and whose rewrite is `render`.
   private def javaOnly(
       id: String,
       pattern: Vector[Set[String]],
@@ -327,9 +326,8 @@ private[collections] object Catalogue {
     java = Some(Law.JavaForm(message, Some(render)))
   )
 
-  /** A stream of a collection searched for the elements equal to a constant, or the ones that differ from it, which
-    * `contains` of the collection looks up. A sorted collection compares by its comparator, so it is left out.
-    */
+  // A stream of a collection searched for the elements equal to a constant, or the ones that differ from it, which
+  // `contains` of the collection looks up. A sorted collection compares by its comparator, so it is left out.
   private def streamContains(id: String, matcher: StreamMatcher, wrap: String => String): Law = {
     def constant(hit: Hit) = comparison(hit, 1, matcher.equal).map(_.constant)
     val method             = Set(matcher.step)

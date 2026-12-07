@@ -3,7 +3,7 @@ package net.kurobako.bonsai.lifting
 import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.core.Contexts.Context
 
-/** The source text of trees. */
+// The source text of trees.
 private[lifting] object Texts {
   def source(tree: tpd.Tree)(using Context): Option[String] = {
     val position = tree.sourcePos

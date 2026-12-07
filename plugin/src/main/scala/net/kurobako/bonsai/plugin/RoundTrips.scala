@@ -13,11 +13,10 @@ private object RoundTrips {
   val Checks: Set[Check] = Set(Check.StringRoundTrip)
 }
 
-/** Reports a string built by an interpolation and parsed back, in the same method, by a pattern interpolation with the
-  * same parts, when the strings the pattern matches come from the interpolation through values of the method. The
-  * values the string was built from are at hand, so parsing it only recovers them. A pattern over strings from
-  * elsewhere is left alone.
-  */
+// Reports a string built by an interpolation and parsed back, in the same method, by a pattern interpolation with the
+// same parts, when the strings the pattern matches come from the interpolation through values of the method. The
+// values the string was built from are at hand, so parsing it only recovers them. A pattern over strings from
+// elsewhere is left alone.
 private class RoundTrips(checks: Checks)(using Context) {
   private case class Render(scope: Symbol, parts: List[String], tree: tpd.Tree)
   private case class Parse(scope: Symbol, parts: List[String], tree: tpd.Tree, source: tpd.Tree)

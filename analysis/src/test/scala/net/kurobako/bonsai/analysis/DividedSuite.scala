@@ -69,7 +69,7 @@ class DividedSuite extends AnalysisSuite {
     )
   }
 
-  /** The sources `module` compiles, those not `own` shared with the other compiles of `base`, as a build lists them. */
+  // The sources `module` compiles, those not `own` shared with the other compiles of `base`, as a build lists them.
   private def listed(
       directory: Path,
       base: String,

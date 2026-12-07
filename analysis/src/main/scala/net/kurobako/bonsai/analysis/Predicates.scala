@@ -66,7 +66,7 @@ object Predicates {
           }
       }
 
-  /** The value of a numeric literal or constant reference. */
+  // The value of a numeric literal or constant reference.
   private def number(tree: tpd.Tree)(using Context): Option[BigDecimal] = {
     val constant = tree match {
       case tpd.Literal(value) => Some(value)
@@ -81,7 +81,7 @@ object Predicates {
     }
   }
 
-  /** The name of an enum case or case object a tree refers to. */
+  // The name of an enum case or case object a tree refers to.
   private def singleton(tree: tpd.Tree)(using Context): Option[String] = {
     val symbol = tree.symbol
     Option.when(

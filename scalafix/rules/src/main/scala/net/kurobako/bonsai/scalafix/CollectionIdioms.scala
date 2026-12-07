@@ -21,7 +21,7 @@ class CollectionIdioms extends SemanticRule("CollectionIdioms") {
 
   private val Mirrored = Map("<" -> ">", ">" -> "<", "<=" -> ">=", ">=" -> "<=", "==" -> "==", "!=" -> "!=")
 
-  /** The receiver, operator and literal of a comparison of a size with an integer, read with the size on the left. */
+  // The receiver, operator and literal of a comparison of a size with an integer, read with the size on the left.
   private def sizeComparison(term: Term)(using SemanticDocument): Option[(Term, String, Int)] = term match {
     case comparison: Term.ApplyInfix =>
       (comparison.lhs, comparison.op.value, comparison.argClause.values) match {
@@ -39,7 +39,7 @@ class CollectionIdioms extends SemanticRule("CollectionIdioms") {
   private def sizeComparison(term: Term, operator: String)(using SemanticDocument): Option[(Term, Int)] =
     sizeComparison(term).collect { case (receiver, `operator`, value) => receiver -> value }
 
-  /** The receiver of a test for emptiness, and whether the test holds when it is empty. */
+  // The receiver of a test for emptiness, and whether the test holds when it is empty.
   private def emptinessTest(term: Term)(using SemanticDocument): Option[(Term, Boolean)] = term match {
     case test @ Term.Select(receiver, Term.Name(name @ ("isEmpty" | "nonEmpty"))) if sizeMethod(test) =>
       Some(receiver -> (name == "isEmpty"))
@@ -85,7 +85,7 @@ class CollectionIdioms extends SemanticRule("CollectionIdioms") {
       case _                            => false
     }
 
-  /** The number of disjuncts in `x.size >= n && (x.size == m || ...)` when every `m` is at least `n`. */
+  // The number of disjuncts in `x.size >= n && (x.size == m || ...)` when every `m` is at least `n`.
   private def impliedBound(conjunction: Term.ApplyInfix)(using SemanticDocument): Option[Int] =
     (conjunction.op.value, conjunction.argClause.values) match {
       case ("&&", List(rhs)) => sizeComparison(conjunction.lhs, ">=").flatMap { (receiver, lower) =>
@@ -103,7 +103,7 @@ class CollectionIdioms extends SemanticRule("CollectionIdioms") {
     case other => List(other)
   }
 
-  /** Whether a whole chain of `||` or `&&` tests one stable collection for emptiness and for the opposite. */
+  // Whether a whole chain of `||` or `&&` tests one stable collection for emptiness and for the opposite.
   private def complementary(chain: Term.ApplyInfix, operator: String)(using SemanticDocument): Boolean =
     !chain.parent.exists {
       case outer: Term.ApplyInfix => outer.op.value == operator

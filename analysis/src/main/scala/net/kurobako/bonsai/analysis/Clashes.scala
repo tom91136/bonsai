@@ -9,18 +9,17 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Try
 import scala.util.Using
 
-/** Names the compiler cannot hold together: it enters every top-level class beside an object of its name, and refuses a
-  * package of that name in the same package, so a build where one module or library has the class and an unrelated one
-  * the package is unreadable in a single run. The modules' own outputs are searched for such pairs before the read, as
-  * the read completes all of them; a library is searched only for the names the compiler reports, as it completes the
-  * packages it needs alone. Such a build is divided into runs of modules that hold no such pair, each closed under the
-  * modules that depend on its members.
-  *
-  * A class that two modules which are not platform twins both define is held apart likewise: the compiler resolves it
-  * to one copy, and a caller compiled against the other loses the calls it makes into it. Libraries are not searched
-  * for such copies, as shaded and split ones are common and the compiler reads them alike. Where one module needs both
-  * copies they are read together, as they cannot be read apart.
-  */
+// Names the compiler cannot hold together: it enters every top-level class beside an object of its name, and refuses a
+// package of that name in the same package, so a build where one module or library has the class and an unrelated one
+// the package is unreadable in a single run. The modules' own outputs are searched for such pairs before the read, as
+// the read completes all of them; a library is searched only for the names the compiler reports, as it completes the
+// packages it needs alone. Such a build is divided into runs of modules that hold no such pair, each closed under the
+// modules that depend on its members.
+//
+// A class that two modules which are not platform twins both define is held apart likewise: the compiler resolves it
+// to one copy, and a caller compiled against the other loses the calls it makes into it. Libraries are not searched
+// for such copies, as shaded and split ones are common and the compiler reads them alike. Where one module needs both
+// copies they are read together, as they cannot be read apart.
 private[analysis] object Clashes {
 
   private case class Holding(classes: Set[String], packages: Set[String]) {
@@ -124,13 +123,12 @@ private[analysis] object Clashes {
 
   private def version(numbers: Vector[BigInt]): String = numbers.mkString(".")
 
-  /** The compiles in groups where the newest version of each artifact any member takes resolves every class and member
-    * the classes of each member on another version reference as that version does, so a read of the group takes the
-    * newest. Compiles on versions that resolve them otherwise are rivals and read apart; as each member agrees with the
-    * holder of the newest version, a group of compiles that agree pairwise agrees as a whole. The compiles in `tied`
-    * are kept together and those without outputs, `fixed`, in the first, which the compiles with the fewest rivals join
-    * first.
-    */
+  // The compiles in groups where the newest version of each artifact any member takes resolves every class and member
+  // the classes of each member on another version reference as that version does, so a read of the group takes the
+  // newest. Compiles on versions that resolve them otherwise are rivals and read apart; as each member agrees with the
+  // holder of the newest version, a group of compiles that agree pairwise agrees as a whole. The compiles in `tied`
+  // are kept together and those without outputs, `fixed`, in the first, which the compiles with the fewest rivals join
+  // first.
   private def apartByVersion(
       readings: Readings,
       everything: Set[Output.Part],

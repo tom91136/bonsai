@@ -14,10 +14,9 @@ import dotty.tools.dotc.core.Types.TypeRef
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-/** The type tests the private `Any` helpers of a unit make, the rows its callers pass, and how values reach the
-  * helpers. A method with an `Any` or `Product` parameter has its call sites recorded wherever the build calls it, so
-  * that the rules can join what one unit sees of a call with what another sees of its definition.
-  */
+// The type tests the private `Any` helpers of a unit make, the rows its callers pass, and how values reach the
+// helpers. A method with an `Any` or `Product` parameter has its call sites recorded wherever the build calls it, so
+// that the rules can join what one unit sees of a call with what another sees of its definition.
 private[analysis] class TypeTestObserver(symbols: Symbols, lines: Lines)(using Context) {
   import symbols.*
 
@@ -142,7 +141,7 @@ private[analysis] class TypeTestObserver(symbols: Symbols, lines: Lines)(using C
     }
   }
 
-  /** The matches of a method's body whose selector is its `Any` parameter, and the matches inside their branches. */
+  // The matches of a method's body whose selector is its `Any` parameter, and the matches inside their branches.
   private def matches(tree: tpd.Tree, parameter: Symbol): Vector[tpd.CaseDef] = tree match {
     case tpd.Match(selector, cases) if Calls.peel(selector).symbol == parameter =>
       cases.toVector ++ cases.toVector.flatMap(branch => matches(branch.body, parameter))
@@ -206,14 +205,14 @@ private[analysis] class TypeTestObserver(symbols: Symbols, lines: Lines)(using C
       .getOrElse(TypeTests.Origin.Unknown)
   }
 
-  /** A row whose type and fields the rule can name, recorded for the findings that join the units. */
+  // A row whose type and fields the rule can name, recorded for the findings that join the units.
   private def named(tree: tpd.Tree): Option[TypeTests.Origin] =
     row(tree).map { found =>
       rows += found: Unit
       TypeTests.Origin.Rows(found.name)
     }
 
-  /** The `productElement` of a `Product` parameter, whose value is an element of that product. */
+  // The `productElement` of a `Product` parameter, whose value is an element of that product.
   private def element(tree: tpd.Tree): Option[TypeTests.Origin] = tree match {
     case application: tpd.Apply if application.args.sizeIs == 1 =>
       Calls.selected(application.fun) match {
@@ -264,7 +263,7 @@ private[analysis] class TypeTestObserver(symbols: Symbols, lines: Lines)(using C
     }
   }
 
-  /** The classes a type names, itself and its type arguments, or nothing when one of them has no class. */
+  // The classes a type names, itself and its type arguments, or nothing when one of them has no class.
   private def atoms(tpe: Type, depth: Int = 0): Option[Vector[TypeTests.Atom]] =
     if (depth > MaxDepth) None
     else
@@ -298,7 +297,7 @@ private[analysis] class TypeTestObserver(symbols: Symbols, lines: Lines)(using C
 
   private def canonical(name: String): String = Boxed.getOrElse(name, name)
 
-  /** The runtime types of a type that is final, a module, or a sealed hierarchy all of whose leaves are, or nothing. */
+  // The runtime types of a type that is final, a module, or a sealed hierarchy all of whose leaves are, or nothing.
   private def closed(tpe: Type, depth: Int = 0): Option[Vector[TypeTests.Atom]] =
     if (depth > MaxDepth) None
     else
@@ -328,7 +327,7 @@ private[analysis] class TypeTestObserver(symbols: Symbols, lines: Lines)(using C
     else if (child.isTerm) singleton(child)
     else None
 
-  /** A singleton enum value or case object, whose declared type names every class its value derives from. */
+  // A singleton enum value or case object, whose declared type names every class its value derives from.
   private def singleton(child: Symbol): Option[Vector[TypeTests.Atom]] = {
     val atoms = components(child.info.widenDealias).map(part => atom(part))
     if (atoms.exists(_.isEmpty)) None

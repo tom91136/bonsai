@@ -13,9 +13,8 @@ private object JdkInternals {
   val Checks: Set[Check] = Set(Check.JdkInternal)
 }
 
-/** The uses of JDK types and members that the JDK does not support, named in the code or by a lookup of a constant
-  * name.
-  */
+// The uses of JDK types and members that the JDK does not support, named in the code or by a lookup of a constant
+// name.
 private class JdkInternals(checks: Checks) extends tpd.TreeTraverser {
 
   private val Advice = "a suppression should name the supported alternative or the JDK versions it is keyed on"
@@ -86,7 +85,7 @@ private class JdkInternals(checks: Checks) extends tpd.TreeTraverser {
 
   private def constantName(arguments: List[tpd.Tree]): Option[String] = arguments.headOption.flatMap(constantOf(_))
 
-  /** The class a receiver names, by a class literal or a lookup of a constant name, and why it is unsupported. */
+  // The class a receiver names, by a class literal or a lookup of a constant name, and why it is unsupported.
   private def receiver(tree: tpd.Tree)(using Context): Option[(String, String)] = tree match {
     case tpd.TypeApply(function, List(argument)) if function.symbol.name.toString == "classOf" =>
       val symbol = argument.tpe.typeSymbol
@@ -96,7 +95,7 @@ private class JdkInternals(checks: Checks) extends tpd.TreeTraverser {
     case _ => None
   }
 
-  /** The member a lookup of a class names, with the class it is in and the reason the class is unsupported. */
+  // The member a lookup of a class names, with the class it is in and the reason the class is unsupported.
   private def lookup(function: tpd.Tree, arguments: List[tpd.Tree])(using Context): Option[(String, String, String)] =
     function match {
       case tpd.Select(qualifier, _)

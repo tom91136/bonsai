@@ -29,7 +29,7 @@ object CloneCost {
   /** The most units of such a body. */
   val MaximumHelper: Int = 120
 
-  /** The most statements in a run reported as a copy. */
+  // The most statements in a run reported as a copy.
   private val MaximumWindow: Int = 20
 
   /** The runs of statements, given the cost of each, that are worth reporting as copies: every run of two or more

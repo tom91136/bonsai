@@ -44,22 +44,20 @@ object JavaLints {
         Found(lint, candidate.module, candidate.scope, candidate.generated)
     }
 
-  /** The rules of the lints, by the id of the lint, which the rule of a lint carries; a lint no rule carries is one the
-    * plugin found and the analysis does not know yet.
-    */
+  // The rules of the lints, by the id of the lint, which the rule of a lint carries; a lint no rule carries is one the
+  // plugin found and the analysis does not know yet.
   private val rules: Map[String, Finding.Rule] =
     Finding.Rule.values.collect { case rule if LintId.ids(rule.id) => rule.id -> rule }.toMap
 
-  /** The lints whose inspection the IDE reports as a weak warning, so that their findings inform without failing. */
+  // The lints whose inspection the IDE reports as a weak warning, so that their findings inform without failing.
   private val informational: Set[String] = Set(LintId.ExtractMethod.id, LintId.LoggingSimilar.id)
 
   /** The findings of the lints, on the nodes of the types that hold the code they are of. */
   def findings(founds: Vector[Found], nodes: Map[String, Node]): Vector[Finding] =
     founds.flatMap(found => finding(found, nodes))
 
-  /** The finding of a lint, which the rule of the lint names, or nothing when no rule carries the id of the lint or the
-    * type that holds it is not in the build.
-    */
+  // The finding of a lint, which the rule of the lint names, or nothing when no rule carries the id of the lint or the
+  // type that holds it is not in the build.
   private def finding(found: Found, nodes: Map[String, Node]): Option[Finding] = {
     val lint = found.lint
     for {
@@ -73,9 +71,8 @@ object JavaLints {
     )
   }
 
-  /** The node the finding of a lint is reported on: the node of the type that holds the code, with the place the lint
-    * is in, or a node of the file itself when the lint is of the file.
-    */
+  // The node the finding of a lint is reported on: the node of the type that holds the code, with the place the lint
+  // is in, or a node of the file itself when the lint is of the file.
   private def nodeOf(found: Found, nodes: Map[String, Node]): Option[Node] = {
     val lint = found.lint
     if (lint.owner.isEmpty)
@@ -92,7 +89,7 @@ object JavaLints {
     else nodes.get(lint.owner).map(node => node.copy(source = lint.path, line = lint.line))
   }
 
-  /** The detail of the finding, which names the method the lint is in, when it is in one. */
+  // The detail of the finding, which names the method the lint is in, when it is in one.
   private def detail(lint: JavaModel.Lint): String =
     if (lint.method.isEmpty) lint.detail else s"${Finding.short(lint.method)}: ${lint.detail}"
 }

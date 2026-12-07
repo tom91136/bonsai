@@ -26,7 +26,7 @@ object LintOptionals {
 
   private val Getters = Set("get", "getAsInt", "getAsLong", "getAsDouble")
 
-  /** A call of `Optional.get()` that the code does not guard with a check that the value is present. */
+  // A call of `Optional.get()` that the code does not guard with a check that the value is present.
   private object Get extends Lint {
     val id               = LintId.OptionalGet.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -42,7 +42,7 @@ object LintOptionals {
     }
   }
 
-  /** An `isPresent` check whose branch calls `get`, which a functional expression states in one step. */
+  // An `isPresent` check whose branch calls `get`, which a functional expression states in one step.
   private object IsPresent extends Lint {
     val id               = LintId.OptionalIsPresent.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -73,7 +73,7 @@ object LintOptionals {
     }
   }
 
-  /** The receiver of a call of one of the methods, when it is an optional. */
+  // The receiver of a call of one of the methods, when it is an optional.
   private def receiver(context: Context, invocation: MethodInvocationTree, methods: Set[String]): Option[Tree] =
     invocation.getMethodSelect match {
       case select: MemberSelectTree
@@ -83,7 +83,7 @@ object LintOptionals {
       case _ => None
     }
 
-  /** Whether the type of the tree is one of the optionals of the standard library. */
+  // Whether the type of the tree is one of the optionals of the standard library.
   private def optional(context: Context, tree: Tree): Boolean =
     context.mirrorOf(tree)
       .flatMap {
@@ -96,7 +96,7 @@ object LintOptionals {
       }
       .exists(Optionals)
 
-  /** Whether the expression checks that the optional whose text is `value` is present, in the branch the code is in. */
+  // Whether the expression checks that the optional whose text is `value` is present, in the branch the code is in.
   private def guarded(context: Context, value: String): Boolean =
     context.ancestors.exists {
       case ifTree: IfTree =>
@@ -112,8 +112,7 @@ object LintOptionals {
       case _ => false
     } || earlyExit(context, value)
 
-  /** Whether the expression, once it evaluated to `outcome`, shows that the optional whose text is `value` is present.
-    */
+  // Whether the expression, once it evaluated to `outcome`, shows that the optional whose text is `value` is present.
   private def present(expression: ExpressionTree, outcome: Boolean, value: String): Boolean = expression match {
     case parenthesized: ParenthesizedTree => present(parenthesized.getExpression, outcome, value)
     case unary: UnaryTree if unary.getKind == Tree.Kind.LOGICAL_COMPLEMENT =>
@@ -135,7 +134,7 @@ object LintOptionals {
     case _ => false
   }
 
-  /** Whether a statement before the code checks that the optional is present and leaves the method when it is not. */
+  // Whether a statement before the code checks that the optional is present and leaves the method when it is not.
   private def earlyExit(context: Context, value: String): Boolean =
     context.ancestors.collectFirst { case block: BlockTree => block }.exists { block =>
       val statements = block.getStatements.asScala.toVector
@@ -153,7 +152,7 @@ object LintOptionals {
         }
     }
 
-  /** Whether the statement always leaves the code it is in. */
+  // Whether the statement always leaves the code it is in.
   private def exits(statement: StatementTree): Boolean = statement match {
     case _: ReturnTree | _: ThrowTree | _: BreakTree | _: ContinueTree => true
     case block: BlockTree => block.getStatements.asScala.lastOption.exists(exits(_))
@@ -162,7 +161,7 @@ object LintOptionals {
     case _ => false
   }
 
-  /** Whether the branch leaves the loop, which a functional expression of the optional cannot do. */
+  // Whether the branch leaves the loop, which a functional expression of the optional cannot do.
   private def leavesLoop(branch: StatementTree): Boolean =
     Scan.exists(branch) {
       case exit: BreakTree    => exit.label.nonEmpty
@@ -181,7 +180,7 @@ object LintOptionals {
     case _                                       => false
   }
 
-  /** Whether the code of the branch calls a getter of the optional whose text is `value`. */
+  // Whether the code of the branch calls a getter of the optional whose text is `value`.
   private def called(branch: Tree, value: String): Boolean =
     Scan.exists(branch) {
       case node: MethodInvocationTree =>
@@ -193,7 +192,7 @@ object LintOptionals {
         }
     }
 
-  /** The getter the branch calls, which the detail names. */
+  // The getter the branch calls, which the detail names.
   private def getter(context: Context, value: String): String =
     context.ancestors.view.collectFirst {
       case method: MethodTree =>
@@ -208,7 +207,7 @@ object LintOptionals {
     case _ => None
   }
 
-  /** Whether the source of the code lies within the source of the tree. */
+  // Whether the source of the code lies within the source of the tree.
   private def within(context: Context, tree: Tree): Boolean =
     position(context, context.tree).exists { (from, to) =>
       position(context, tree).exists((start, end) => from >= start && to <= end)

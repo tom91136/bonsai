@@ -44,7 +44,7 @@ private[analysis] object Symbols {
     parent.children.map(child => if (child.isTerm) child.moduleClass else child)
 }
 
-/** The nodes of the build that its symbols name, and the references between them. */
+// The nodes of the build that its symbols name, and the references between them.
 private[analysis] class Symbols(
     outputs: Vector[Output],
     entries: Map[String, Output],

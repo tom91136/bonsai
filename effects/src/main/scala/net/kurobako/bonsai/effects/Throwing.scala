@@ -7,7 +7,7 @@ object Throwing {
     case JVM, JS, Native
   }
 
-  /** Calls matching each pattern throw the listed exceptions for a failure their callers are expected to handle. */
+  // Calls matching each pattern throw the listed exceptions for a failure their callers are expected to handle.
   private val Throws: Map[String, List[String]] = Map(
     """java\.time\..*\.parse"""                          -> List("java.time.format.DateTimeParseException"),
     """java\.lang\.(Integer|Long|Short|Byte)\.parse.*""" -> List("java.lang.NumberFormatException"),
@@ -18,7 +18,7 @@ object Throwing {
     """ujson(\.package)?\.read""" -> List("upickle.core.TraceVisitor.TraceException", "ujson.ParsingFailedException")
   )
 
-  /** Calls whose exceptions depend on the platform, such as HTTP clients over each platform's own transport. */
+  // Calls whose exceptions depend on the platform, such as HTTP clients over each platform's own transport.
   private val Varying: Map[String, Map[Platform, List[String]]] = Map(
     """sttp\.client4\..*\.send""" -> Map(
       Platform.JVM    -> List("sttp.client4.SttpClientException"),

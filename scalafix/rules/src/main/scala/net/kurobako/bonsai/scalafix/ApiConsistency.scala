@@ -21,9 +21,8 @@ class ApiConsistency extends SyntacticRule("ApiConsistency") {
   private def common[K](variants: Map[K, List[Use]]): Option[(K, List[Use])] =
     variants.maxByOption(_._2.size).filter(_._2.size >= MinimumAgreeing)
 
-  /** Parameters of the public, non-overloaded, non-overriding methods of a type that, under one name, take a type or a
-    * default that only one method uses while several others agree on another.
-    */
+  // Parameters of the public, non-overloaded, non-overriding methods of a type that, under one name, take a type or a
+  // default that only one method uses while several others agree on another.
   private def parameters(template: Template, owner: String): Patch = {
     val methods = definitions.members(template).collect {
       case method: Defn.Def if definitions.public(method.mods) && !definitions.has[Mod.Override](method.mods) => method

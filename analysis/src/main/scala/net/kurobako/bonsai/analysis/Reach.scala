@@ -52,9 +52,8 @@ object Reach {
       entered: Set[Root]
   )
 
-  /** Links the classes of a build to the graphs read from its sources. Every graph enters all the tests of the build,
-    * so the walk from them runs once and each link continues from a copy of it.
-    */
+  // Links the classes of a build to the graphs read from its sources. Every graph enters all the tests of the build,
+  // so the walk from them runs once and each link continues from a copy of it.
   private[analysis] class Linker(manifest: Manifest, world: ClassWorld) {
     private lazy val classes = classesOf(outputsOf(manifest))
 
@@ -175,7 +174,7 @@ object Reach {
     Survey(dead, tested, every, main)
   }
 
-  /** The classes a method of a class without TASTy names: those it calls, creates a lambda of, and reads fields of. */
+  // The classes a method of a class without TASTy names: those it calls, creates a lambda of, and reads fields of.
   private def referenced(method: Method): Set[String] =
     method.invocations.map(_.owner).toSet ++ method.lambdas.flatMap(lambda => lambda.interface +: lambda.markers) ++
       method.fields.flatMap(access => access.owner +: typeNames(Type.getType(access.descriptor))) ++

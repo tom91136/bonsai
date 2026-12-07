@@ -110,7 +110,7 @@ object Axioms {
     "reset"
   )
 
-  /** Whether `name` writes an atomic, beside the mutators every receiver has. */
+  // Whether `name` writes an atomic, beside the mutators every receiver has.
   private def updates(name: String): Boolean = Updates.exists(name.startsWith(_))
 
   // Owners whose methods act on the world, or read it, beside pure path arithmetic.
@@ -304,7 +304,7 @@ object Axioms {
     "java.nio.file.attribute."
   )
 
-  /** Classes whose instances change as they are used, which the receiver decides for. */
+  // Classes whose instances change as they are used, which the receiver decides for.
   private val Stateful: Vector[String] = Vector(
     "scala.collection.mutable.Iterable",
     "scala.collection.mutable.Builder",
@@ -324,7 +324,7 @@ object Axioms {
   // Owners of the methods the receiver decides for; a subclass's own methods have effects of their own.
   private val Declaring: Vector[String] = Vector("scala.collection.", "scala.Array", "java.")
 
-  /** Classes that write to a stream. */
+  // Classes that write to a stream.
   private val Outputs: Vector[String] = Vector("java.io.OutputStream", "java.io.Writer")
 
   /** The effects of `call`; those of a constructor are in its body. */

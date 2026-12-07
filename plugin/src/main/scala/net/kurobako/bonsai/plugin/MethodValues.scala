@@ -11,10 +11,9 @@ private object MethodValues {
   val Checks: Set[Check] = Set(Check.MethodValue)
 }
 
-/** Reports a method passed as an argument that the compiler eta expands, so that nothing written shows how many
-  * arguments it takes, and writes the placeholders in. A qualifier the expansion evaluates once, and the parameter
-  * lists of a curried method, have no placeholder spelling that means the same, so those are only reported.
-  */
+// Reports a method passed as an argument that the compiler eta expands, so that nothing written shows how many
+// arguments it takes, and writes the placeholders in. A qualifier the expansion evaluates once, and the parameter
+// lists of a curried method, have no placeholder spelling that means the same, so those are only reported.
 private class MethodValues(checks: Checks)(using Context) {
   private val text = Edits.source
 

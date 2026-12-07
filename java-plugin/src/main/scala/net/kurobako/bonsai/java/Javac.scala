@@ -9,7 +9,7 @@ import javax.lang.model.element.TypeElement
 import javax.lang.model.element.VariableElement
 import javax.lang.model.util.Elements
 
-/** What javac leaves out, which it gives as null, read as `Option` so that the lints never see a null. */
+// What javac leaves out, which it gives as null, read as `Option` so that the lints never see a null.
 private object Javac {
 
   extension (tree: VariableTree) {

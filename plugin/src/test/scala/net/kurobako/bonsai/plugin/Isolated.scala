@@ -17,7 +17,7 @@ object Isolated {
   /** The jar of the plugin the tests run with. */
   def jar: Path = Path.of(sys.props("bonsai.plugin.jar"))
 
-  /** The entries of the test classpath that are not the plugin or what the plugin bundles. */
+  // The entries of the test classpath that are not the plugin or what the plugin bundles.
   private def entries: Array[java.net.URL] =
     sys.props("bonsai.plugin.classpath")
       .split(java.io.File.pathSeparator)

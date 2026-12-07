@@ -21,12 +21,12 @@ import scala.jdk.CollectionConverters.*
 @SuppressWarnings(Array("bonsai:anonymous-allocation", "scalafix:DisableSyntax.var"))
 object Linter {
 
-  /** The line a finding is on, which is the one of its offset, or the one of its code. */
+  // The line a finding is on, which is the one of its offset, or the one of its code.
   private def line(trees: Trees, unit: CompilationUnitTree, finding: Found): Int =
     if (finding.offset >= 0) unit.getLineMap.getLineNumber(finding.offset).toInt
     else line(trees, unit, finding.at)
 
-  /** The line the code of a tree is on. */
+  // The line the code of a tree is on.
   private def line(trees: Trees, unit: CompilationUnitTree, tree: Tree): Int = {
     // a method is placed on the line of its result type, which is where its name is, as its annotations and modifiers
     // may be on lines above it
@@ -39,7 +39,7 @@ object Linter {
     if (offset < 0) 0 else unit.getLineMap.getLineNumber(offset).toInt
   }
 
-  /** The release the build names among the lints it enables, as `release=11`. */
+  // The release the build names among the lints it enables, as `release=11`.
   private def release(enabled: Set[String]): Option[Int] =
     enabled.collectFirst {
       case setting if setting.startsWith("release=") => setting.drop("release=".length).toIntOption
@@ -48,7 +48,7 @@ object Linter {
 
   private val NoInspectionPattern = """(?://|\*)\s*noinspection\s+([^\r\n*]+)""".r
 
-  /** The suppressions declared by `//noinspection <names>` comments in the compilation unit. */
+  // The suppressions declared by `//noinspection <names>` comments in the compilation unit.
   private def noinspections(compilation: CompilationUnitTree): Map[Int, Set[String]] = {
     val charContent = Option(compilation.getSourceFile).map { sf =>
       try sf.getCharContent(true).toString
@@ -83,7 +83,7 @@ object Linter {
     }
   }
 
-  /** The findings of the lints in the code of a type. */
+  // The findings of the lints in the code of a type.
   private def walk(
       trees: Trees,
       elements: Elements,
@@ -174,7 +174,7 @@ object Linter {
     found.toVector
   }
 
-  /** The lints of the code of a type, which the compiler attributes one type at a time. */
+  // The lints of the code of a type, which the compiler attributes one type at a time.
   private val ClassLints: Vector[Lint] =
     LintBugs.All ++
       LintRedundant.All ++
@@ -191,14 +191,14 @@ object Linter {
       LintReflection.All ++
       LintInternals.All
 
-  /** The lints of each kind of tree, so that the walk asks only the lints that read the tree. */
+  // The lints of each kind of tree, so that the walk asks only the lints that read the tree.
   private val byKind: Map[Tree.Kind, Vector[Lint]] =
     ClassLints.flatMap(lint => lint.kinds.map(kind => kind -> lint)).groupBy(_._1).view.mapValues(_.map(_._2)).toMap
 
-  /** The lints of the file as a whole, which the compiler reads once. */
+  // The lints of the file as a whole, which the compiler reads once.
   private val FileLints: Vector[Lint] = LintRedundant.FileLints ++ LintLogging.All ++ LintInternals.FileLints
 
-  /** The kinds of tree that hold a type, which the finding of a lint is placed on. */
+  // The kinds of tree that hold a type, which the finding of a lint is placed on.
   private val Owners: Set[Tree.Kind] =
     Set(Tree.Kind.CLASS, Tree.Kind.INTERFACE, Tree.Kind.ENUM, Tree.Kind.RECORD, Tree.Kind.ANNOTATION_TYPE)
 
@@ -273,7 +273,7 @@ class Linter(trees: Trees, elements: Elements, types: Types, enabled: Set[String
       }.toVector
     }
 
-  /** The checks every top-level type of the file suppresses, which an import takes as it cannot carry an annotation. */
+  // The checks every top-level type of the file suppresses, which an import takes as it cannot carry an annotation.
   private def declarations(compilation: CompilationUnitTree): Set[String] = {
     val root = TreePath(compilation)
     compilation.getTypeDecls.asScala.toVector.collect { case tree: ClassTree =>

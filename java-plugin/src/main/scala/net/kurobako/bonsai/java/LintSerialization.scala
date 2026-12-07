@@ -17,7 +17,7 @@ object LintSerialization {
   /** The lints of the serialization. */
   val All: Vector[Lint] = Vector(MissingSerialVersionUid, MissingSerialAnnotation)
 
-  /** A serial version field that can carry the `@Serial` annotation. */
+  // A serial version field that can carry the `@Serial` annotation.
   private object MissingSerialAnnotation extends Lint {
     val id               = LintId.MissingSerialAnnotation.id
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
@@ -38,7 +38,7 @@ object LintSerialization {
     }
   }
 
-  /** A type that is serialized and does not name the version of its form. */
+  // A type that is serialized and does not name the version of its form.
   private object MissingSerialVersionUid extends Lint {
     val id               = LintId.MissingSerialVersionUid.id
     val kinds: Set[Kind] = Set(Tree.Kind.CLASS, Tree.Kind.ENUM, Tree.Kind.RECORD)

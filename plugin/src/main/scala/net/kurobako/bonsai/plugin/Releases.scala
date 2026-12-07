@@ -12,9 +12,8 @@ private object Releases {
   val Checks: Set[Check] = Set(Check.DroppedFinaliser)
 }
 
-/** Reports a call of `Resource#allocated` whose release action is lost: when only the first component of its pair is
-  * projected, the second component is bound to a wildcard, or the pair is dropped after the allocation has run.
-  */
+// Reports a call of `Resource#allocated` whose release action is lost: when only the first component of its pair is
+// projected, the second component is bound to a wildcard, or the pair is dropped after the allocation has run.
 private class Releases(checks: Checks)(using Context) extends tpd.TreeTraverser {
 
   private val Unwrapping = Set("run", "unsafeRunSync", "unsafeRunTimed")
@@ -42,9 +41,8 @@ private class Releases(checks: Checks)(using Context) extends tpd.TreeTraverser 
     case _ => traverseChildren(tree)
   }
 
-  /** Whether `function` is a call on the pair `allocated` returns whose lambda destructures the second component to a
-    * wildcard, as `for ((value, _) <- resource.allocated)` does.
-    */
+  // Whether `function` is a call on the pair `allocated` returns whose lambda destructures the second component to a
+  // wildcard, as `for ((value, _) <- resource.allocated)` does.
   private def bound(function: tpd.Tree, argument: tpd.Tree)(using Context): Boolean =
     Calls.selected(function).exists { select =>
       Binding(select.name.toString) && allocated(select.qualifier).isDefined && Calls.lambda(argument).exists {
@@ -79,7 +77,7 @@ private class Releases(checks: Checks)(using Context) extends tpd.TreeTraverser 
     case _                   => false
   }
 
-  /** The `allocated` call whose pair `tree` yields, through an effect's run method and implicit arguments only. */
+  // The `allocated` call whose pair `tree` yields, through an effect's run method and implicit arguments only.
   private def allocated(tree: tpd.Tree)(using Context): Option[tpd.Tree] = {
     val bare = Calls.unconverted(Calls.peelInlined(tree))
     Calls.selected(bare).filter(select => resource(select.symbol)).orElse {

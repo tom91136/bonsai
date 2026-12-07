@@ -154,7 +154,7 @@ private[analysis] object ClassFiles {
     s"$binary.$simple$dropped"
   }
 
-  /** Marks the class files of Scala 3 code, which TASTy describes better than the bytecode does. */
+  // Marks the class files of Scala 3 code, which TASTy describes better than the bytecode does.
   private object TastyAttribute extends Attribute("TASTY")
 
   private val LambdaMetafactoryOwner = "java/lang/invoke/LambdaMetafactory"

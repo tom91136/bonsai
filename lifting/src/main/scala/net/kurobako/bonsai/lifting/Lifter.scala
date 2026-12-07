@@ -17,12 +17,11 @@ object Lifter {
 
   object Lifted {
 
-    /** Small facts about source text, which rewrites need without parsing it. */
+    // Small facts about source text, which rewrites need without parsing it.
     private[lifting] object Text {
 
-      /** Whether a call can follow `text` directly: it has no operator or keyword outside brackets, and whitespace only
-        * beside a dot.
-        */
+      // Whether a call can follow `text` directly: it has no operator or keyword outside brackets, and whitespace only
+      // beside a dot.
       private def selectable(text: String): Boolean = {
         val flat = Source.outline(text)
         val bare = flat.zipWithIndex.forall { (c, at) =>
@@ -65,7 +64,7 @@ object Lifter {
     def receiver(from: Int): String = Lifted.Text.operand(text(bare(from)))
   }
 
-  /** An argument that is rewritten source text rather than a tree; it is never taken to be pure. */
+  // An argument that is rewritten source text rather than a tree; it is never taken to be pure.
   private[lifting] class TextArgument(val text: String) extends Arg {
     def pure: Boolean = false
 
@@ -237,9 +236,8 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
       symbol.isClass && !symbol.is(Flags.Package) && !symbol.isAnonymousClass && hot(Calls.qualified(symbol))
     )
 
-  /** Whether `tree` is what the function of a generator that the compiler wrote returns, which is how the generators
-    * after the first of a for-comprehension nest.
-    */
+  // Whether `tree` is what the function of a generator that the compiler wrote returns, which is how the generators
+  // after the first of a for-comprehension nest.
   @tailrec
   private def yielded(tree: tpd.Tree, ancestors: List[tpd.Tree]): Boolean = ancestors match {
     case (alternative: tpd.CaseDef) :: (selection: tpd.Match) :: rest if alternative.body eq tree =>
@@ -252,9 +250,8 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     case _ => false
   }
 
-  /** Whether `tree` is the map of the elements of a row to themselves that the compiler writes for the innermost
-    * generator of `for { row <- rows; element <- row } yield element`, which `flatMap` identity already is.
-    */
+  // Whether `tree` is the map of the elements of a row to themselves that the compiler writes for the innermost
+  // generator of `for { row <- rows; element <- row } yield element`, which `flatMap` identity already is.
   private def flattened(tree: tpd.Tree, ancestors: List[tpd.Tree]): Boolean = ancestors.headOption.exists {
     case definition: tpd.DefDef =>
       (definition.rhs eq tree) && Parameters.sole(definition).exists(Argument.flattening(tree, _))
@@ -267,9 +264,8 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     case other                                                         => other
   }
 
-  /** `span` of `content`, ended later where it closes fewer brackets than it opens, which the span of an infix call
-    * with a parenthesised argument does.
-    */
+  // `span` of `content`, ended later where it closes fewer brackets than it opens, which the span of an infix call
+  // with a parenthesised argument does.
   private[lifting] def balanced(content: Array[Char], span: Span): Option[Span] = {
     @tailrec def opened(at: Int, depth: Int): Int =
       if (at < span.end) opened(
@@ -334,7 +330,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
 
   private def argument(tree: tpd.Tree, owner: Symbol): Arg = Argument(tree, purity, owner)
 
-  /** The tree a conversion or a supply of implicit arguments wraps, with the wrappers. */
+  // The tree a conversion or a supply of implicit arguments wraps, with the wrappers.
   @annotation.tailrec
   private def unconverted(tree: tpd.Tree, wrappers: List[tpd.Tree] = Nil): (tpd.Tree, List[tpd.Tree]) = tree match {
     case tpd.Apply(function, List(wrapped)) if function.symbol.is(Flags.Implicit) =>
@@ -349,9 +345,8 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
 
   private def operand(found: Call): (tpd.Tree, List[tpd.Tree]) = unconverted(found.select.qualifier)
 
-  /** Whether `qualifier` names a package, an object or the enclosing instance, which a selection from reads a member of
-    * rather than calls on a receiver.
-    */
+  // Whether `qualifier` names a package, an object or the enclosing instance, which a selection from reads a member of
+  // rather than calls on a receiver.
   private def path(qualifier: tpd.Tree): Boolean = stripped(qualifier) match {
     case _: (tpd.This | tpd.Super)                  => true
     case reference @ (_: tpd.Ident | _: tpd.Select) =>
@@ -492,7 +487,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     else None
   }
 
-  /** A tuple component such as `_1` has no method that says it reads a library call, so it follows its receiver. */
+  // A tuple component such as `_1` has no method that says it reads a library call, so it follows its receiver.
   private def component(tree: tpd.Tree): Option[Link] = tree match {
     case select @ tpd.Select(qualifier, name) if Components(name.toString) && kinds.tuple(qualifier.tpe) =>
       Some(Link(tree, tree, qualifier, name.toString, Nil, List(select), None, lowered = true, component = true))
@@ -520,7 +515,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     case _ => None
   }
 
-  /** `xs.lift(i)`, which is `xs.lift.apply(i)`, as one call of `lift`. */
+  // `xs.lift(i)`, which is `xs.lift.apply(i)`, as one call of `lift`.
   private def lifting(tree: tpd.Tree, owner: Symbol, ancestors: List[tpd.Tree]): Option[Link] = tree match {
     case tpd.Apply(tpd.Select(inner @ tpd.Select(qualifier, name), apply), List(index))
         if name.toString == "lift" && apply.toString == "apply" && kinds.library(inner.symbol) =>
@@ -541,7 +536,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     case _ => None
   }
 
-  /** Whether the type arguments of a call of `function` are written, which the text after the function shows. */
+  // Whether the type arguments of a call of `function` are written, which the text after the function shows.
   private def explicit(function: tpd.Tree): Boolean = {
     val content = function.sourcePos.source.content()
     val next    = Iterator.range(function.span.end, content.length).map(content(_)).dropWhile(_.isWhitespace)
@@ -596,19 +591,17 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
         }
     }
 
-  /** Whether the compiler wrote the call of `select` for a for-comprehension, which gives it the span of its receiver.
-    */
+  // Whether the compiler wrote the call of `select` for a for-comprehension, which gives it the span of its receiver.
   private def desugared(select: tpd.Select): Boolean = Generated(select.name.toString) && select.span.isSynthetic
 
-  /** Whether `call` is a `withFilter` the compiler wrote for a guard or a pattern, which only `guard` reads, as a step
-    * of the chain that ends in the yield after it.
-    */
+  // Whether `call` is a `withFilter` the compiler wrote for a guard or a pattern, which only `guard` reads, as a step
+  // of the chain that ends in the yield after it.
   private def continuation(call: tpd.Tree, select: tpd.Select): Boolean = desugared(select) && call.span.isSynthetic
 
   private def checked(call: tpd.Tree, select: tpd.Select): Boolean =
     select.name.toString == "withFilter" && continuation(call, select)
 
-  /** Whether `lists` are the arguments of the map a for-comprehension makes to carry its bindings. */
+  // Whether `lists` are the arguments of the map a for-comprehension makes to carry its bindings.
   private def bound(select: tpd.Select, lists: List[List[tpd.Tree]]): Boolean =
     desugared(select) && select.name.toString == "map" &&
       (lists match {
@@ -616,14 +609,13 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
         case _                    => false
       })
 
-  /** Whether `select` is the map, flatMap or foreach a for-comprehension calls on the guards of its first generator. */
+  // Whether `select` is the map, flatMap or foreach a for-comprehension calls on the guards of its first generator.
   private def yields(select: tpd.Select): Boolean =
     desugared(select) && Yields(select.name.toString) && kinds.guarded(select.symbol)
 
-  /** The guard `tree` of a for-comprehension as a filter, when what follows it in the chain is a yield, a later
-    * generator or another guard. The compiler's check of a pattern generator is a filter too: not a step when the
-    * pattern cannot fail, and otherwise a `withFilter` that no law reads.
-    */
+  // The guard `tree` of a for-comprehension as a filter, when what follows it in the chain is a yield, a later
+  // generator or another guard. The compiler's check of a pattern generator is a filter too: not a step when the
+  // pattern cannot fail, and otherwise a `withFilter` that no law reads.
   private def guard(tree: tpd.Tree, following: Option[Link], owner: Symbol): Option[Link] =
     following.filter(next => next.guard || (next.desugared && Yields(next.method))).flatMap { next =>
       peel(tree).filter { found =>
@@ -653,7 +645,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
       }
     }
 
-  /** What the function of a `withFilter` the compiler wrote is: a guard, or the check of a generator's pattern. */
+  // What the function of a `withFilter` the compiler wrote is: a guard, or the check of a generator's pattern.
   private def filtering(predicate: tpd.Tree): Option[Filtering] =
     Calls.lambda(predicate).flatMap { definition =>
       Parameters.sole(definition).flatMap { parameter =>
@@ -675,12 +667,11 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
       }
     }
 
-  /** Whether `parameter` is one the compiler named for a pattern, which a function written by hand never has. */
+  // Whether `parameter` is one the compiler named for a pattern, which a function written by hand never has.
   private def generated(parameter: Symbol): Boolean = parameter.name.toString.startsWith("x$")
 
-  /** The values a for-comprehension binds with `=` before a guard, which the compiler computes in a map to a tuple of
-    * everything bound so far, and then reads from the tuple.
-    */
+  // The values a for-comprehension binds with `=` before a guard, which the compiler computes in a map to a tuple of
+  // everything bound so far, and then reads from the tuple.
   private def tupled(function: tpd.Tree): Option[List[tpd.Tree]] = Calls.lambda(function).flatMap { definition =>
     val body = Calls.peelInlined(definition.rhs) match {
       case tpd.Match(_, List(tpd.CaseDef(_, tpd.EmptyTree, only)))
@@ -697,9 +688,8 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     }
   }
 
-  /** The map to a tuple that carries the values bound with `=` to the guard that follows: read through when its values
-    * are pure, and otherwise the end of the chain.
-    */
+  // The map to a tuple that carries the values bound with `=` to the guard that follows: read through when its values
+  // are pure, and otherwise the end of the chain.
   private def binding(tree: tpd.Tree, following: Option[Link]): Option[Link] =
     following.filter(_.guard).flatMap { next =>
       peel(tree).filter { found =>
@@ -735,7 +725,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     case _                     => false
   }
 
-  /** The predicate of `(acc, x) => acc && p(x)` as `x => p(x)`, when `p` does not read the accumulator. */
+  // The predicate of `(acc, x) => acc && p(x)` as `x => p(x)`, when `p` does not read the accumulator.
   private def foldPredicate(function: tpd.Tree): Option[Arg] = Calls.lambda(function).flatMap { definition =>
     (definition.termParamss.flatten, Calls.peelInlined(definition.rhs)) match {
       case (List(first, second), tpd.Apply(tpd.Select(accumulator, operator), List(predicate)))
@@ -747,9 +737,8 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     }
   }
 
-  /** A lookup by position: the first element, the last, or any other, which is an ordinary call. The first and the last
-    * are not lifted when the definition reads the collection at another position, where the positions are the point.
-    */
+  // A lookup by position: the first element, the last, or any other, which is an ordinary call. The first and the last
+  // are not lifted when the definition reads the collection at another position, where the positions are the point.
   private def positioned(
       tree: tpd.Tree,
       shown: tpd.Tree,
@@ -778,7 +767,7 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     else if (method == "apply" && isInt(index, 0) && parallel(receiver, index, ancestors)) None
     else Some(Link(tree, shown, receiver, method, List(argument(index, owner)), spine, Some(symbol), typed = typed))
 
-  /** Whether `index` is `size - 1` or `length - 1` of `receiver`. */
+  // Whether `index` is `size - 1` or `length - 1` of `receiver`.
   private def lastOf(index: tpd.Tree, receiver: tpd.Tree): Boolean = Calls.peelInlined(index) match {
     case tpd.Apply(tpd.Select(size, minus), List(one)) if minus.toString == "-" && isInt(one, 1) =>
       sizeSelect(size).exists((inner, symbol, _) =>
@@ -787,9 +776,8 @@ class Lifter(purity: Purity, hot: String => Boolean = _ => false)(using Context)
     case _ => false
   }
 
-  /** Whether `receiver`, a named collection, is indexed at another position: anywhere within the code for a local, or
-    * within the method or definition enclosing the lookup for a member.
-    */
+  // Whether `receiver`, a named collection, is indexed at another position: anywhere within the code for a local, or
+  // within the method or definition enclosing the lookup for a member.
   private def parallel(receiver: tpd.Tree, index: tpd.Tree, ancestors: List[tpd.Tree]): Boolean =
     receiver match {
       case reference @ (_: tpd.Ident | _: tpd.Select) if reference.symbol.exists =>

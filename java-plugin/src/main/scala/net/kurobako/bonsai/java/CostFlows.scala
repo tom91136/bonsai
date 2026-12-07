@@ -19,22 +19,21 @@ private object CostFlows {
     def statements: Option[java.util.List[? <: StatementTree]] = Option(tree.getStatements)
   }
 
-  /** The sinks of the expressions of a method. */
+  // The sinks of the expressions of a method.
   private[java] class CostFlow(sinks: collection.Map[Tree, Sink]) {
     def of(tree: Tree): Sink = sinks.getOrElse(tree, Sink.Returned)
   }
 }
 
-/** Escape analysis over the body of a Java method: for each expression, whether its value is kept past the point it is
-  * built at. A value is kept when the method returns it, stores it in a field or a variable of an outer method, or
-  * accumulates it in a collection or variable that outlives the turn of a loop. A value that only reaches a call that
-  * returns nothing it could hold is dropped.
-  *
-  * A call holds its arguments in its result, unless it mutates a collection, which keeps them in the receiver. A call
-  * of a method of the build is no different, as the callee may be of another compilation. A result that cannot hold a
-  * reference, such as a number or a string, holds nothing. The stages of a stream are lazy, so what a function of a
-  * stage returns goes where the result of the stage does, rather than being held until the traversal ends.
-  */
+// Escape analysis over the body of a Java method: for each expression, whether its value is kept past the point it is
+// built at. A value is kept when the method returns it, stores it in a field or a variable of an outer method, or
+// accumulates it in a collection or variable that outlives the turn of a loop. A value that only reaches a call that
+// returns nothing it could hold is dropped.
+//
+// A call holds its arguments in its result, unless it mutates a collection, which keeps them in the receiver. A call
+// of a method of the build is no different, as the callee may be of another compilation. A result that cannot hold a
+// reference, such as a number or a string, holds nothing. The stages of a stream are lazy, so what a function of a
+// stage returns goes where the result of the stage does, rather than being held until the traversal ends.
 // The state is updated as the walk proceeds.
 @SuppressWarnings(Array("scalafix:DisableSyntax.var"))
 private class CostFlows(
@@ -84,9 +83,8 @@ private class CostFlows(
       }
     }
 
-  /** Where what is assigned to or bound as `element` goes: where it is read, and for a variable the loops it lives
-    * across.
-    */
+  // Where what is assigned to or bound as `element` goes: where it is read, and for a variable the loops it lives
+  // across.
   private def held(element: Element): Sink = {
     val read = uses.getOrElse(element, Sink.Dropped)
     if (assigned(element)) read.join(Sink(declared.getOrElse(element, 0), read.returned, read.stored)) else read

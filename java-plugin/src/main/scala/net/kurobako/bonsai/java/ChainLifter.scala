@@ -42,7 +42,7 @@ object ChainLifter {
       implicitThis: Boolean = false
   )
 
-  /** An argument of a step, which is a function written in place, a reference to a method or a plain expression. */
+  // An argument of a step, which is a function written in place, a reference to a method or a plain expression.
   private class ChainArg(
       val text: String,
       val pure: Boolean,
@@ -131,7 +131,7 @@ object ChainLifter {
   private def named(invocation: MethodInvocationTree): Boolean =
     Call.selected(invocation.getMethodSelect).exists((_, name) => ChainMethods.Names(name))
 
-  /** The call that is made on the result of the call at the path, if any. */
+  // The call that is made on the result of the call at the path, if any.
   private def called(path: TreePath): Option[TreePath] =
     Lints.enclosing(path.getParentPath).flatMap { parent =>
       parent.getLeaf match {
@@ -145,9 +145,8 @@ object ChainLifter {
       }
     }
 
-  /** Whether a call after the one at the path, or two calls after it where the first is taken in by the second, has a
-    * step that runs on its result, so the chain of that call includes this one.
-    */
+  // Whether a call after the one at the path, or two calls after it where the first is taken in by the second, has a
+  // step that runs on its result, so the chain of that call includes this one.
   private def continues(context: Context, path: TreePath): Boolean = {
     def runsOn(outer: TreePath) =
       link(context, outer).exists(found =>
@@ -205,7 +204,7 @@ object ChainLifter {
     case _                                => path
   }
 
-  /** A call of a method of the standard library, with what the lifting of it reads. */
+  // A call of a method of the standard library, with what the lifting of it reads.
   private case class Site(context: Context, call: Call, roots: Roots) {
     export call.invocation
     export call.method
@@ -238,9 +237,8 @@ object ChainLifter {
       }
     }
 
-  /** The kind of the collection a call without a receiver runs on, which is the class around the call when it has the
-    * method as a member.
-    */
+  // The kind of the collection a call without a receiver runs on, which is the class around the call when it has the
+  // method as a member.
   private def own(site: Site): Option[(Family, Kind)] =
     site.path.withParents.find(_.getLeaf.isInstanceOf[ClassTree])
       .flatMap(path => Option(site.context.trees.getElement(path)))
@@ -250,7 +248,7 @@ object ChainLifter {
       .flatMap(holder => site.roots.family(holder.asType))
       .filter((family, _) => family == Family.Collection || family == Family.Map)
 
-  /** `Arrays.stream(a)` and `Stream.of(a)` of an array, which stream the array as `stream()` streams a collection. */
+  // `Arrays.stream(a)` and `Stream.of(a)` of an array, which stream the array as `stream()` streams a collection.
   private def arrayStream(site: Site): Option[Link] = {
     val streams = site.method.getModifiers.contains(Modifier.STATIC) && site.invocation.getArguments.size == 1 &&
       ((Lints.owner(site.method).contains("java.util.Arrays") && site.name == "stream") ||
@@ -462,10 +460,9 @@ object ChainLifter {
   private def parameterTypeIsArray(context: Context, path: TreePath, parameter: VariableTree): Boolean =
     Option(context.trees.getTypeMirror(TreePath(path, parameter))).exists(_.getKind == TypeKind.ARRAY)
 
-  /** The equality test with a constant a function is: a lambda or a reference to `equals` of a constant, or a lambda of
-    * `equals` or `Objects.equals` of the parameter and a constant, negated or not. Arrays are compared by identity, so
-    * the elements and the constant are not arrays.
-    */
+  // The equality test with a constant a function is: a lambda or a reference to `equals` of a constant, or a lambda of
+  // `equals` or `Objects.equals` of the parameter and a constant, negated or not. Arrays are compared by identity, so
+  // the elements and the constant are not arrays.
   private def comparison(context: Context, path: TreePath): Option[Arg.Comparison] =
     path.getLeaf match {
       case lambda: LambdaExpressionTree
@@ -525,9 +522,8 @@ object ChainLifter {
       case _ => false
     }
 
-  /** The source of the value an equality test compares with, when it is the same on every call and does not depend on
-    * the parameter: not null, not an array, and with no effect.
-    */
+  // The source of the value an equality test compares with, when it is the same on every call and does not depend on
+  // the parameter: not null, not an array, and with no effect.
   private def constant(context: Context, path: TreePath, parameter: String): Option[String] = {
     val tree   = path.getLeaf
     val isNull = Lints.unparenthesised(tree.asInstanceOf[ExpressionTree]) match {
@@ -596,9 +592,8 @@ object ChainLifter {
       case _                                                            => false
     }
 
-  /** Whether evaluating the tree has no effect a rewrite could reorder, repeat or drop: literals, values that cannot
-    * change, and operators on those, any call being taken to have one.
-    */
+  // Whether evaluating the tree has no effect a rewrite could reorder, repeat or drop: literals, values that cannot
+  // change, and operators on those, any call being taken to have one.
   private def pure(context: Context, path: TreePath): Boolean = {
     def sub(tree: Tree): Boolean = pure(context, TreePath(path, tree))
     path.getLeaf match {

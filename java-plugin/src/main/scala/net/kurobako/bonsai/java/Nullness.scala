@@ -6,7 +6,7 @@ import javax.lang.model.element.*
 import net.kurobako.bonsai.java.Javac.*
 import scala.jdk.CollectionConverters.*
 
-/** What the JSpecify annotations of the code say about the nullness of its declarations and types. */
+// What the JSpecify annotations of the code say about the nullness of its declarations and types.
 private object Nullness {
 
   val Nullable             = "org.jspecify.annotations.Nullable"
@@ -64,7 +64,7 @@ private object Nullness {
 
   private val markings = java.util.Collections.synchronizedMap(java.util.WeakHashMap[Element, Boolean]())
 
-  /** Whether the element settles the marking of its code itself: a boundary and an unmarked scope do not mark it. */
+  // Whether the element settles the marking of its code itself: a boundary and an unmarked scope do not mark it.
   private def scope(element: Element): Option[Boolean] =
     if (hasSimpleName(element, Boundary)) Some(false)
     else if (hasAnnotation(element, NullMarked)) Some(true)

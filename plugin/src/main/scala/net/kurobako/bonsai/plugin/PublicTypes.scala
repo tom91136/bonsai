@@ -18,9 +18,8 @@ private object PublicTypes {
   val Checks: Set[Check] = Set(Check.MissingPublicType)
 }
 
-/** Public members that leave their type to inference, unless the inferred type cannot be written in source (such as a
-  * skolem path-dependent type) or is a compile-time constant whose explicit annotation would widen it.
-  */
+// Public members that leave their type to inference, unless the inferred type cannot be written in source (such as a
+// skolem path-dependent type) or is a compile-time constant whose explicit annotation would widen it.
 private class PublicTypes(checks: Checks)(using Context) {
   def run(tree: tpd.Tree): Unit = Walker().traverse(tree)
 

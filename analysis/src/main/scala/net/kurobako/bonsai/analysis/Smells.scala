@@ -471,9 +471,8 @@ object Smells {
       )
     }.groupMapReduce(_._1)(pair => Set(pair._2))(_ ++ _)
 
-  /** The type parameters of the definitions of one type that every use gives the same type, in one finding that names
-    * them, since the definitions of a type often repeat one parameter.
-    */
+  // The type parameters of the definitions of one type that every use gives the same type, in one finding that names
+  // them, since the definitions of a type often repeat one parameter.
   private def fixedParameters(
       node: String,
       group: Vector[Instantiation],
@@ -499,9 +498,8 @@ object Smells {
     }
   }
 
-  /** Parameters every caller passes the same value for, flags every caller passes a literal for, flags that together
-    * take three of their four combinations, and references most callers leave null.
-    */
+  // Parameters every caller passes the same value for, flags every caller passes a literal for, flags that together
+  // take three of their four combinations, and references most callers leave null.
   private def parameters(
       method: Method,
       sites: Vector[Algebra.Site],
@@ -648,7 +646,7 @@ object Smells {
       .filter((_, methods) => methods.map(operation(_)).sizeIs > 1).toMap
   }
 
-  /** Parameter groups that recur together across methods of different types, which a parameter object would name. */
+  // Parameter groups that recur together across methods of different types, which a parameter object would name.
   private def clumps(
       methods: Vector[Method],
       products: Vector[Algebra.Product],
@@ -723,9 +721,8 @@ object Smells {
     sizes.toVector.flatMap(items.combinations(_).map(_.toSet))
   }
 
-  /** Annotated parameters that three or more command line entry points of a type declare alike, which a case class
-    * annotated as an entry point states once, as the argument parser flattens it into each.
-    */
+  // Annotated parameters that three or more command line entry points of a type declare alike, which a case class
+  // annotated as an entry point states once, as the argument parser flattens it into each.
   private def entryClumps(methods: Vector[Method]): Vector[(String, String, Int)] =
     methods.filter(_.entry.sizeIs >= MinimumEntryFields).groupBy(_.owner).toVector.sortBy(_._1).flatMap {
       (owner, siblings) =>

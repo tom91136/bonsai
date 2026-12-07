@@ -3,10 +3,9 @@ package net.kurobako.bonsai.plugin
 import java.lang.module.ModuleFinder
 import scala.jdk.CollectionConverters.*
 
-/** The packages of the JDK, with the module that holds each and whether that module exports it, read from the module
-  * graph of the running JDK. The plugin jar does not carry the Java plugin, so the Java plugin's copy is not shared.
-  * Before JDK 9 there is no module graph, so no package is reported.
-  */
+// The packages of the JDK, with the module that holds each and whether that module exports it, read from the module
+// graph of the running JDK. The plugin jar does not carry the Java plugin, so the Java plugin's copy is not shared.
+// Before JDK 9 there is no module graph, so no package is reported.
 private object JdkPackages {
 
   val modular: Boolean =

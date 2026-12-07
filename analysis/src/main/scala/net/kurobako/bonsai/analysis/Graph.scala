@@ -4,7 +4,7 @@ import scala.collection.mutable
 
 object Graph {
 
-  /** The roots with everything `next` leads to from them, directly or not. */
+  // The roots with everything `next` leads to from them, directly or not.
   private[analysis] def reachable(next: String => Iterable[String], roots: Set[String]): Set[String] = {
     val visited = mutable.Set.from(roots)
     val pending = mutable.Queue.from(roots)

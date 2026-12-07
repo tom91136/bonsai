@@ -20,7 +20,7 @@ import scala.collection.mutable
 
 private[analysis] object References {
 
-  /** The classes a type names, with their parents, not those only its prefixes name. */
+  // The classes a type names, with their parents, not those only its prefixes name.
   private[analysis] object ClassesNamed {
     def of(tpe: Type)(using Context): Vector[Symbol] = {
       val found = mutable.LinkedHashSet.empty[Symbol]
@@ -39,11 +39,10 @@ private[analysis] object References {
     }
   }
 
-  /** Methods returning an effect that run again until the effect stops: one that continues into itself through
-    * `flatMap` or `>>`, repeats itself with `foreverM`, or steps with `tailRecM`. Each pass of such a loop runs the
-    * whole body, as a pass of a `while` does. Only a continuation that names the method itself counts, so a recursion
-    * through another method, mutual recursion among them, is not found.
-    */
+  // Methods returning an effect that run again until the effect stops: one that continues into itself through
+  // `flatMap` or `>>`, repeats itself with `foreverM`, or steps with `tailRecM`. Each pass of such a loop runs the
+  // whole body, as a pass of a `while` does. Only a continuation that names the method itself counts, so a recursion
+  // through another method, mutual recursion among them, is not found.
   private[analysis] object Recursion {
     private val Continuing = Set("flatMap", ">>")
     private val Repeating  = Set("foreverM", "tailRecM")
@@ -321,7 +320,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
   private def repeating(monadic: Boolean, extent: Span)(body: => Unit): Unit =
     pushing(looping, looping.top || monadic)(pushing(loops, if (monadic) extent else loops.top)(body))
 
-  /** The type clauses already applied in `function`, which is the index of the clause its application fills. */
+  // The type clauses already applied in `function`, which is the index of the clause its application fills.
   private def clause(function: tpd.Tree): Int = function match {
     case tpd.Apply(inner, _)     => clause(inner)
     case tpd.TypeApply(inner, _) => clause(inner) + 1
@@ -349,9 +348,8 @@ private[analysis] class References(components: Components, fragments: Fragments)
     case _ => traverseChildren(tree)
   }
 
-  /** A receiver that is the same on every iteration of the innermost loop: this, or a value defined outside the loop
-    * that nothing reassigns, or a stable path from one.
-    */
+  // A receiver that is the same on every iteration of the innermost loop: this, or a value defined outside the loop
+  // that nothing reassigns, or a stable path from one.
   private def settled(receiver: tpd.Tree)(using Context): Boolean = Calls.peel(receiver) match {
     case tpd.This(_)          => true
     case reference: tpd.Ident =>
@@ -369,9 +367,8 @@ private[analysis] class References(components: Components, fragments: Fragments)
         fragments.add(tree, info.name, info.test, symbol, family(symbol), specialising(symbol, tree))
     )
 
-  /** The overloads, or methods named alike but for a width, that a method belongs to: those that take parameters of
-    * different types, one per width, as numbered-family asks for.
-    */
+  // The overloads, or methods named alike but for a width, that a method belongs to: those that take parameters of
+  // different types, one per width, as numbered-family asks for.
   private def family(symbol: Symbol)(using Context): String = {
     val owner = symbol.owner
     if (symbol.is(Flags.Method) && owner.isClass) {

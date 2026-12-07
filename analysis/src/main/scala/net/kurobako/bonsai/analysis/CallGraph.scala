@@ -311,13 +311,12 @@ private[analysis] object CallGraph {
   }
 }
 
-/** The methods the program can run, by rapid type analysis over bytecode. A virtual or interface call reaches the
-  * override of each class the program instantiates and of each lambda it creates, and nothing else. Calls are
-  * `Reference`s as the class files name them and are never keyed, so a class and its object cannot merge in the walk.
-  *
-  * A method reaches the methods it calls directly, the initialisers it triggers, and the virtual or interface
-  * references it holds. `testOnly` and `testInstantiated` are what only the tests reach and create.
-  */
+// The methods the program can run, by rapid type analysis over bytecode. A virtual or interface call reaches the
+// override of each class the program instantiates and of each lambda it creates, and nothing else. Calls are
+// `Reference`s as the class files name them and are never keyed, so a class and its object cannot merge in the walk.
+//
+// A method reaches the methods it calls directly, the initialisers it triggers, and the virtual or interface
+// references it holds. `testOnly` and `testInstantiated` are what only the tests reach and create.
 private[analysis] case class CallGraph(
     reachable: Set[Reference],
     dispatch: Map[Reference, Set[Reference]],

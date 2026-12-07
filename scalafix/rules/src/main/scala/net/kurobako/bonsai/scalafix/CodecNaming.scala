@@ -37,7 +37,7 @@ class CodecNaming extends SemanticRule("CodecNaming") {
       }).asPatch
   }.asPatch
 
-  /** The annotations of `symbol` among `mods`, with the string each passes. */
+  // The annotations of `symbol` among `mods`, with the string each passes.
   private def renames(mods: List[Mod], symbol: String)(using SemanticDocument): List[(Mod.Annot, String)] =
     mods.collect {
       case annotation @ Mod.Annot(init) if definitions.symbol(init.tpe).value == symbol =>

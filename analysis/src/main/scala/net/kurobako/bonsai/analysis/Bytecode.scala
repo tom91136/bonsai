@@ -70,7 +70,7 @@ object Bytecode {
     method.name == "<clinit>" || method.name.contains("$lzyINIT") ||
       method.name == "<init>" && method.owner.endsWith("$")
 
-  /** The node a method belongs to and its readable name, with lambda bodies shown under their defining method. */
+  // The node a method belongs to and its readable name, with lambda bodies shown under their defining method.
   private def describe(method: Method, nodes: Map[String, Node]): (Option[String], String) = {
     val binary = method.owner.replace('/', '.')
     val outer  = binary.indexOf("$$") match {
@@ -91,7 +91,7 @@ object Bytecode {
     (node, label)
   }
 
-  /** The code length of every method in a class file. */
+  // The code length of every method in a class file.
   private def methods(bytes: Array[Byte]): Vector[Method] = {
     val input     = DataInputStream(ByteArrayInputStream(bytes))
     val _         = (input.readInt(), input.readUnsignedShort(), input.readUnsignedShort())
@@ -129,7 +129,7 @@ object Bytecode {
     members(input, constants).map((name, size) => Method(owner, name, size))
   }
 
-  /** The name and code length of each field or method in the table at the stream's position. */
+  // The name and code length of each field or method in the table at the stream's position.
   private def members(input: DataInputStream, constants: collection.Map[Int, String]): Vector[(String, Int)] =
     Vector.fill(input.readUnsignedShort()) {
       input.skipNBytes(2)

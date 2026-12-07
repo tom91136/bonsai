@@ -25,7 +25,7 @@ object WritableSemanticdb extends AutoPlugin {
     )
   )
 
-  /** The links under the root, which the walk reads from the attributes it already holds of each entry. */
+  // The links under the root, which the walk reads from the attributes it already holds of each entry.
   private def links(root: Path): Vector[Path] = {
     val found = Vector.newBuilder[Path]
     val _     = Files.walkFileTree(

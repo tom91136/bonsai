@@ -16,7 +16,7 @@ object LintReflection {
   private val Methods      = Set("getMethod", "getDeclaredMethod")
   private val Constructors = Set("getConstructor", "getDeclaredConstructor")
 
-  /** An anonymous implementation large enough to extract into a named type. */
+  // An anonymous implementation large enough to extract into a named type.
   private object ExtractMethod extends Lint {
     val id               = LintId.ExtractMethod.id
     val kinds: Set[Kind] = Set(Tree.Kind.VARIABLE)
@@ -33,7 +33,7 @@ object LintReflection {
     }
   }
 
-  /** A reflected member that the target type does not declare. */
+  // A reflected member that the target type does not declare.
   private object ReflectionMember extends Lint {
     val id               = LintId.ReflectionMember.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -87,7 +87,7 @@ object LintReflection {
       case _ => Vector.empty
     }
 
-    /** The parameter types a reflective lookup names: class literals, or one array of them that the code builds. */
+    // The parameter types a reflective lookup names: class literals, or one array of them that the code builds.
     private def signature(context: Context, trees: Vector[ExpressionTree]): Option[Vector[TypeMirror]] =
       trees match {
         case Vector(array) if context.typeOf(array).getKind == javax.lang.model.`type`.TypeKind.ARRAY =>
@@ -103,7 +103,7 @@ object LintReflection {
       }
   }
 
-  /** A reflective call whose resolved member the arguments do not fit. */
+  // A reflective call whose resolved member the arguments do not fit.
   private object ReflectionInvocation extends Lint {
     val id               = LintId.ReflectionInvocation.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -135,7 +135,7 @@ object LintReflection {
       case _ => Vector.empty
     }
 
-    /** The member a local, field or expression names, when the code says which member it is. */
+    // The member a local, field or expression names, when the code says which member it is.
     private def member(context: Context, tree: ExpressionTree): Option[ExecutableElement] =
       Lint.unwrapped(tree) match {
         case identifier: IdentifierTree =>
@@ -160,7 +160,7 @@ object LintReflection {
       }
     }
 
-    /** The member that a getMethod, getDeclaredMethod, getConstructor or getDeclaredConstructor call names. */
+    // The member that a getMethod, getDeclaredMethod, getConstructor or getDeclaredConstructor call names.
     private def factory(context: Context, invocation: MethodInvocationTree): Option[ExecutableElement] = {
       val method = context.elementOf(invocation.getMethodSelect) match {
         case executable: ExecutableElement => Some(executable)
@@ -246,7 +246,7 @@ object LintReflection {
       }
   }
 
-  /** A modifier argument written as a magic number or unchecked variable. */
+  // A modifier argument written as a magic number or unchecked variable.
   private object MagicConstant extends Lint {
     val id               = LintId.MagicConstant.id
     val kinds: Set[Kind] = Set(Tree.Kind.NEW_CLASS)

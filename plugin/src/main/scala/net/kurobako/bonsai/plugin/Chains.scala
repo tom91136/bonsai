@@ -14,11 +14,10 @@ private object Chains {
   val Checks: Set[Check] = Check.laws.toSet
 }
 
-/** Chains of collection calls that the laws of the collections module find a cheaper or clearer form of. The chains are
-  * lifted from the typed trees, the laws decide what to do with them, and an exact rewrite becomes the fix of its
-  * warning. A run that a view fuses is reported here only where its functions are pure and the plugin can write the
-  * view and the conversion back to the collection the chain gives.
-  */
+// Chains of collection calls that the laws of the collections module find a cheaper or clearer form of. The chains are
+// lifted from the typed trees, the laws decide what to do with them, and an exact rewrite becomes the fix of its
+// warning. A run that a view fuses is reported here only where its functions are pure and the plugin can write the
+// view and the conversion back to the collection the chain gives.
 private class Chains(checks: Checks, hot: String => Boolean, optionFold: OptionFold)(using Context) {
   private val lifter = Lifter(Purity.Syntactic, hot)
 
@@ -46,9 +45,8 @@ private class Chains(checks: Checks, hot: String => Boolean, optionFold: OptionF
     }
   }
 
-  /** The text that replaces the steps of an exact rewrite; a rewrite that leaves the receiver as it is replaces a chain
-    * that stands alone by the receiver as it was written.
-    */
+  // The text that replaces the steps of an exact rewrite; a rewrite that leaves the receiver as it is replaces a chain
+  // that stands alone by the receiver as it was written.
   private def replacement(lifted: Lifter.Lifted, rewrite: Outcome.Rewrite): Option[String] = {
     val receiver = lifted.receiver(rewrite.from)
     val text     = rewrite.render(receiver)
@@ -69,10 +67,9 @@ private class Chains(checks: Checks, hot: String => Boolean, optionFold: OptionF
     "immutable.IndexedSeq" -> "toIndexedSeq"
   )
 
-  /** The insertions that run a fused run on a view: `.view` after its receiver, and the conversion to the collection
-    * the chain gives after its last step, which the chain's next step makes unnecessary if it converts or ends the
-    * chain.
-    */
+  // The insertions that run a fused run on a view: `.view` after its receiver, and the conversion to the collection
+  // the chain gives after its last step, which the chain's next step makes unnecessary if it converts or ends the
+  // chain.
   private def viewing(lifted: Lifter.Lifted, report: Outcome.Report): List[ActionPatch] = {
     val steps  = lifted.chain.steps
     val bare   = lifted.bare(report.from)
@@ -89,7 +86,7 @@ private class Chains(checks: Checks, hot: String => Boolean, optionFold: OptionF
     }
   }
 
-  /** Whether the call after `end` is written with a dot rather than infix. */
+  // Whether the call after `end` is written with a dot rather than infix.
   private def dot(lifted: Lifter.Lifted, end: Int): Boolean = {
     val content = lifted.file.content()
     Iterator.range(end, content.length).map(content(_)).dropWhile(_.isWhitespace).nextOption().contains('.')

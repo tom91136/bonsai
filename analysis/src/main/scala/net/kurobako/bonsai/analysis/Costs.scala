@@ -9,20 +9,19 @@ import net.kurobako.bonsai.collections.*
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-/** Upper bounds on the time and allocation of build methods, as polynomials in the sizes of collections.
-  *
-  * Every operation that costs something is a charge, multiplied by the turns of the loops around it. A traversal runs
-  * its function once per element of its receiver, so it is a loop of that many turns, and a call costs its callee's
-  * bound with the callee's parameters and `this` rebound to the arguments and receiver. Loops of unknown length,
-  * recursion that does not shrink a collection and sizes that cannot be followed contribute the atom `?`, and terms
-  * containing it are never reported. A collection the build declares bounded has a constant size, so work on it or per
-  * element of it adds no factor.
-  *
-  * Time counts every call and traversal wherever its result goes. Space counts the copies an operation makes of what it
-  * works on, and only for as long as they are kept: a copy that the method returns, stores or accumulates is live
-  * across the turns of the loops it is kept over, and one that only reaches a call that holds nothing is the space of a
-  * single turn. A caller inherits the space its callee returns or stores.
-  */
+// Upper bounds on the time and allocation of build methods, as polynomials in the sizes of collections.
+//
+// Every operation that costs something is a charge, multiplied by the turns of the loops around it. A traversal runs
+// its function once per element of its receiver, so it is a loop of that many turns, and a call costs its callee's
+// bound with the callee's parameters and `this` rebound to the arguments and receiver. Loops of unknown length,
+// recursion that does not shrink a collection and sizes that cannot be followed contribute the atom `?`, and terms
+// containing it are never reported. A collection the build declares bounded has a constant size, so work on it or per
+// element of it adds no factor.
+//
+// Time counts every call and traversal wherever its result goes. Space counts the copies an operation makes of what it
+// works on, and only for as long as they are kept: a copy that the method returns, stores or accumulates is live
+// across the turns of the loops it is kept over, and one that only reaches a call that holds nothing is the space of a
+// single turn. A caller inherits the space its callee returns or stores.
 private class Costs(
     definitions: collection.Map[Symbol, tpd.DefDef],
     initialisers: collection.Map[Symbol, tpd.Tree],
@@ -54,7 +53,7 @@ private class Costs(
       Callee(bound(method), definitions(method).termParamss.flatten.map(parameter => name(parameter.symbol)))
     ).orElse(bytecode.callee(key))
 
-  /** What is known of a method the build holds no body of, from the trees of the Java code or the bytecode. */
+  // What is known of a method the build holds no body of, from the trees of the Java code or the bytecode.
   private def known(method: Symbol): Option[Callee] =
     if ((!java.nonEmpty && bytecode.isEmpty) || definitions.contains(method) || !method.is(Flags.Method)) None
     else keyed.getOrElseUpdate(method, Keys.of(method)).flatMap(key =>
@@ -67,7 +66,7 @@ private class Costs(
   private def sizesOf(method: Symbol): Sizes =
     Sizes(library, method, initialisers, fixed, declaredSize(_), searching(_))
 
-  /** A sorted search, or a method whose body makes one, locates the element a scan starts from. */
+  // A sorted search, or a method whose body makes one, locates the element a scan starts from.
   private def searching(method: Symbol): Boolean = searched.getOrElseUpdate(
     method,
     searchCall(method) || definitions.get(method).exists(definition =>
@@ -82,9 +81,8 @@ private class Costs(
     (method.name.toString == "binarySearch" && method.owner.fullName.toString.startsWith("java.util.Arrays")) ||
       (method.name.toString == "search" && method.owner.name.toString.contains("Search"))
 
-  /** The size of the collections of a member or parameter that the build declares bounded, matching its qualified name
-    * or its owner's.
-    */
+  // The size of the collections of a member or parameter that the build declares bounded, matching its qualified name
+  // or its owner's.
   private def declaredSize(member: Symbol): Option[Polynomial] =
     if (!member.owner.isClass && !member.is(Flags.Param)) None
     else
@@ -123,7 +121,7 @@ private class Costs(
     Charges.bounds(recursion(method, definition, walk.recursions.toVector), walk.charges.toVector)
   }.filter(_.nonEmpty)
 
-  /** The bound of `method` in the sizes of its own parameters; zero outside the build. */
+  // The bound of `method` in the sizes of its own parameters; zero outside the build.
   private def bound(method: Symbol): Bound = memo(method) {
     definitions.get(method).fold(known(method).fold(Bound.Zero)(_.bound))(summarise(method, _))
   }
@@ -139,7 +137,7 @@ private class Costs(
   private def sizeOf(parameter: Symbol): Polynomial =
     declaredSize(parameter).getOrElse(Atoms.size(name(parameter)))
 
-  /** How a method recurs on itself: not at all, once per element of a parameter that shrinks, or unboundedly. */
+  // How a method recurs on itself: not at all, once per element of a parameter that shrinks, or unboundedly.
   private def recursion(method: Symbol, definition: tpd.DefDef, calls: Vector[(tpd.Apply, Scope)]): Recursion =
     if (calls.isEmpty) Recursion.Absent
     else if (depth(definition.rhs, method) > 1) Recursion.Unbounded
@@ -154,7 +152,7 @@ private class Costs(
       }.orElse(counted(definition, calls, sizes)).getOrElse(Recursion.Unbounded)
     }
 
-  /** Recursion on an integer parameter that steps down towards zero, or steps up towards a size it is compared to. */
+  // Recursion on an integer parameter that steps down towards zero, or steps up towards a size it is compared to.
   private def counted(
       definition: tpd.DefDef,
       calls: Vector[(tpd.Apply, Scope)],
@@ -189,7 +187,7 @@ private class Costs(
       case _ => false
     }
 
-  /** The most calls of `method` to itself that one run of `tree` makes, counting a call in a function as many. */
+  // The most calls of `method` to itself that one run of `tree` makes, counting a call in a function as many.
   private def depth(tree: tpd.Tree, method: Symbol): Int = tree match {
     case tpd.If(condition, thenp, elsep) =>
       depth(condition, method) + depth(thenp, method).max(depth(elsep, method))
@@ -203,7 +201,7 @@ private class Costs(
     case _ => subtrees.of(tree).map(depth(_, method)).sum
   }
 
-  /** The branches in tail position that end the recursion, which run once rather than in every frame. */
+  // The branches in tail position that end the recursion, which run once rather than in every frame.
   private def exitsOf(tree: tpd.Tree, method: Symbol): List[tpd.Tree] = {
     def split(branches: List[tpd.Tree]): List[tpd.Tree] =
       if (branches.exists(depth(_, method) > 0))
@@ -230,7 +228,7 @@ private class Costs(
     )
   }
 
-  /** The members of a class that a primary constructor parameter is stored in, which the class body reads it by. */
+  // The members of a class that a primary constructor parameter is stored in, which the class body reads it by.
   private def accessors(constructor: Symbol, parameter: Symbol): List[Symbol] =
     if (!constructor.isPrimaryConstructor) Nil
     else
@@ -386,7 +384,7 @@ private class Costs(
       else scope.copy(counts = counts)
     }
 
-    /** The values assigned to each variable within `trees`, indexed once and only when a variable asks. */
+    // The values assigned to each variable within `trees`, indexed once and only when a variable asks.
     private class Assigned(trees: List[tpd.Tree]) {
       private lazy val values = assignments(trees).groupMap(_._1)(_._2)
 
@@ -518,9 +516,8 @@ private class Costs(
         }
     }
 
-    /** A filter that drops only the elements equal to a value bound outside it keeps all but one per turn of the loop
-      * around it, so its output is as large as its work.
-      */
+    // A filter that drops only the elements equal to a value bound outside it keeps all but one per turn of the loop
+    // around it, so its output is as large as its work.
     private def dropsOne(name: String, function: tpd.DefDef): Boolean =
       Filters(name) && function.termParamss.flatten.headOption.exists { parameter =>
         sizes.peeled(function.rhs) match {

@@ -496,9 +496,8 @@ object Extraction {
     }
   }
 
-  /** The products the compiles recorded that the disk lacks and the read needs: those a class left on the disk refers
-    * to, and all of a compile that kept none, as a build may delete classes it compiles and refers to nowhere.
-    */
+  // The products the compiles recorded that the disk lacks and the read needs: those a class left on the disk refers
+  // to, and all of a compile that kept none, as a build may delete classes it compiles and refers to nowhere.
   private def lost(manifest: Manifest, listed: Vector[(Output, Vector[Path])]): Vector[Output] = {
     val missing = manifest.products.filterNot(product => Files.exists(product.path))
     if (missing.isEmpty) missing
@@ -596,7 +595,7 @@ object Extraction {
     }
   }
 
-  /** The purity model of a build whose code has no TASTy to read, from the bytecode summaries of its classes. */
+  // The purity model of a build whose code has no TASTy to read, from the bytecode summaries of its classes.
   private[analysis] object BytecodePurity {
 
     /** The methods of the classes of `nodes`, which name the types of the build, with their verdicts. */

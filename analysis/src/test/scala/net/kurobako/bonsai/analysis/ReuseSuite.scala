@@ -74,9 +74,8 @@ class ReuseSuite extends AnalysisSuite {
 
   private def fixture(texts: Seq[String] = Nil, home: Path = targetJdk.get): Fixture = Fixture(texts, home)
 
-  /** Runs `before` twice, checks the second reuses the first, applies `change`, and checks the next run extracts again
-    * and the one after reuses that.
-    */
+  // Runs `before` twice, checks the second reuses the first, applies `change`, and checks the next run extracts again
+  // and the one after reuses that.
   private def assertInvalidated(f: Fixture, before: Seq[String] = Nil, after: Option[Seq[String]] = None)(
       change: => Unit
   ): Unit = {

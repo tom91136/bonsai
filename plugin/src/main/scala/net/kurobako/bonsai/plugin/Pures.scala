@@ -9,10 +9,9 @@ import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Types.Type
 import net.kurobako.bonsai.lifting.*
 
-/** Expressions that read immutable values and call the standard library without effects, which evaluating later, once
-  * or not at all changes nothing: no variable, mutable collection or iterator is involved, and no method that fails on
-  * some input, such as `get` and `head`, or division by anything but a literal, is called.
-  */
+// Expressions that read immutable values and call the standard library without effects, which evaluating later, once
+// or not at all changes nothing: no variable, mutable collection or iterator is involved, and no method that fails on
+// some input, such as `get` and `head`, or division by anything but a literal, is called.
 private object Pures {
   private val Failing = Set(
     "get",

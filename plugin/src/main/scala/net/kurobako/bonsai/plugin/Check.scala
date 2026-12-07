@@ -113,7 +113,6 @@ private object Check {
   lazy val all: List[Check] = declared.toList ++ laws
 }
 
-/** A check of the compiler plugin, named by the id its options and messages use; `fatal` checks are errors in the
-  * strict mode. Besides the checks declared here there is one for each law of collection chains.
-  */
+// A check of the compiler plugin, named by the id its options and messages use; `fatal` checks are errors in the
+// strict mode. Besides the checks declared here there is one for each law of collection chains.
 private class Check private (val id: String, val fatal: Boolean, val severity: Check.Severity)

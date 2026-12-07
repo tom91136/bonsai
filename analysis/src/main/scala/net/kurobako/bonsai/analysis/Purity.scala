@@ -200,9 +200,8 @@ object Purity {
   private[analysis] def ranked[T](effects: Iterable[Generic[T]]): Vector[Generic[T]] =
     effects.map(effect => rank(effect) -> effect).toVector.sortBy(_._1).map(_._2)
 
-  /** What is known of a method with `ordered` effects: impure when any effect besides throwing is proven, unknown when
-    * one may hide.
-    */
+  // What is known of a method with `ordered` effects: impure when any effect besides throwing is proven, unknown when
+  // one may hide.
   private[analysis] def verdictOf(ordered: Vector[Generic[?]]): Verdict =
     ordered.find(effect => effect.kind != Kind.Throws && effect.kind != Kind.Unknown).map(effect =>
       Verdict.Effectful(effect.shown, Certainty.Known)
@@ -210,9 +209,8 @@ object Purity {
       Verdict.Effectful(effect.shown, Certainty.Unknown(effect.cause))
     )).getOrElse(Verdict.Pure)
 
-  /** Each kind of effect in `ordered`, by its first cause, apart on the receiver alone and elsewhere, and in library
-    * bodies and the build.
-    */
+  // Each kind of effect in `ordered`, by its first cause, apart on the receiver alone and elsewhere, and in library
+  // bodies and the build.
   private[analysis] def observedOf(ordered: Vector[Generic[?]]): Vector[Observed] =
     ordered.map(effect => Observed(effect.kind, effect.shown, effect.onThis, effect.library))
       .distinctBy(effect => (effect.kind, effect.receiver, effect.library))
@@ -421,7 +419,7 @@ object Purity {
     }
   }
 
-  /** A set of small non-negative integers, sorted. */
+  // A set of small non-negative integers, sorted.
   private class Ids(val values: Array[Int]) {
     def isEmpty: Boolean              = values.isEmpty
     def foreach(f: Int => Unit): Unit = {
@@ -560,10 +558,9 @@ object Purity {
       case Expression(tree: tpd.Tree, form: Form, place: Receiver[Symbol])
     }
 
-    /** What a call runs: the bodies of `targets`, code an axiom describes, the method with the key whose bytecode shows
-      * it, the body of `method` the object `reference` takes it from decides, or `otherwise` when that object is
-      * unknown, or a function value.
-      */
+    // What a call runs: the bodies of `targets`, code an axiom describes, the method with the key whose bytecode shows
+    // it, the body of `method` the object `reference` takes it from decides, or `otherwise` when that object is
+    // unknown, or a function value.
     private enum Resolution {
       case Bodies(targets: Vector[Symbol])
       case Axiom(summary: Summary)
@@ -582,19 +579,17 @@ object Purity {
       def constructs: Boolean = name.endsWith("<init>")
     }
 
-    /** What evaluating a tree does, before the summaries of its callees are known; each is gathered once, and compares
-      * by identity.
-      */
+    // What evaluating a tree does, before the summaries of its callees are known; each is gathered once, and compares
+    // by identity.
     private class Facts(val effects: Vector[Effect], val invokes: Set[Int], val calls: Vector[Call]) {
       val ids: Ids = interned(effects)
     }
 
-    /** What an expression evaluates to, as far as calls on it and through it go: an object of an exact class with the
-      * values it captured, a function with the frame it closed over, a parameter of the method summarised or of one
-      * enclosing it, any of several values, a value with no behaviour of its own, or one the inference cannot follow.
-      * In what a method returns for any call, a placeholder stands for a parameter or a binding of the receiver, and an
-      * expression that needs to know what one holds is deferred to the call.
-      */
+    // What an expression evaluates to, as far as calls on it and through it go: an object of an exact class with the
+    // values it captured, a function with the frame it closed over, a parameter of the method summarised or of one
+    // enclosing it, any of several values, a value with no behaviour of its own, or one the inference cannot follow.
+    // In what a method returns for any call, a placeholder stands for a parameter or a binding of the receiver, and an
+    // expression that needs to know what one holds is deferred to the call.
     @SuppressWarnings(Array("bonsai:identical-cases"))
     private enum Value {
       case Object(cls: Symbol, bindings: Map[Symbol, Value])
@@ -637,9 +632,8 @@ object Purity {
       }
     }
 
-    /** Where evaluation happens: `root` numbers the parameters, `self` is this, and `bindings` holds the known values
-      * of parameters and captured symbols.
-      */
+    // Where evaluation happens: `root` numbers the parameters, `self` is this, and `bindings` holds the known values
+    // of parameters and captured symbols.
     private case class Frame(root: Symbol, self: Option[Value], bindings: Map[Symbol, Value]) {
       private var hash = 0 // scalafix:ok DisableSyntax.var
 
@@ -658,9 +652,8 @@ object Purity {
       }
     }
 
-    /** A method summarised for one receiver, or for any when `self` is empty, and for the objects bound to its context
-      * parameters and to the values of enclosing methods it captures.
-      */
+    // A method summarised for one receiver, or for any when `self` is empty, and for the objects bound to its context
+    // parameters and to the values of enclosing methods it captures.
     private case class Key(method: Symbol, self: Option[Value], bindings: Map[Symbol, Value] = Map.empty) {
       // hashed far more often than built
       override val hashCode: Int = scala.util.hashing.MurmurHash3.caseClassHash(this)
@@ -670,9 +663,8 @@ object Purity {
       def apply(effects: Set[Effect], invokes: Set[Int]): Summary = Summary(interned(effects), invokes, Set.empty)
     }
 
-    /** A method's effects, the indices of its function and by-name parameters it runs, and the parameters of methods
-      * enclosing it it runs.
-      */
+    // A method's effects, the indices of its function and by-name parameters it runs, and the parameters of methods
+    // enclosing it it runs.
     private case class Summary(effects: Ids, invokes: Set[Int], captures: Set[Symbol] = Set.empty)
 
     // The keys of lookups that hash far more often than they are built.
@@ -840,10 +832,9 @@ object Purity {
       facts.keys.toVector.foreach(method => solve(Key(method, None)))
     }
 
-    /** Where a key stands in the search for strongly connected components of the keys that read each other: `index` is
-      * the order it was reached in, `low` the earliest key still unsettled that it reaches, and `position` its place
-      * among the unsettled keys.
-      */
+    // Where a key stands in the search for strongly connected components of the keys that read each other: `index` is
+    // the order it was reached in, `low` the earliest key still unsettled that it reaches, and `position` its place
+    // among the unsettled keys.
     private class State(val index: Int, val position: Int) {
       // scalafix:off DisableSyntax.var
       var low: Int         = index
@@ -954,7 +945,7 @@ object Purity {
       } ++ bindings
     )
 
-    /** The facts of a method of the build or a library, reading a library body on first need within the limits. */
+    // The facts of a method of the build or a library, reading a library body on first need within the limits.
     private def factsOf(method: Symbol): Option[Facts] = facts.get(method).orElse(
       Option.when(explored.size < MaximumLibrary)(unpickled(method)).collect {
         case definition: tpd.DefDef if !definition.rhs.isEmpty =>
@@ -1158,10 +1149,9 @@ object Purity {
     /** What is known of `method`: impure when any effect besides throwing is proven, unknown when one may hide. */
     def verdict(method: Symbol): Purity.Verdict = Purity.verdictOf(ordered(method))
 
-    /** The summary of `facts` evaluated in `frame`; effects on locals of `method` stay inside it. `keepFresh` keeps
-      * those on values the enclosing method allocated, to ask whether evaluating `facts` does anything at all; values a
-      * function passed along allocates die with it.
-      */
+    // The summary of `facts` evaluated in `frame`; effects on locals of `method` stay inside it. `keepFresh` keeps
+    // those on values the enclosing method allocated, to ask whether evaluating `facts` does anything at all; values a
+    // function passed along allocates die with it.
     private def resolve(facts: Facts, frame: Frame, method: Option[Symbol], keepFresh: Boolean = false): Summary = {
       val state                = scratch
       val depth                = state.resolving.size
@@ -1295,9 +1285,8 @@ object Purity {
       case _                                    => Vector.empty
     }
 
-    /** The bodies a call through `reference`, or on this, runs, chosen by the objects it may be taken from; nothing
-      * when one of them is unknown.
-      */
+    // The bodies a call through `reference`, or on this, runs, chosen by the objects it may be taken from; nothing
+    // when one of them is unknown.
     private def dispatched(
         method: Symbol,
         reference: Option[tpd.Tree],
@@ -1429,9 +1418,8 @@ object Purity {
       parts.flatMap(_.captures).toSet
     )
 
-    /** The objects `target`, run for a call of `method`, sees in its context parameters and in the values it captures
-      * from the methods enclosing it, which decide what its own calls on them run.
-      */
+    // The objects `target`, run for a call of `method`, sees in its context parameters and in the values it captures
+    // from the methods enclosing it, which decide what its own calls on them run.
     private def bound(target: Symbol, method: Symbol, arguments: Vector[Argument], frame: Frame): Map[Symbol, Value] = {
       val explicit =
         if (arguments.exists(_.isInstanceOf[Argument.Expression])) {
@@ -1466,9 +1454,8 @@ object Purity {
     private def positions(method: Symbol): Map[Symbol, Int] =
       numbered.getOrElseUpdate(method, terms(method).zipWithIndex.toMap)
 
-    /** The classes of every object of a sealed class, when its descendants end in classes that cannot be extended; one
-      * with a local or anonymous descendant lists itself among its children.
-      */
+    // The classes of every object of a sealed class, when its descendants end in classes that cannot be extended; one
+    // with a local or anonymous descendant lists itself among its children.
     private def leaves(cls: Symbol): Option[Vector[Symbol]] =
       if (!cls.is(Flags.Sealed) || cls.children.contains(cls)) None
       else
@@ -1509,7 +1496,7 @@ object Purity {
       case _ => None
     }
 
-    /** What running a function value does in `frame`, the frame of the method summarised. */
+    // What running a function value does in `frame`, the frame of the method summarised.
     private def invoke(value: Value, frame: Frame): Summary = value match {
       case Value.Function(body, closed) =>
         val ran    = resolve(body, closed, None)
@@ -1540,9 +1527,8 @@ object Purity {
 
     private val MaximumNesting = 3
 
-    /** What `tree` evaluates to in `frame`, memoised so the same tree in the same frame always gives the same value; a
-      * value defined in terms of itself is opaque.
-      */
+    // What `tree` evaluates to in `frame`, memoised so the same tree in the same frame always gives the same value; a
+    // value defined in terms of itself is opaque.
     private def evaluate(tree: tpd.Tree, frame: Frame): Value = {
       val key = Evaluation(tree, frame)
       evaluated.get(key).getOrElse {
@@ -1625,10 +1611,9 @@ object Purity {
       }
     }
 
-    /** What the build passes `parameter`, when only the build can call its method: the values of the arguments at every
-      * call, followed through the parameters of the callers in turn, once for each parameter. A call passing a
-      * parameter on to itself adds nothing; any other cycle is opaque.
-      */
+    // What the build passes `parameter`, when only the build can call its method: the values of the arguments at every
+    // call, followed through the parameters of the callers in turn, once for each parameter. A call passing a
+    // parameter on to itself adds nothing; any other cycle is opaque.
     private def passed(parameter: Symbol): Value = {
       val method = parameter.owner
       val index  = terms(method).indexOf(parameter)
@@ -1717,10 +1702,9 @@ object Purity {
         }.orElse(frame.self)
     }
 
-    /** What calling `method` on `receiver` with `arguments` returns: the value its body evaluates to, or for the
-      * standard library, the `carrying` values, those of a type that may hold a function, flowing into a `result` that
-      * may hold one.
-      */
+    // What calling `method` on `receiver` with `arguments` returns: the value its body evaluates to, or for the
+    // standard library, the `carrying` values, those of a type that may hold a function, flowing into a `result` that
+    // may hold one.
     private def returned(
         method: Symbol,
         receiver: Option[Value],
@@ -1875,7 +1859,7 @@ object Purity {
           case other => other
         }
 
-    /** The method an application calls, and its arguments across every argument list. */
+    // The method an application calls, and its arguments across every argument list.
     private def flatten(tree: tpd.Tree): (tpd.Tree, List[tpd.Tree]) = tree match {
       case tpd.Apply(function, arguments) =>
         val (inner, earlier) = flatten(function)
@@ -1887,7 +1871,7 @@ object Purity {
     private val MaximumDepth   = 8
     private val MaximumLibrary = 20000
 
-    /** Whether `method` has a library body the inference reads, queueing it on first sight within the limits. */
+    // Whether `method` has a library body the inference reads, queueing it on first sight within the limits.
     private def explore(method: Symbol, depth: Int): Boolean =
       explored(method) || facts.contains(method) || depth <= MaximumDepth && explored.size < MaximumLibrary &&
         (unpickled(method) match {
@@ -1955,9 +1939,8 @@ object Purity {
 
     private val axioms = Calls()
 
-    /** Gathers the facts of one method or function body; `root` numbers the parameters, `scope` owns the locals, and
-      * `depth` counts the library calls between it and the build, whose own bodies are at depth zero.
-      */
+    // Gathers the facts of one method or function body; `root` numbers the parameters, `scope` owns the locals, and
+    // `depth` counts the library calls between it and the build, whose own bodies are at depth zero.
     private class Walker(root: Symbol, scope: Symbol, depth: Int = 0) extends tpd.TreeTraverser {
       private val effects = mutable.ArrayBuffer.empty[Effect]
       private val invokes = mutable.Set.empty[Int]
@@ -2034,7 +2017,7 @@ object Purity {
         case _ => traverseChildren(tree)
       }
 
-      /** A statement whose value is dropped: a non-Unit expression that is not bound to `_` explicitly. */
+      // A statement whose value is dropped: a non-Unit expression that is not bound to `_` explicitly.
       private def dropped(statement: tpd.Tree): Option[tpd.Tree] = statement match {
         case _: (tpd.Apply | tpd.Select | tpd.Ident) if !statement.tpe.widen.isRef(defn.UnitClass) => Some(statement)
         case _                                                                                     => None
@@ -2230,10 +2213,9 @@ object Purity {
       private def bytecoded(method: Symbol): Option[Resolution] =
         Keys.of(method).filter(bytecode.require(_)).map(Resolution.Bytecode(_, short(method)))
 
-      /** The library bodies a call runs: the callee's own when no override can replace it, the implementation in the
-        * receiver's class when that class cannot be extended, or those of every class a sealed receiver may be. Bodies
-        * further from the build than the limit are not read.
-        */
+      // The library bodies a call runs: the callee's own when no override can replace it, the implementation in the
+      // receiver's class when that class cannot be extended, or those of every class a sealed receiver may be. Bodies
+      // further from the build than the limit are not read.
       private def library(method: Symbol, qualifier: Option[tpd.Tree]): Vector[Symbol] = {
         val cls = qualifier.fold(method.owner)(_.tpe.widen.classSymbol)
         // A top-level class counts as effectively final however it is declared, so only the modifier itself decides;
@@ -2287,7 +2269,7 @@ object Purity {
       private def viewed(qualifier: Option[tpd.Tree]): Boolean =
         qualifier.exists(q => Calls.unconverted(q).tpe.widen.derivesFrom(View))
 
-      /** The view transformations a strict call on `tree` runs in its one traversal. */
+      // The view transformations a strict call on `tree` runs in its one traversal.
       private def pipeline(tree: tpd.Tree): List[Span] = Calls.unconverted(tree) match {
         case application: tpd.Apply if application.tpe.widen.derivesFrom(View) =>
           application.span :: Calls.selected(application.fun).fold(Nil)(select => pipeline(select.qualifier))
@@ -2302,7 +2284,7 @@ object Purity {
         }
       )
 
-      /** Assignments in `body`, outside synchronized blocks, to variables declared outside it that are not volatile. */
+      // Assignments in `body`, outside synchronized blocks, to variables declared outside it that are not volatile.
       private def unguarded(body: tpd.Tree): Vector[(Symbol, tpd.Tree)] = {
         val declared = body.filterSubTrees {
           case tpd.ValDef(_, _, _) => true

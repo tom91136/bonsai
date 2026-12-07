@@ -6,10 +6,10 @@ import net.kurobako.bonsai.java.*
 /** The ids of the lints of the Java code, which the analysis reports as findings of their own. */
 class LintIdsSuite extends FunSuite {
 
-  /** The ids of the lints of the Java code, which the analysis holds a rule of every one of them. */
+  // The ids of the lints of the Java code, which the analysis holds a rule of every one of them.
   private val lintIds: Set[String] = LintId.ids
 
-  /** The ids of the rules of the analysis. */
+  // The ids of the rules of the analysis.
   private val ruleIds: Vector[String] = Finding.Rule.values.map(_.id)
 
   test("every lint of the Java code is reported as a finding of the analysis") {

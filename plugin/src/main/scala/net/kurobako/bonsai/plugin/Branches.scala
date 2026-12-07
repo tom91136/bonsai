@@ -14,11 +14,10 @@ import scala.collection.mutable
 private object Branches {
   val Checks: Set[Check] = Set(Check.IdenticalBranches, Check.RepeatedBranchCall)
 
-  /** Whether two typed trees are the same expression, the symbols they resolve to equal, up to the names of the values
-    * they bind: the binders of one tree stand for those of the other in the same position. Definitions of classes and
-    * types are never the same, and an inferred type must be equal, so overloads and instantiations that differ keep two
-    * trees apart.
-    */
+  // Whether two typed trees are the same expression, the symbols they resolve to equal, up to the names of the values
+  // they bind: the binders of one tree stand for those of the other in the same position. Definitions of classes and
+  // types are never the same, and an inferred type must be equal, so overloads and instantiations that differ keep two
+  // trees apart.
   private class Sameness(using Context) {
     private val renamed = mutable.Map.empty[Symbol, Symbol]
 
@@ -73,13 +72,12 @@ private object Branches {
   }
 }
 
-/** Reports branches of an `if` chain, a `match` or the handlers of a `try` that run the same code: adjacent branches
-  * with equal bodies, whose conditions or patterns join, a branch equal to the default one, which decides nothing, and
-  * three or more branches that each call the same method with one argument set apart, which one call can make. The
-  * bodies are equal when they resolve to the same symbols, and cases join only when they bind the same name; a body
-  * that is only a constant, or that has a comment before the next branch, is left alone. A `match` with eight or more
-  * single-line cases is a dispatch table, and its cases are left alone.
-  */
+// Reports branches of an `if` chain, a `match` or the handlers of a `try` that run the same code: adjacent branches
+// with equal bodies, whose conditions or patterns join, a branch equal to the default one, which decides nothing, and
+// three or more branches that each call the same method with one argument set apart, which one call can make. The
+// bodies are equal when they resolve to the same symbols, and cases join only when they bind the same name; a body
+// that is only a constant, or that has a comment before the next branch, is left alone. A `match` with eight or more
+// single-line cases is a dispatch table, and its cases are left alone.
 private class Branches(checks: Checks)(using Context) {
   private val MinimumBranches = 3
   private val MinimumShared   = 2
@@ -154,7 +152,7 @@ private class Branches(checks: Checks)(using Context) {
     !trivial(left) && sameness(Calls.peelInlined(left), Calls.peelInlined(right))
   }
 
-  /** The runs of two or more consecutive arms that each match the first of the run and follow the arm before it. */
+  // The runs of two or more consecutive arms that each match the first of the run and follow the arm before it.
   private def runs[A](arms: Vector[A])(matches: (A, A) => Boolean, adjacent: (A, A) => Boolean): List[Vector[A]] = {
     @annotation.tailrec
     def extent(from: Int, to: Int): Int =

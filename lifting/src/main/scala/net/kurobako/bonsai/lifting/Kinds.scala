@@ -6,7 +6,7 @@ import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Types.Type
 import net.kurobako.bonsai.collections.*
 
-/** What the laws need to know of a type, read from the type itself. */
+// What the laws need to know of a type, read from the type itself.
 private[lifting] class Kinds(using Context) {
   private val ArrayOps     = Classes.required("scala.collection.ArrayOps")
   private val StringOps    = Classes.required("scala.collection.StringOps")
@@ -35,7 +35,7 @@ private[lifting] class Kinds(using Context) {
 
   val scalar: Kind = Kind(library = false)
 
-  /** A receiver known only to be called with a standard collection method. */
+  // A receiver known only to be called with a standard collection method.
   private val opaque: Kind = Kind(library = true, strict = false, ordered = false)
 
   /** The pair of collections `unzip` gives, which a component then selects from. */

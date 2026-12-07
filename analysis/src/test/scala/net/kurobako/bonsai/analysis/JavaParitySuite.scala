@@ -19,10 +19,10 @@ class JavaParitySuite extends AnalysisSuite {
     case Inverted, Direct
   }
 
-  /** A record of the model of the Java code, with the fields separated by tabs. */
+  // A record of the model of the Java code, with the fields separated by tabs.
   private def record(kind: String, fields: String*): String = (kind +: fields).mkString("\t")
 
-  /** The model of a Java type with a method whose result every call of it drops. */
+  // The model of a Java type with a method whose result every call of it drops.
   private def service(
       source: String = "demo/Service.java",
       returns: String = "String",
@@ -45,7 +45,7 @@ class JavaParitySuite extends AnalysisSuite {
     record("site", "demo.Service.two", "demo.Service.helper()", "", s"$source:16", "true")
   )
 
-  /** The finding of the rule of the given id, which the analysis reports. */
+  // The finding of the rule of the given id, which the analysis reports.
   private def reported(result: Extraction.Result, id: String): Finding =
     Report.findings(result).find(finding => finding.rule.id == id).getOrElse(fail(s"the rule $id was not reported"))
   test("the result of a Java method every call drops is reported as ignored") {
@@ -226,7 +226,7 @@ class JavaParitySuite extends AnalysisSuite {
     assert(constants.exists(_.detail.contains("limit is always 3")), constants.mkString("\n"))
   }
 
-  /** The model of a Java type with a boolean method whose every call the model says inverts. */
+  // The model of a Java type with a boolean method whose every call the model says inverts.
   private def deadline(use: Use = Use.Inverted, inheritance: Inheritance = Inheritance.Declared): Vector[String] = {
     val inverted = (use == Use.Inverted).toString
     Vector(
@@ -310,8 +310,7 @@ class JavaParitySuite extends AnalysisSuite {
     assertEquals(finding.level, Finding.Level.Info)
   }
 
-  /** The result of compiling Java main sources, then test sources against the main classes, each with the javac plugin.
-    */
+  // The result of compiling Java main sources, then test sources against the main classes, each with the javac plugin.
   private def javaBuild(
       main: Seq[(String, String)],
       test: Seq[(String, String)] = Nil,

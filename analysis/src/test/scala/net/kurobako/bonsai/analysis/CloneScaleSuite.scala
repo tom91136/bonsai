@@ -31,7 +31,7 @@ class CloneScaleSuite extends AnalysisSuite {
 
   private def indented(text: String): String = text.linesIterator.map("    " + _).mkString("\n")
 
-  /** The groups of copies among methods with the given bodies, each of which returns an int. */
+  // The groups of copies among methods with the given bodies, each of which returns an int.
   private def scala(bodies: String*): Vector[Clones.Group] = {
     val methods = bodies.zipWithIndex.map((body, index) =>
       s"  def f$index(xs: List[Int], s: String): Int = {\n${indented(body)}\n  }"

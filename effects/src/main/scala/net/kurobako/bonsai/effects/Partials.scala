@@ -35,11 +35,11 @@ object Partials {
     "ujson.Value.apply"                       -> Partial("objOpt and arrOpt lookups", optional = false)
   )
 
-  /** Methods of the standard library that fail for some inputs and have no total alternative to point at. */
+  // Methods of the standard library that fail for some inputs and have no total alternative to point at.
   private val Guards =
     Set("init", "tail", "reduceLeft", "reduceRight", "maxBy", "minBy", "ensuring", "/", "%", "<init>")
 
-  /** Methods that validate their arguments or state by throwing. */
+  // Methods that validate their arguments or state by throwing.
   private val Checks: Set[String] = Set("require", "assert", "assume")
 
   /** Names of the methods of the standard library that fail for some inputs, wherever they are declared. */

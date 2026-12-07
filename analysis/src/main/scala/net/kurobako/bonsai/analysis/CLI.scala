@@ -194,7 +194,7 @@ object CLI {
         }
     }
 
-  /** The line that says how many findings the strict mode would fail on, which only the relaxed mode prints. */
+  // The line that says how many findings the strict mode would fail on, which only the relaxed mode prints.
   private def strictCount(
       manifest: Manifest,
       options: Options,
@@ -258,7 +258,7 @@ object CLI {
   private def positive(name: String, text: String, least: Int): Either[String, Int] =
     text.toIntOption.filter(_ >= least).toRight(s"a $name is an integer of at least $least, not $text\n$Usage")
 
-  /** A pair as written, `<glob>=<glob>`. */
+  // A pair as written, `<glob>=<glob>`.
   private def intended(text: String): Either[String, (String, String)] = text.split("=", -1) match {
     case Array(left, right) if left.nonEmpty && right.nonEmpty => Right(left -> right)
     case _ => Left(s"an intended pair is written <glob>=<glob>, not $text")

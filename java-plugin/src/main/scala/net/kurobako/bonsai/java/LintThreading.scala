@@ -18,7 +18,7 @@ object LintThreading {
   /** The lints of the threading. */
   val All: Vector[Lint] = Vector(SynchronizedOnNonFinal, WaitNotInLoop, BusyWait, VolatileReread)
 
-  /** A lock of a field that may be replaced while the code waits for it. */
+  // A lock of a field that may be replaced while the code waits for it.
   private object SynchronizedOnNonFinal extends Lint {
     val id               = LintId.SynchronizedOnNonFinal.id
     val kinds: Set[Kind] = Set(Tree.Kind.SYNCHRONIZED)
@@ -40,7 +40,7 @@ object LintThreading {
     }
   }
 
-  /** A wait that is not in a loop, which can miss the notification that wakes the thread. */
+  // A wait that is not in a loop, which can miss the notification that wakes the thread.
   private object WaitNotInLoop extends Lint {
     val id               = LintId.WaitNotInLoop.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -55,7 +55,7 @@ object LintThreading {
     }
   }
 
-  /** A sleep in a loop, which waits for a condition by polling instead of being notified of it. */
+  // A sleep in a loop, which waits for a condition by polling instead of being notified of it.
   private object BusyWait extends Lint {
     val id               = LintId.BusyWait.id
     val kinds: Set[Kind] = Set(Tree.Kind.METHOD_INVOCATION)
@@ -74,7 +74,7 @@ object LintThreading {
       }
   }
 
-  /** A volatile field read again after its null check, which can see a different value from the check. */
+  // A volatile field read again after its null check, which can see a different value from the check.
   private object VolatileReread extends Lint {
     val id               = LintId.VolatileReread.id
     val kinds: Set[Kind] = Set(Tree.Kind.EQUAL_TO, Tree.Kind.NOT_EQUAL_TO)

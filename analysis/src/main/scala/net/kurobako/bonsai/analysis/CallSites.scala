@@ -24,7 +24,7 @@ private object CallSites {
   private val StringEquals = Set("==", "!=", "equals", "equalsIgnoreCase")
   private val SetLookups   = Set("contains", "apply")
 
-  /** A construction or call kept until every precondition, binding and default argument of the build is known. */
+  // A construction or call kept until every precondition, binding and default argument of the build is known.
   private case class Pending(
       callee: Symbol,
       method: Symbol,
@@ -88,9 +88,8 @@ private object CallSites {
     )
   }
 
-  /** A callee of the build: the key its sites are recorded under, its number of parameters, and the name, node, line
-    * and suppressions its findings carry. A zero line leaves a finding on the line of its node.
-    */
+  // A callee of the build: the key its sites are recorded under, its number of parameters, and the name, node, line
+  // and suppressions its findings carry. A zero line leaves a finding on the line of its node.
   private[analysis] case class Callee(
       key: String,
       arity: Int,
@@ -101,7 +100,7 @@ private object CallSites {
   )
 }
 
-/** The calls and constructions of the build, counted and classified by what they pass and drop. */
+// The calls and constructions of the build, counted and classified by what they pass and drop.
 private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   import CallSites.*
   import symbols.*
@@ -637,7 +636,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       method.owner.companionClass
     else NoSymbol
 
-  /** The rendered result type of a build method whose callers might use it; fluent and `Unit` results are skipped. */
+  // The rendered result type of a build method whose callers might use it; fluent and `Unit` results are skipped.
   private def result(method: Symbol)(using Context): Option[String] =
     if (!method.exists || !method.is(Flags.Method)) None
     else
@@ -736,7 +735,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   private def readsWorld(symbol: Symbol)(using Context): Boolean =
     WorldPackages.exists(symbol.owner.fullName.toString.startsWith(_))
 
-  /** The value an argument is known to have; an option is known by its contents. */
+  // The value an argument is known to have; an option is known by its contents.
   private def valueOf(argument: tpd.Tree)(using Context): Option[Valued] = {
     val tree = resolved(argument)
     classify(tree) match {
@@ -750,7 +749,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
     }
   }
 
-  /** The value two arguments are both known to have, shown; an option is known by its contents. */
+  // The value two arguments are both known to have, shown; an option is known by its contents.
   private def same(left: tpd.Tree, right: tpd.Tree)(using Context): Option[String] = {
     val (first, second)          = (resolved(left), resolved(right))
     def contents(tree: tpd.Tree) = Calls.peel(tree) match {

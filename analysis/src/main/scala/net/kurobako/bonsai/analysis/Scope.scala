@@ -23,7 +23,7 @@ private object Scope {
   )
 }
 
-/** What is known at a point of a method body. */
+// What is known at a point of a method body.
 private case class Scope(
     sizes: Map[Symbol, Polynomial] = Map.empty,
     paths: Map[Symbol, String] = Map.empty,

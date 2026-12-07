@@ -6,7 +6,7 @@ import java.util.jar.JarFile
 import scala.util.Try
 import scala.util.Using
 
-/** The artifacts a classpath names. */
+// The artifacts a classpath names.
 private[analysis] object Classpath {
 
   private given Ordering[Vector[BigInt]] = Ordering.Implicits.seqOrdering[Vector, BigInt]
@@ -100,10 +100,9 @@ private[analysis] object Classpath {
       Try(Using.resource(JarFile(directory.toFile))(jar => Option(jar.getEntry(file)).nonEmpty)).getOrElse(false)
   }
 
-  /** The identity and numeric version of a jar, from its manifest or else its Maven-style repository layout, with the
-    * Scala binary version left out of the artifact's name, as a library's Scala 2.13 and Scala 3 copies are the same
-    * artifact to the compiler that reads them.
-    */
+  // The identity and numeric version of a jar, from its manifest or else its Maven-style repository layout, with the
+  // Scala binary version left out of the artifact's name, as a library's Scala 2.13 and Scala 3 copies are the same
+  // artifact to the compiler that reads them.
   private def artifact(path: Path): Option[(String, Vector[BigInt])] =
     manifested(path).orElse(laidOut(path)).map((identity, version) =>
       ScalaBinary.replaceAllIn(identity, "") ->

@@ -236,7 +236,7 @@ object Texts {
     }
   }
 
-  /** The lines of each licence notice: from the line holding its first phrase to the end of the comment around it. */
+  // The lines of each licence notice: from the line holding its first phrase to the end of the comment around it.
   @SuppressWarnings(Array("bonsai:complexity")) // a licence rule names a handful of phrases
   private def licensed(lines: Vector[String], phrases: Vector[String]): Vector[Range] = {
     lazy val ends = commentEnds(lines)
@@ -267,7 +267,7 @@ object Texts {
 
   private def matching(pattern: Option[Regex], line: String): Boolean = pattern.exists(_.findFirstIn(line).isDefined)
 
-  /** The lines that end a block without a blank line: the first line after it that none of its patterns matches. */
+  // The lines that end a block without a blank line: the first line after it that none of its patterns matches.
   private def followed(lines: Vector[String], rule: Rule): Vector[Int] =
     lines.indices.foldLeft((Vector.empty[Int], false)) { case ((found, inside), index) =>
       val line = lines(index)
@@ -277,7 +277,7 @@ object Texts {
       else (found, false)
     }._1
 
-  /** The word, its plural, and its capitalised and upper-case forms inside identifiers. */
+  // The word, its plural, and its capitalised and upper-case forms inside identifiers.
   private def term(word: String): Regex = {
     val quoted      = Regex.quote(word)
     val capitalised = Regex.quote(word.capitalize)

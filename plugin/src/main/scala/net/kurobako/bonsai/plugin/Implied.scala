@@ -12,11 +12,10 @@ private object Implied {
   val Checks: Set[Check] = Set(Check.ImpliedCondition)
 }
 
-/** Reports an `if` whose condition an enclosing `if` of the same method already decided, so one of its branches never
-  * runs. Conditions are the same when written the same: comparisons and sums of literals, immutable values and
-  * parameters, and emptiness tests of options, strings and immutable collections. Anything a call or an assignment
-  * could change, and any call but those, is never taken to be the same twice.
-  */
+// Reports an `if` whose condition an enclosing `if` of the same method already decided, so one of its branches never
+// runs. Conditions are the same when written the same: comparisons and sums of literals, immutable values and
+// parameters, and emptiness tests of options, strings and immutable collections. Anything a call or an assignment
+// could change, and any call but those, is never taken to be the same twice.
 private class Implied(checks: Checks)(using Context) {
   private val Comparisons = Set("==", "!=", "<", "<=", ">", ">=")
   private val Arithmetic  = Set("+", "-", "*")
@@ -25,10 +24,10 @@ private class Implied(checks: Checks)(using Context) {
   private val StringClass = Classes.required("java.lang.String")
   private val Immutable   = List(OptionClass, StringClass, Classes.required("scala.collection.immutable.Iterable"))
 
-  /** A condition as a fact: the expression compared, and whether the condition holds when the expression does. */
+  // A condition as a fact: the expression compared, and whether the condition holds when the expression does.
   private case class Atom(key: String, holds: Boolean)
 
-  /** A binary operator on booleans, where an operand that is `stops` decides the result. */
+  // A binary operator on booleans, where an operand that is `stops` decides the result.
   private class Operator(name: String, val stops: Boolean) {
     def unapply(tree: tpd.Tree): Option[(tpd.Tree, tpd.Tree)] = tree match {
       case tpd.Apply(tpd.Select(left, method), List(right)) if method.toString == name => Some((left, right))

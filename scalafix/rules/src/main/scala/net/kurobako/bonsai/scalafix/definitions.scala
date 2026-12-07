@@ -146,7 +146,7 @@ private object definitions {
     case _ => None
   }
 
-  /** The type constructor of a value or parameterless method, through aliases. */
+  // The type constructor of a value or parameterless method, through aliases.
   private def valueType(symbol: Symbol)(using SemanticDocument): Option[Symbol] =
     info(symbol).map(_.signature).flatMap {
       case ValueSignature(tpe)          => resolve(tpe, Set.empty)

@@ -12,10 +12,10 @@ import net.kurobako.bonsai.testing.*
   */
 class JavaLintsSuite extends AnalysisSuite {
 
-  /** A record of the model of the Java code, with the fields separated by tabs. */
+  // A record of the model of the Java code, with the fields separated by tabs.
   private def record(kind: String, fields: String*): String = (kind +: fields).mkString("\t")
 
-  /** The finding of the lint of the given id, which the analysis reports. */
+  // The finding of the lint of the given id, which the analysis reports.
   private def reported(result: Extraction.Result, id: String): Finding =
     Report.findings(result).find(finding => finding.rule.id == id)
       .getOrElse(fail(s"the lint $id was not reported"))

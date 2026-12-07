@@ -15,9 +15,8 @@ private object Defaults {
   val Checks: Set[Check] = Set(Check.ImpureDefault)
 }
 
-/** Reports constructor parameter defaults that read the clock or environment, or construct a stateful object or
-  * non-case build class, hiding a collaborator that callers should supply explicitly.
-  */
+// Reports constructor parameter defaults that read the clock or environment, or construct a stateful object or
+// non-case build class, hiding a collaborator that callers should supply explicitly.
 private class Defaults(checks: Checks)(using Context) {
   private val EnvMethods    = Set("getenv", "getProperty", "getProperties")
   private val SysEnv        = Set("env", "props")

@@ -38,19 +38,18 @@ private object Loops {
     Check.TupleDestructure
   )
 
-  /** The symbols of every definition inside `tree`, including `tree` itself. */
+  // The symbols of every definition inside `tree`, including `tree` itself.
   private def defined(tree: tpd.Tree)(using Context): List[Symbol] =
     tree.filterSubTrees(_.isInstanceOf[tpd.DefTree]).map(_.symbol)
 }
 
-/** Reports work repeated on every iteration of a loop: a `while` body, or a function passed to a collection's
-  * traversal. Linear operations there multiply the loop's cost, strict transformation chains allocate their
-  * intermediate collections each time, primitives passed to the generic parameters of collections box each time, work
-  * that does not depend on the loop is redone, accumulators that copy on every append grow quadratically, and searches
-  * by key rescan what a map already indexes. Regexes compiled from literals on every call, tuples destructured from
-  * branches, and boxing folds are reported in the classes the build marks hot. Boxed primitives in loops are reported
-  * only in those classes when the build marks any.
-  */
+// Reports work repeated on every iteration of a loop: a `while` body, or a function passed to a collection's
+// traversal. Linear operations there multiply the loop's cost, strict transformation chains allocate their
+// intermediate collections each time, primitives passed to the generic parameters of collections box each time, work
+// that does not depend on the loop is redone, accumulators that copy on every append grow quadratically, and searches
+// by key rescan what a map already indexes. Regexes compiled from literals on every call, tuples destructured from
+// branches, and boxing folds are reported in the classes the build marks hot. Boxed primitives in loops are reported
+// only in those classes when the build marks any.
 private class Loops(
     checks: Checks,
     hot: String => Boolean,
@@ -350,7 +349,7 @@ private class Loops(
     case _                    => false
   }
 
-  /** Whether `function` selects a method of a collection, whose function arguments run once per element. */
+  // Whether `function` selects a method of a collection, whose function arguments run once per element.
   private def traversal(function: tpd.Tree)(using Context): Boolean = Calls.selected(function).exists { select =>
     val receiver = select.qualifier.tpe.widen
     !receiver.derivesFrom(defn.OptionClass) && !single(select.qualifier) &&
@@ -359,7 +358,7 @@ private class Loops(
 
   private val Singles = Set("toVector", "toList", "toSeq", "toIterable", "iterator")
 
-  /** An option viewed as a collection, of at most one element. */
+  // An option viewed as a collection, of at most one element.
   private def single(tree: tpd.Tree)(using Context): Boolean = Calls.peelInlined(tree) match {
     case tpd.Select(option, name)                 => Singles(name.toString) && optional(option)
     case tpd.Apply(tpd.Select(option, name), Nil) => Singles(name.toString) && optional(option)
@@ -374,10 +373,9 @@ private class Loops(
     application.fun.symbol.is(Flags.Inline) && Trees.parameters(application).lift(index)
       .exists(parameter => parameter.is(Flags.Inline) && repeats(application.fun.symbol, parameter))
 
-  /** Whether an inline method may run what its inline `parameter` receives more than once: where its body loops, or
-    * where it passes it on to a traversal or to an inline method that does. A method without a body to read, as an
-    * abstract one, is not known to, and its instances may run the function once.
-    */
+  // Whether an inline method may run what its inline `parameter` receives more than once: where its body loops, or
+  // where it passes it on to a traversal or to an inline method that does. A method without a body to read, as an
+  // abstract one, is not known to, and its instances may run the function once.
   private def repeats(method: Symbol, parameter: Symbol)(using Context): Boolean =
     repeating.getOrElse(
       (method, parameter), {
@@ -464,7 +462,7 @@ private class Loops(
     }
   }
 
-  /** Whether `function` compares its parameter with `operator` to a value that does not mention the parameter. */
+  // Whether `function` compares its parameter with `operator` to a value that does not mention the parameter.
   private def comparing(function: tpd.Tree, operator: Name)(using Context): Boolean =
     Calls.lambda(function).exists { definition =>
       definition.termParamss.flatten match {
@@ -562,7 +560,7 @@ private class Loops(
     }
   }
 
-  /** A regex compiled from a literal, by `.r` or `Pattern.compile`. */
+  // A regex compiled from a literal, by `.r` or `Pattern.compile`.
   private def compiled(tree: tpd.Tree)(using Context): Boolean = tree match {
     case select @ tpd.Select(receiver, name) =>
       name.toString == "r" && select.symbol.owner == StringOps && string(converted(receiver)).isDefined
@@ -581,9 +579,8 @@ private class Loops(
     !owner.isAnonymousFunction && !(owner.isTerm && !owner.is(Flags.Method) && !owner.owner.isClass)
   ).filter(_.is(Flags.Method))
 
-  /** Whether a method runs once each time the code around its definition does: a constructor, which initialises as a
-    * val does, or a private or local method that only such code calls, as methods that split a large initialiser do.
-    */
+  // Whether a method runs once each time the code around its definition does: a constructor, which initialises as a
+  // val does, or a private or local method that only such code calls, as methods that split a large initialiser do.
   private def runsOnce(method: Symbol)(using Context): Boolean =
     method.isConstructor || Trees.confined(method) && once.getOrElse(
       method, {
@@ -620,7 +617,7 @@ private class Loops(
     case _ => ()
   }
 
-  /** The variables a tree assigns, and the receivers of the updates it makes, through the methods it reaches. */
+  // The variables a tree assigns, and the receivers of the updates it makes, through the methods it reaches.
   private def writes(tree: tpd.Tree)(using Context): List[Symbol] = {
     val reached                            = mutable.Set.empty[Symbol]
     def reach(methods: List[Symbol]): Unit =
@@ -728,7 +725,7 @@ private class Loops(
     }
   }
 
-  /** The expressions the value of `tree` comes from, through blocks and branches. */
+  // The expressions the value of `tree` comes from, through blocks and branches.
   private def ends(tree: tpd.Tree)(using Context): List[tpd.Tree] = Calls.peelInlined(tree) match {
     case tpd.Block(_, expression)                               => ends(expression)
     case tpd.If(_, left, right)                                 => ends(left) ++ ends(right)
@@ -752,9 +749,8 @@ private class Loops(
     case _ => false
   }
 
-  /** A value that is the same on every iteration of the innermost loop: a literal, or a stable path through values the
-    * loop neither binds nor changes.
-    */
+  // A value that is the same on every iteration of the innermost loop: a literal, or a stable path through values the
+  // loop neither binds nor changes.
   private def stable(tree: tpd.Tree)(using Context): Boolean = tree match {
     case _: tpd.Literal | _: tpd.This => true
     case tpd.Typed(expression, _)     => stable(expression)
@@ -835,9 +831,8 @@ private class Loops(
     "reduceLeft"
   )
 
-  /** Allocations, decoding and derived collections that every iteration repeats with the same inputs. Arguments passed
-    * by name and lazy values run only when needed, and linear-in-loop reports concatenation.
-    */
+  // Allocations, decoding and derived collections that every iteration repeats with the same inputs. Arguments passed
+  // by name and lazy values run only when needed, and linear-in-loop reports concatenation.
   private def hoistable(tree: tpd.Tree)(using Context): Unit =
     if (
       looping.top && !deferred.top && !guarding.top && complete(tree) && !hoisted.exists(_.contains(tree.span)) &&
@@ -849,9 +844,8 @@ private class Loops(
       checks(Check.InvariantInLoop, s"${label(tree)} does not depend on $reason; hoist it", tree.srcPos)
     }
 
-  /** A match on what the loop does not change. One whose arms depend on the loop hoists only by unswitching the loop, a
-    * copy of it per case, which pays only where the code runs hot and the loop is short.
-    */
+  // A match on what the loop does not change. One whose arms depend on the loop hoists only by unswitching the loop, a
+  // copy of it per case, which pays only where the code runs hot and the loop is short.
   private def decoded(matched: tpd.Match)(using Context): Unit =
     if (
       iterating && !deferred.top && !Calls.peelInlined(matched.selector).isInstanceOf[tpd.Literal] &&
@@ -919,7 +913,7 @@ private class Loops(
     case _ => false
   }
 
-  /** A collection of constants, or of tuples and collections of them, built in code that runs on every call. */
+  // A collection of constants, or of tuples and collections of them, built in code that runs on every call.
   private def tabulated(application: tpd.Apply)(using Context): Unit =
     if (perCall && !exempt(application.span) && !hoisted.exists(_.contains(application.span)))
       Trees.built(application).filter(rows =>
@@ -1005,9 +999,8 @@ private class Loops(
       (cls == StringOps || cls.derivesFrom(defn.OptionClass) || defn.isTupleClass(cls) ||
         cls.derivesFrom(ImmutableIterable))
 
-  /** A function that draws from a random source, an iterator or a mutable collection, or calls a method of an object
-    * with state of its own, gives a new result each time.
-    */
+  // A function that draws from a random source, an iterator or a mutable collection, or calls a method of an object
+  // with state of its own, gives a new result each time.
   private def drawn(function: tpd.Tree)(using Context): Boolean = {
     val seen                              = mutable.Set.empty[Symbol]
     def reaching(tree: tpd.Tree): Boolean = !unchanging(tree) || tree.existsSubTree {
@@ -1039,9 +1032,8 @@ private class Loops(
   private val Searches = Set("find", "exists", "indexWhere")
   private val Firsts   = Set("head", "headOption")
 
-  /** Searches of a settled sequence for the element whose field equals a key, where the sequence's owner already keys
-    * its elements by that field: in a map, or in a method taking the key last and returning the element as an option.
-    */
+  // Searches of a settled sequence for the element whose field equals a key, where the sequence's owner already keys
+  // its elements by that field: in a map, or in a method taking the key last and returning the element as an option.
   private def searched(tree: tpd.Tree)(using Context): Unit = if (iterating) tree match {
     case tpd.Apply(function @ (_: tpd.Select | _: tpd.TypeApply), predicate :: _) =>
       Calls.selected(function).filter(select => Searches(select.name.toString)).foreach(lookup(tree, _, predicate))
@@ -1111,10 +1103,9 @@ private class Loops(
 
   private val SetClass = Classes.required("scala.collection.Set")
 
-  /** Scans of a collection the loop leaves as it is: of the one it iterates, which makes the loop quadratic, or one
-    * whose elements the predicate relates to a value of the loop by equality or membership, which an index built once
-    * answers.
-    */
+  // Scans of a collection the loop leaves as it is: of the one it iterates, which makes the loop quadratic, or one
+  // whose elements the predicate relates to a value of the loop by equality or membership, which an index built once
+  // answers.
   private def scanned(tree: tpd.Tree)(using Context): Unit = if (iterating) tree match {
     case tpd.Apply(function @ (_: tpd.Select | _: tpd.TypeApply), predicate :: _) =>
       Calls.selected(function).filter(select => Scans(select.name.toString)).foreach(scan(tree, _, predicate))
@@ -1155,7 +1146,7 @@ private class Loops(
     case _                                                                                    => None
   }
 
-  /** Whether a predicate holds only when an element-derived value equals, or is a member of, a value of the loop. */
+  // Whether a predicate holds only when an element-derived value equals, or is a member of, a value of the loop.
   private def relating(function: tpd.DefDef)(using Context): Boolean = {
     val elements =
       (function.termParamss.flatten.map(_.symbol) ++
@@ -1186,7 +1177,7 @@ private class Loops(
     case _                    => false
   }
 
-  /** The head of a call written in several argument lists, with the arguments of each list. */
+  // The head of a call written in several argument lists, with the arguments of each list.
   @annotation.tailrec
   private def unapplied(tree: tpd.Tree, lists: List[List[tpd.Tree]] = Nil)(using
       Context
@@ -1197,7 +1188,7 @@ private class Loops(
       case other                          => (other, lists)
     }
 
-  /** A call that descends a recursive structure the loop does not change, for a value of the loop, walks all of it. */
+  // A call that descends a recursive structure the loop does not change, for a value of the loop, walks all of it.
   private def walked(application: tpd.Apply)(using Context): Unit = if (iterating && complete(application)) {
     val (head, lists) = unapplied(application)
     val method        = head.symbol
@@ -1221,18 +1212,16 @@ private class Loops(
     )
   }
 
-  /** Whether a value of the type is a single thing to look up by, rather than a collection, a function or a structure.
-    */
+  // Whether a value of the type is a single thing to look up by, rather than a collection, a function or a structure.
   private def key(tpe: Type)(using Context): Boolean =
     !tpe.derivesFrom(IterableOnce) && !tpe.derivesFrom(ArrayOps) && !tpe.derivesFrom(defn.ArrayClass) &&
       !defn.isFunctionType(tpe.widenDealias) && !structure(tpe)
 
-  /** Whether a type, or the elements of a collection of it, has instances that hold instances of it. */
+  // Whether a type, or the elements of a collection of it, has instances that hold instances of it.
   private def structure(tpe: Type)(using Context): Boolean = linked(tpe)((_, fields) => fields.nonEmpty)
 
-  /** Whether a structure splits, as a tree does, rather than being a chain of wrappers, which is as long as it is
-    * nested and read in constant time in practice.
-    */
+  // Whether a structure splits, as a tree does, rather than being a chain of wrappers, which is as long as it is
+  // nested and read in constant time in practice.
   private def branching(tpe: Type)(using Context): Boolean =
     linked(tpe)((cls, fields) => fields.sizeIs > 1 || fields.exists(field => !field.info.derivesFrom(cls)))
 
@@ -1266,9 +1255,8 @@ private class Loops(
   private val Windows = Set("slice", "take")
   private val Passes  = Set("map", "filter", "filterNot", "flatMap", "collect", "view")
 
-  /** An aggregate over a window of a collection whose end moves with the innermost loop, which the next iteration
-    * computes again from the start.
-    */
+  // An aggregate over a window of a collection whose end moves with the innermost loop, which the next iteration
+  // computes again from the start.
   private def windowed(select: tpd.Select)(using Context): Unit = if (iterating && Totals(select.name.toString)) {
     window(select.qualifier).filterNot(found => scans(found.span)).foreach { found =>
       scans += found.span
@@ -1312,7 +1300,7 @@ private class Loops(
 
   private val Derivations = Derived ++ Set("mkString", "toLowerCase", "toUpperCase")
 
-  /** Work on the elements of a field alone, which a method recomputes on every call. */
+  // Work on the elements of a field alone, which a method recomputes on every call.
   private def derived(application: tpd.Apply)(using Context): Unit =
     if (!looping.top && (!hotDeclared || heated) && perCall && traversal(application.fun)) {
       Calls.selected(application.fun).map(select => converted(select.qualifier)).filter(receiver =>
@@ -1334,7 +1322,7 @@ private class Loops(
       }
     }
 
-  /** Whether a tree reads no source of new values, as a random generator, an iterator or a mutable collection is. */
+  // Whether a tree reads no source of new values, as a random generator, an iterator or a mutable collection is.
   private def unchanging(tree: tpd.Tree)(using Context): Boolean = !tree.existsSubTree {
     case reference @ (_: tpd.Ident | _: tpd.Select) if reference.symbol.isTerm && !reference.symbol.is(Flags.Method) =>
       val tpe = reference.tpe.widen
@@ -1371,10 +1359,9 @@ private class Loops(
         )
       }
 
-  /** The parameters a recursive method passes unchanged to each of its calls are the same in all of them, so work that
-    * reads only those, and values the method does not change, repeats; the parameters that differ, and the branches
-    * that make no call, are returned with them.
-    */
+  // The parameters a recursive method passes unchanged to each of its calls are the same in all of them, so work that
+  // reads only those, and values the method does not change, repeats; the parameters that differ, and the branches
+  // that make no call, are returned with them.
   private def recursion(definition: tpd.DefDef)(using Context): Option[(Set[Symbol], List[Span])] =
     recursions.getOrElseUpdate(definition.symbol, analysed(definition))
 
@@ -1421,7 +1408,7 @@ private class Loops(
     case _ => true
   }
 
-  /** The branches of conditionals and matches in a method body that make no call of the method. */
+  // The branches of conditionals and matches in a method body that make no call of the method.
   private def branches(body: tpd.Tree, method: Symbol)(using Context): List[Span] = {
     val silent = Silent(method)
     silent.traverse(body)
@@ -1451,10 +1438,9 @@ private class Loops(
   private val Folds   = Set("foldLeft", "foldRight", "fold", "reduce", "scanLeft")
   private val Pairing = Set("tabulate", "zipWithIndex", "zip")
 
-  /** In the classes the build marks hot, folds over indexed sequences and iterators whose accumulator the unspecialised
-    * Function2 boxes on every step, and calls building a tuple or an option of primitives for every element. An
-    * accumulator threading an error, or an optional reference, is boxed by design.
-    */
+  // In the classes the build marks hot, folds over indexed sequences and iterators whose accumulator the unspecialised
+  // Function2 boxes on every step, and calls building a tuple or an option of primitives for every element. An
+  // accumulator threading an error, or an optional reference, is boxed by design.
   private def folded(tree: tpd.Tree)(using Context): Unit = Calls.selected(tree).filter(select =>
     (Folds(select.name.toString) || Pairing(select.name.toString)) && complete(tree) && heated
   ).foreach { select =>
@@ -1509,9 +1495,8 @@ private class Loops(
     "collect"
   )
 
-  /** Whether the build declares the collection a member holds to be small, or the collection is taken from one that is
-    * by an operation that cannot grow it, directly or through a value.
-    */
+  // Whether the build declares the collection a member holds to be small, or the collection is taken from one that is
+  // by an operation that cannot grow it, directly or through a value.
   private def bounded(tree: tpd.Tree)(using Context): Boolean = {
     val member = converted(tree).symbol
     shrunk(converted(tree)) ||

@@ -13,10 +13,9 @@ import java.util.concurrent.atomic.AtomicReference
 import net.kurobako.bonsai.collections.*
 import scala.collection.mutable
 
-/** The findings of the sources a compilation holds, which the audit mode writes beside the class files. A source
-  * compiled again has its record replaced, and a source the compilation leaves alone keeps the one it has, as it keeps
-  * its class files. Macro expansion resumes a compilation in further runs, which add to the findings of the first.
-  */
+// The findings of the sources a compilation holds, which the audit mode writes beside the class files. A source
+// compiled again has its record replaced, and a source the compilation leaves alone keeps the one it has, as it keeps
+// its class files. Macro expansion resumes a compilation in further runs, which add to the findings of the first.
 private class Records {
   private val current = AtomicReference[Option[AnyRef]](None)
   private val found   = mutable.Map.empty[SourceFile, List[Recorded.Entry]]

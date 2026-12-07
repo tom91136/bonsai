@@ -12,9 +12,8 @@ import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
-/** Reads how a type is constructed: who may call its constructors, and what the constructor requires of its arguments
-  * before it stores them, which is the invariant of the values it builds.
-  */
+// Reads how a type is constructed: who may call its constructors, and what the constructor requires of its arguments
+// before it stores them, which is the invariant of the values it builds.
 private object Guards {
 
   private val Comparisons = Map(
@@ -28,7 +27,7 @@ private object Guards {
 
   private val Flipped = Map("<" -> ">", "<=" -> ">=", ">" -> "<", ">=" -> "<=", "==" -> "==", "!=" -> "!=")
 
-  /** The constructors or the methods the class declares, with the elements they declare. */
+  // The constructors or the methods the class declares, with the elements they declare.
   private def declared(
       trees: Trees,
       path: TreePath,
@@ -120,9 +119,8 @@ private object Guards {
     case _                                                                 => false
   }
 
-  /** The guard every constructor that does not delegate to another one starts with, which is not known when they
-    * differ.
-    */
+  // The guard every constructor that does not delegate to another one starts with, which is not known when they
+  // differ.
   private def guardOf(
       trees: Trees,
       owner: TypeElement,
@@ -134,9 +132,8 @@ private object Guards {
       case _            => Guard.Unknown
     }
 
-  /** The static methods of the type that return an `Optional` of it and take what its fields hold, which are the
-    * factories that validate what the constructor would not.
-    */
+  // The static methods of the type that return an `Optional` of it and take what its fields hold, which are the
+  // factories that validate what the constructor would not.
   private def factoriesOf(owner: TypeElement): Vector[String] = {
     val members                             = owner.getEnclosedElements.asScala.toVector
     def shapes(elements: Seq[? <: Element]) = elements.map { element =>
@@ -213,16 +210,15 @@ private object Guards {
       case _ => false
     }
 
-    /** The parameters the constructor assigns after it is given them. */
+    // The parameters the constructor assigns after it is given them.
     private val reassigned: Set[Element] = bodyPath.fold(Set.empty[Element])(root =>
       Effects.writes(root).collect { case Effects.Write(at, identifier: IdentifierTree, _) =>
         variable(child(at, identifier))
       }.flatten.toSet
     )
 
-    /** The parameters and the fields they are stored in, unchanged: a record stores its components by name, a class
-      * stores a parameter in a final field it assigns it to.
-      */
+    // The parameters and the fields they are stored in, unchanged: a record stores its components by name, a class
+    // stores a parameter in a final field it assigns it to.
     private val stored: Map[VariableElement, String] = {
       val parameters = element.getParameters.asScala.toVector.filterNot(reassigned)
       if (element.getKind == ElementKind.METHOD || owner.getKind == ElementKind.RECORD)
@@ -257,7 +253,7 @@ private object Guards {
           }
       }
 
-    /** The `this(..)` call the constructor starts with, and the constructor it calls. */
+    // The `this(..)` call the constructor starts with, and the constructor it calls.
     private def delegation: Option[(TreePath, MethodInvocationTree, ExecutableElement)] =
       for {
         root  <- bodyPath
@@ -267,7 +263,7 @@ private object Guards {
         target <- trees.namedElement(invocation).collect { case target: ExecutableElement => target }
       } yield (invocation, call, target)
 
-    /** What the constructor keeps when it passes the argument on: its own parameter, or a constant. */
+    // What the constructor keeps when it passes the argument on: its own parameter, or a constant.
     private def delegated(invocation: TreePath, argument: ExpressionTree): Option[Stored] =
       variable(child(invocation, argument)).map(element.getParameters.indexOf(_)).filter(_ >= 0)
         .filterNot(index => reassigned(element.getParameters.get(index))).map(Stored.Parameter(_)).orElse(
@@ -283,7 +279,7 @@ private object Guards {
     private def stored(root: TreePath, statement: StatementTree): Option[(VariableElement, String)] =
       assignment(child(root, statement))
 
-    /** The parameter a statement stores in a final field of the type, with the field's name. */
+    // The parameter a statement stores in a final field of the type, with the field's name.
     private def assignment(path: TreePath): Option[(VariableElement, String)] = path.getLeaf match {
       case statement: ExpressionStatementTree =>
         val expression = child(path, statement.getExpression)
@@ -307,7 +303,7 @@ private object Guards {
       case _                         => ("", "")
     }
 
-    /** The parameter a call that throws on null, or on an index out of bounds, checks and gives back. */
+    // The parameter a call that throws on null, or on an index out of bounds, checks and gives back.
     private def required(path: TreePath): Option[VariableElement] = path.getLeaf match {
       case call: MethodInvocationTree
           if call.getArguments.size >= 1 && (NullChecks(called(path)) || called(path) == IndexCheck) =>
@@ -315,14 +311,14 @@ private object Guards {
       case _ => None
     }
 
-    /** What a call that throws unless its first argument holds requires. */
+    // What a call that throws unless its first argument holds requires.
     private def asserted(path: TreePath): Option[Guard] = path.getLeaf match {
       case call: MethodInvocationTree if call.getArguments.size >= 1 && Assertions(called(path)) =>
         Some(condition(child(path, call.getArguments.get(0))))
       case _ => None
     }
 
-    /** What a call that throws unless its first argument is an index within the length its second gives requires. */
+    // What a call that throws unless its first argument is an index within the length its second gives requires.
     private def indexed(path: TreePath): Option[Guard] = path.getLeaf match {
       case call: MethodInvocationTree if call.getArguments.size == 2 && called(path) == IndexCheck =>
         val (index, length) = (child(path, call.getArguments.get(0)), child(path, call.getArguments.get(1)))
@@ -334,7 +330,7 @@ private object Guards {
       case _ => None
     }
 
-    /** What a call that throws unless its third argument is between the first two, which are constants, requires. */
+    // What a call that throws unless its third argument is between the first two, which are constants, requires.
     private def ranged(path: TreePath): Option[Guard] = path.getLeaf match {
       case call: MethodInvocationTree if call.getArguments.size >= 3 && RangeChecks(called(path)) =>
         val inclusive = called(path)._2 == "inclusiveBetween"
@@ -365,7 +361,7 @@ private object Guards {
           }
         )
 
-    /** What a statement at the start of a constructor requires, if it is one that belongs there. */
+    // What a statement at the start of a constructor requires, if it is one that belongs there.
     private def read(path: TreePath): Option[Guard] = path.getLeaf match {
       case statement: StatementTree if isCall(statement, "super") => Some(Guard.Known(true))
       case statement: IfTree if statement.elseStatement.isEmpty && throws(statement.getThenStatement) =>

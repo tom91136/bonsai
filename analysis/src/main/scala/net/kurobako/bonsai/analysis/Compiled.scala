@@ -4,13 +4,12 @@ import java.nio.file.Files
 import java.nio.file.Path
 import net.kurobako.bonsai.collections.*
 
-/** The findings the compiler plugin kept beside the classes of the modules it compiled in the audit mode.
-  *
-  * A record lives and goes with the classes of its source, so a cached build restores it and a compile that leaves a
-  * source alone leaves its record. A record whose source is gone, or that the module no longer compiles, is not read.
-  * Every source of Scala a recorded module compiles must have a record made from the contents it has now, as a report
-  * with some sources missing would pass for a complete one.
-  */
+// The findings the compiler plugin kept beside the classes of the modules it compiled in the audit mode.
+//
+// A record lives and goes with the classes of its source, so a cached build restores it and a compile that leaves a
+// source alone leaves its record. A record whose source is gone, or that the module no longer compiles, is not read.
+// Every source of Scala a recorded module compiles must have a record made from the contents it has now, as a report
+// with some sources missing would pass for a complete one.
 private[analysis] object Compiled {
   private val Listed = 5
 

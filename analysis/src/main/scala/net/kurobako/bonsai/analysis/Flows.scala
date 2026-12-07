@@ -21,14 +21,13 @@ private object Flows {
   }
 }
 
-/** Escape analysis over the bodies of the build: for each expression, whether its value is kept past the point it is
-  * built at. A value is kept when the method returns it, stores it in a field or a variable of an outer method, or
-  * accumulates it in a collection or variable that outlives the turn of a loop. A value that only reaches a call that
-  * returns nothing it could hold, or a callee that does not keep that parameter, is dropped.
-  *
-  * A call outside the build holds its arguments in its result, unless it mutates a collection, which keeps them in the
-  * receiver. A result that cannot hold a reference, such as a number or a string, holds nothing.
-  */
+// Escape analysis over the bodies of the build: for each expression, whether its value is kept past the point it is
+// built at. A value is kept when the method returns it, stores it in a field or a variable of an outer method, or
+// accumulates it in a collection or variable that outlives the turn of a loop. A value that only reaches a call that
+// returns nothing it could hold, or a callee that does not keep that parameter, is dropped.
+//
+// A call outside the build holds its arguments in its result, unless it mutates a collection, which keeps them in the
+// receiver. A result that cannot hold a reference, such as a number or a string, holds nothing.
 private class Flows(
     library: Library,
     definitions: collection.Map[Symbol, tpd.DefDef],
@@ -48,7 +47,7 @@ private class Flows(
       computed
   }
 
-  /** What a call of `method` does with its argument at `index`: returns it, or stores it. */
+  // What a call of `method` does with its argument at `index`: returns it, or stores it.
   private def fate(method: Symbol, index: Int): Sink =
     if (pending(method)) Sink(0, returned = true, stored = true)
     else
@@ -87,9 +86,8 @@ private class Flows(
         }
       }
 
-    /** Where what is assigned to or bound as `symbol` goes: where it is read, and for a variable the loops it lives
-      * across.
-      */
+    // Where what is assigned to or bound as `symbol` goes: where it is read, and for a variable the loops it lives
+    // across.
     private def held(symbol: Symbol): Sink = {
       val read = uses.getOrElse(symbol, Sink.Dropped)
       if (symbol.is(Flags.Mutable)) read.join(Sink(declared.getOrElse(symbol, 0), read.returned, read.stored))

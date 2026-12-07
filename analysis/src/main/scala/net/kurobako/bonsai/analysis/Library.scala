@@ -11,7 +11,7 @@ import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeParamRef
 import net.kurobako.bonsai.lifting.*
 
-/** What the cost model knows of library types. */
+// What the cost model knows of library types.
 private class Library(using Context) {
   private val IterableOnce   = requiredClass("scala.collection.IterableOnce")
   private val ArrayOps       = requiredClass("scala.collection.ArrayOps")

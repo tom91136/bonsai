@@ -28,9 +28,8 @@ import scala.collection.mutable
 
 private object Checks {
 
-  /** A message with code actions for editors to offer. `-rewrite` applies them for lint warnings in some compilers
-    * only, so the checks apply them themselves.
-    */
+  // A message with code actions for editors to offer. `-rewrite` applies them for lint warnings in some compilers
+  // only, so the checks apply them themselves.
   private class Fixable(text: String, fixes: List[CodeAction])(using Context)
       extends Message(ErrorMessageID.NoExplanationID) {
     def kind: MessageKind                                 = MessageKind.NoKind
@@ -40,15 +39,14 @@ private object Checks {
   }
 }
 
-/** Reports each check at its severity unless it is disabled, escalated to an error, kept as a warning by `nonfatal`, or
-  * found in a mutation-testing copy of a source. The checks `overGenerated` holds skip generated code, which
-  * `Generated` marks or a `generated` glob names. `@SuppressWarnings(Array("bonsai:<id>"))`, or `"bonsai"` for every
-  * check, on an enclosing definition, as for the analysis, or ascribed to an expression, as
-  * `expr: @SuppressWarnings(...)`, suppresses its warnings, errors and information. `@nowarn("msg=bonsai:<id>")`
-  * suppresses a check's warnings too, but a build without bonsai reports it as unused. A report that `escalate`s is an
-  * error, which `@nowarn` cannot suppress. A warning carries its `fix` as a code action, which `-rewrite` applies and
-  * editors offer.
-  */
+// Reports each check at its severity unless it is disabled, escalated to an error, kept as a warning by `nonfatal`, or
+// found in a mutation-testing copy of a source. The checks `overGenerated` holds skip generated code, which
+// `Generated` marks or a `generated` glob names. `@SuppressWarnings(Array("bonsai:<id>"))`, or `"bonsai"` for every
+// check, on an enclosing definition, as for the analysis, or ascribed to an expression, as
+// `expr: @SuppressWarnings(...)`, suppresses its warnings, errors and information. `@nowarn("msg=bonsai:<id>")`
+// suppresses a check's warnings too, but a build without bonsai reports it as unused. A report that `escalate`s is an
+// error, which `@nowarn` cannot suppress. A warning carries its `fix` as a code action, which `-rewrite` applies and
+// editors offer.
 private class Checks(
     disabled: Set[Check],
     errors: Set[Check],

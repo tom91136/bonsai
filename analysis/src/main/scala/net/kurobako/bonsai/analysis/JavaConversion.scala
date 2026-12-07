@@ -7,7 +7,7 @@ import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 import scala.util.matching.Regex
 
-/** Converts the model the javac plugin collected for the Java code of a build into the model of the analysis. */
+// Converts the model the javac plugin collected for the Java code of a build into the model of the analysis.
 private[analysis] object JavaConversion {
 
   /** The graph the javac plugin collected for the Java code of a build, with the methods, the fields and the calls it
@@ -305,14 +305,12 @@ private[analysis] object JavaConversion {
     )
   }
 
-  /** Whether a call is one the callee makes of itself, whose arguments the method itself fixes, or a construction
-    * inside the type it builds.
-    */
+  // Whether a call is one the callee makes of itself, whose arguments the method itself fixes, or a construction
+  // inside the type it builds.
   private def isOwn(caller: String, callee: String): Boolean = caller == callee || caller.startsWith(s"$callee.")
 
-  /** The type a method of the Java code returns, unless it returns nothing or returns the type that holds it, whose
-    * result the code that calls it is meant to drop.
-    */
+  // The type a method of the Java code returns, unless it returns nothing or returns the type that holds it, whose
+  // result the code that calls it is meant to drop.
   private def returns(method: JavaModel.Method): Option[String] = {
     val returned = method.returns
     if (returned.isEmpty || returned == "void") None
@@ -320,7 +318,7 @@ private[analysis] object JavaConversion {
     else Some(returned)
   }
 
-  /** The argument a call passes, which the analysis reads the values the callers pass by. */
+  // The argument a call passes, which the analysis reads the values the callers pass by.
   private def argument(argument: String): Algebra.Argument =
     argument match {
       case "true"                               => Algebra.Argument.True
@@ -334,7 +332,7 @@ private[analysis] object JavaConversion {
       case _ => Algebra.Argument.Present
     }
 
-  /** The product with the invariant its constructor starts with, and who may call the constructor. */
+  // The product with the invariant its constructor starts with, and who may call the constructor.
   private def productOf(
       name: String,
       node: String,
@@ -372,7 +370,7 @@ private[analysis] object JavaConversion {
       )
     }
 
-  /** The predicate a guard over the names of fields is, over their positions. */
+  // The predicate a guard over the names of fields is, over their positions.
   private def predicate(guard: JavaModel.Guard, fields: Vector[Algebra.Field]): Algebra.Predicate = {
     val indices                                            = fields.map(_.name).zipWithIndex.toMap
     def of(name: String)(accepts: Algebra.Kind => Boolean) =
@@ -403,8 +401,7 @@ private[analysis] object JavaConversion {
     read(guard)
   }
 
-  /** The constructions of a product with the enum cases they pass named by the case alone, as its invariant names them.
-    */
+  // The constructions of a product with the enum cases they pass named by the case alone, as its invariant names them.
   private def named(sites: Vector[Algebra.Site], product: Algebra.Product): Vector[Algebra.Site] =
     sites.map(site =>
       site.copy(arguments = site.arguments.zip(product.fields).map {
@@ -414,7 +411,7 @@ private[analysis] object JavaConversion {
       })
     )
 
-  /** The parameter of a method, or the field of a type, which the analysis compares the methods of a build by. */
+  // The parameter of a method, or the field of a type, which the analysis compares the methods of a build by.
   private def field(parameter: JavaModel.Parameter): Algebra.Field =
     Algebra.Field(
       parameter.name,
@@ -424,14 +421,14 @@ private[analysis] object JavaConversion {
       parameter.primitive
     )
 
-  /** The shape of a type, which the analysis compares the parameters of the methods by. */
+  // The shape of a type, which the analysis compares the parameters of the methods by.
   private def shape(kind: String, name: String): Polynomial = kind match {
     case "flag"     => Polynomial.constant(2)
     case "optional" => Polynomial.One + Polynomial.atom(name)
     case _          => Polynomial.atom(name)
   }
 
-  /** The kind of a type, which the analysis reads the parameters of the methods by. */
+  // The kind of a type, which the analysis reads the parameters of the methods by.
   private def kind(kind: String, cases: Vector[String]): Algebra.Kind = kind match {
     case "flag"     => Algebra.Kind.Flag
     case "number"   => Algebra.Kind.Number

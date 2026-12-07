@@ -10,7 +10,7 @@ object Invariants {
   private val OptionalValues = Vector(Argument.Absent, Argument.Present)
   private val FlagValues     = Vector(Argument.False, Argument.True)
 
-  /** Kleene evaluation: `None` when the arguments do not decide the predicate. */
+  // Kleene evaluation: `None` when the arguments do not decide the predicate.
   private def evaluate(predicate: Predicate, value: IndexedSeq[Argument]): Option[Boolean] = predicate match {
     case Predicate.Known(known)                => Some(known)
     case Predicate.Holds(field, Probe.Present) => decide(value(field).resolved, Argument.Present, Argument.Absent)
@@ -65,7 +65,7 @@ object Invariants {
     case _               => Vector.empty
   }
 
-  /** A class invariant or method precondition, with the words its findings use. */
+  // A class invariant or method precondition, with the words its findings use.
   private case class Subject(product: Algebra.Product, siteKey: String, name: String, condition: String, uses: String)
 
   def findings(model: Algebra.Model, nodes: Map[String, Node]): Vector[Finding] = {
@@ -89,7 +89,7 @@ object Invariants {
     }
   }
 
-  /** States the type can represent but the invariant rejects, with the sum the remaining states describe. */
+  // States the type can represent but the invariant rejects, with the sum the remaining states describe.
   private def states(subject: Subject): Vector[(String, Finding.Rule)] = {
     val Subject(product, _, name, condition, _) = subject
     val domain                                  = leaves(product.invariant).collect {
@@ -154,7 +154,7 @@ object Invariants {
     }
   }
 
-  /** Constructions or calls whose known arguments definitely violate the invariant, with those sites. */
+  // Constructions or calls whose known arguments definitely violate the invariant, with those sites.
   private def violations(subject: Subject, sites: Vector[Algebra.Site]) = {
     val failing = sites.filter(site => evaluate(subject.product.invariant, site.arguments).contains(false))
     Option.when(failing.nonEmpty)(
@@ -163,7 +163,7 @@ object Invariants {
     ).toVector
   }
 
-  /** The predicates that hold whenever `predicate` does. */
+  // The predicates that hold whenever `predicate` does.
   private def conjuncts(predicate: Predicate): Vector[Predicate] = predicate match {
     case Predicate.Connective(Junction.And, left, right) => conjuncts(left) ++ conjuncts(right)
     case other                                           => Vector(other)
@@ -176,7 +176,7 @@ object Invariants {
         "invariant structural" -> Finding.Rule.ParallelCollections
   }
 
-  /** Constructions outside the product and its companion while a validating factory exists, with those sites. */
+  // Constructions outside the product and its companion while a validating factory exists, with those sites.
   private def bypasses(subject: Subject, sites: Vector[Algebra.Site]) = subject.product.access match {
     case Access.Factory(factories) =>
       val outside = sites.filterNot(_.own)

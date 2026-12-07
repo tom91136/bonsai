@@ -38,9 +38,8 @@ private[analysis] object Dispatch {
   }
 }
 
-/** The classes of the build, what implements each abstraction, and the calls that dispatch to more than one class.
-  * `bodied` tells whether the build holds the body of a method.
-  */
+// The classes of the build, what implements each abstraction, and the calls that dispatch to more than one class.
+// `bodied` tells whether the build holds the body of a method.
 private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set[Output]) {
   import symbols.*
 
@@ -206,9 +205,8 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
   private def stableRead(member: Symbol)(using Context): Boolean =
     immutableRead(member) && !member.is(Flags.Lazy)
 
-  /** Whether a value of `cls` can be the receiver of static type `receiver` at a call of a member of `owner`: a class
-    * extending `owner` with other concrete type arguments than the receiver's never is.
-    */
+  // Whether a value of `cls` can be the receiver of static type `receiver` at a call of a member of `owner`: a class
+  // extending `owner` with other concrete type arguments than the receiver's never is.
   private def reaches(cls: Symbol, owner: Symbol, receiver: Type)(using Context): Boolean = {
     def open(tpe: Type) =
       !tpe.widenDealias.typeSymbol.isClass || tpe.existsPart(_.typeSymbol.isOneOf(Flags.TypeParam | Flags.Deferred))

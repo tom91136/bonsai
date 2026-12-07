@@ -10,7 +10,7 @@ class ModulesSuite extends munit.FunSuite {
   private def node(name: String, module: String, source: String): Node =
     Node(name, module, Output.Scope.Main, source, line = 1, generated = false, exported = false, outer = None)
 
-  /** A build of an application module and a library module, with the requirement the application declares. */
+  // A build of an application module and a library module, with the requirement the application declares.
   private def build(requires: String): (Manifest, Map[String, Node], Vector[JavaModel.Reflection]) = {
     val root       = Scratch.directory("bonsai-modules")
     val libClasses = Files.createDirectories(root.resolve("lib-classes"))

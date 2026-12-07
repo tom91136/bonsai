@@ -6,7 +6,7 @@ import java.nio.file.PathMatcher
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
-/** The files in the outputs of a build, and what they name. */
+// The files in the outputs of a build, and what they name.
 private[analysis] object Outputs {
 
   def isGenerated(generated: Vector[PathMatcher], path: String): Boolean =

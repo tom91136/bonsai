@@ -5,8 +5,7 @@ import dotty.tools.dotc.util.SourcePosition
 import dotty.tools.dotc.util.Spans.Span
 import scala.collection.mutable
 
-/** The files of a compilation and their first references to each other, kept across the runs macro expansion resumes.
-  */
+// The files of a compilation and their first references to each other, kept across the runs macro expansion resumes.
 private class Analysis {
   private val files = mutable.Set.empty[String]
   // (from file, to file, through macro expansion) -> first reference

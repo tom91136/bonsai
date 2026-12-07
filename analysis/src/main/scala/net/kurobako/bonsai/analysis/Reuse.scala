@@ -14,9 +14,8 @@ import scala.util.Try
 import scala.util.Using
 import scala.util.matching.Regex
 
-/** Keeps the report of a run beside the manifest, so that a run whose inputs are the same prints it again instead of
-  * extracting the build once more.
-  */
+// Keeps the report of a run beside the manifest, so that a run whose inputs are the same prints it again instead of
+// extracting the build once more.
 private[analysis] object Reuse {
   val Marker = "bonsai: inputs unchanged, report reused"
 

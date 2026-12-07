@@ -59,9 +59,8 @@ private object TimeFields {
     field.split("(?<=[a-z0-9])(?=[A-Z])|_").exists(word => Named(word.toLowerCase))
 }
 
-/** The time unit each argument of a construction of a case class gives to a `Long` parameter, where the argument is
-  * built from one unit conversion of a duration, an instant, or the system clock.
-  */
+// The time unit each argument of a construction of a case class gives to a `Long` parameter, where the argument is
+// built from one unit conversion of a duration, an instant, or the system clock.
 private[analysis] class TimeFields(symbols: Symbols, callSites: CallSites) {
   import TimeFields.*
   import symbols.*

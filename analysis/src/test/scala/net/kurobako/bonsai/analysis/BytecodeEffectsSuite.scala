@@ -530,7 +530,7 @@ public class Pulls {
       ))
     )
 
-  /** The summaries over a world of the fixtures, rooted at every method of `outputs` and at `extra`. */
+  // The summaries over a world of the fixtures, rooted at every method of `outputs` and at `extra`.
   private def summarised[A](
       extra: Seq[Reference] = Nil,
       absent: Set[String] = Set.empty,

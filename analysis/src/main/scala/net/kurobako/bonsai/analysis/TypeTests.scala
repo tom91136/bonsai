@@ -139,7 +139,7 @@ object TypeTests {
     }
   }
 
-  /** Whether no value can have both types, as a leaf of a closed hierarchy and a field type share no named type. */
+  // Whether no value can have both types, as a leaf of a closed hierarchy and a field type share no named type.
   private def disjoint(leaf: Atom, field: Atom): Boolean =
     !leaf.bases(field.name) && !field.bases(leaf.name)
 }
