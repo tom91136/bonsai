@@ -1,5 +1,8 @@
 package net.kurobako.bonsai.sbt
 
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
+import java.nio.charset.StandardCharsets.UTF_8
 import sbt._
 import sbt.Keys._
 import sbt.internal.util.Appender
@@ -15,6 +18,10 @@ private[sbt] object Compat {
     }
 
   def fail(message: String): Nothing = throw new MessageOnlyException(message)
+
+  def buffer(): ByteArrayOutputStream = new ByteArrayOutputStream()
+
+  def printing(sink: ByteArrayOutputStream): PrintStream = new PrintStream(sink, true, UTF_8)
 
   def dependencyPaths: Def.Initialize[Task[Seq[String]]] = Def.task {
     dependencyClasspath.value.map(_.data.toString)

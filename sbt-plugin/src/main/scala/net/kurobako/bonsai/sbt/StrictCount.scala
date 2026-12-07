@@ -1,7 +1,6 @@
 package net.kurobako.bonsai.sbt
 
 import java.io.ByteArrayOutputStream
-import java.io.PrintStream
 import java.nio.charset.StandardCharsets.UTF_8
 import sbt.internal.util.Appender
 import sbt.internal.util.ConsoleAppender
@@ -27,8 +26,8 @@ private[sbt] object StrictCount {
   private val Analysis = """bonsai: analysis findings that fail in strict mode: (\d+)""".r.unanchored
   private val Escape   = "\u001B\\[[0-9;]*[A-Za-z]".r
 
-  private val scalafixLog = ByteArrayOutputStream()
-  private val analysisLog = ByteArrayOutputStream()
+  private val scalafixLog = Compat.buffer()
+  private val analysisLog = Compat.buffer()
 
   /** The compiler warnings whose check is fatal and is not kept a warning. */
   def compiler(messages: Seq[String], fatal: Set[String], nonfatal: Set[String]): Int =
@@ -73,7 +72,7 @@ private[sbt] object StrictCount {
   /** The appenders to add to the log of the task the displayed key names. */
   def appenders(key: String): Seq[Appender] =
     if (key.split(" / ").exists(_.startsWith("scalafix")))
-      Seq(ConsoleAppender("bonsai-scalafix", ConsoleOut.printStreamOut(stream(scalafixLog)), false))
+      Seq(ConsoleAppender("bonsai-scalafix", ConsoleOut.printStreamOut(Compat.printing(scalafixLog)), false))
     else Nil
 
   /** A callback for scalafix that keeps each lint it reports as a warning, and passes every diagnostic on. */
@@ -107,8 +106,6 @@ private[sbt] object StrictCount {
     val bytes = (text + "\n").getBytes(UTF_8)
     sink.write(bytes, 0, bytes.length)
   }
-
-  private def stream(sink: ByteArrayOutputStream): PrintStream = PrintStream(sink, true, UTF_8)
 
   private def lines(sink: ByteArrayOutputStream): Seq[String] =
     Escape.replaceAllIn(sink.toString(UTF_8), "").split("\n").toSeq
