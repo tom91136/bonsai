@@ -4,6 +4,10 @@ import scala.meta.*
 import scala.meta.tokens.Token
 import scalafix.v1.*
 
+private object BannedSyntax {
+  private def classOf(companion: Symbol): Symbol = Symbol(companion.value.stripSuffix(".") + "#")
+}
+
 /** Syntax and member bans. Allocation exemptions read the symbol information of the constructed type. */
 class BannedSyntax extends SemanticRule("BannedSyntax") {
   private val messages = Map(
@@ -36,7 +40,7 @@ class BannedSyntax extends SemanticRule("BannedSyntax") {
     else {
       val name = term.init.tpe.syntax
       ancestry.ancestors(term).collectFirst {
-        case owner: Defn.Object if owner.name.value == name               => definitions.classOf(owner.name.symbol)
+        case owner: Defn.Object if owner.name.value == name               => BannedSyntax.classOf(owner.name.symbol)
         case owner: (Defn.Class | Defn.Trait) if owner.name.value == name => owner.name.symbol
       }.orElse(document.tree.collect {
         case mention: Type.Name if mention.value == name && !mention.symbol.isNone => mention.symbol

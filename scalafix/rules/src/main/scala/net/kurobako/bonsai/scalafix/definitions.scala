@@ -59,9 +59,6 @@ private object definitions {
   /** The companion object of a class or trait symbol. */
   def companion(cls: Symbol): Symbol = Symbol(cls.value.stripSuffix("#") + ".")
 
-  /** The class or trait of a companion object symbol. */
-  def classOf(companion: Symbol): Symbol = Symbol(companion.value.stripSuffix(".") + "#")
-
   /** The information of a symbol, or none when the symbol table cannot read its class file, as for JDK classes on a JDK
     * newer than the ASM the symbol table reads them with.
     */

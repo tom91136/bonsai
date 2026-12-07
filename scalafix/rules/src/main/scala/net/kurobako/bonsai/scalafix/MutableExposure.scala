@@ -3,6 +3,20 @@ package net.kurobako.bonsai.scalafix
 import scala.meta.*
 import scalafix.v1.*
 
+private object MutableExposure {
+  private object mutables {
+    private val MutableJava =
+      Set("java/util/ArrayList#", "java/util/HashMap#", "java/util/HashSet#", "java/util/LinkedList#")
+
+    def contains(symbol: Symbol): Boolean =
+      symbol.value.startsWith("scala/collection/mutable/") || symbol.value == "scala/Array#" ||
+        MutableJava(symbol.value) || MutableLibraries(symbol.value)
+
+    // ujson's values hold mutable maps and buffers.
+    private val MutableLibraries = Set("ujson/Value#", "ujson/Obj#", "ujson/Arr#")
+  }
+}
+
 /** Mutable state reachable from outside its owner: mutable collections held by `object`s, which are global, and public
   * members exposing mutable collections or arrays. Members of a class nothing outside can reach, because it or an
   * enclosing definition is private or local, are not exposed.
@@ -31,7 +45,7 @@ class MutableExposure extends SemanticRule("MutableExposure") {
             if definitions.public(param.mods) &&
               ((isCase && index == 0) || definitions.has[Mod.ValParam](param.mods) ||
                 definitions.has[Mod.VarParam](param.mods)) &&
-              param.decltpe.exists(tpe => mutables.contains(definitions.symbol(tpe))) =>
+              param.decltpe.exists(tpe => MutableExposure.mutables.contains(definitions.symbol(tpe))) =>
           lint(
             "exposed-mutable",
             if (isCase) "this case class field holds a mutable collection; use an immutable collection"
@@ -53,7 +67,7 @@ class MutableExposure extends SemanticRule("MutableExposure") {
         lint("exposed-mutable", "this public value exposes a mutable collection; expose a read-only view", value.pos)
       case method: Defn.Def
           if definitions.public(method.mods) &&
-            method.decltpe.exists(tpe => mutables.contains(definitions.symbol(tpe))) &&
+            method.decltpe.exists(tpe => MutableExposure.mutables.contains(definitions.symbol(tpe))) &&
             returnsField(method.body, fields) =>
         lint(
           "exposed-mutable",
@@ -75,9 +89,9 @@ class MutableExposure extends SemanticRule("MutableExposure") {
 
   // Inferred types are read from the definition's own symbol, which SemanticDB records within the same file.
   private def mutable(declared: Option[Type], patterns: List[Pat])(using SemanticDocument): Boolean =
-    declared.map(tpe => mutables.contains(definitions.symbol(tpe))).getOrElse(patterns.exists {
+    declared.map(tpe => MutableExposure.mutables.contains(definitions.symbol(tpe))).getOrElse(patterns.exists {
       case Pat.Var(name) => definitions.info(name.symbol).exists(_.signature match {
-          case ValueSignature(TypeRef(_, symbol, _)) => mutables.contains(symbol)
+          case ValueSignature(TypeRef(_, symbol, _)) => MutableExposure.mutables.contains(symbol)
           case _                                     => false
         })
       case _ => false
