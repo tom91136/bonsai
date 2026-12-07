@@ -107,7 +107,8 @@ private[analysis] object Collector {
       purity: Purity.Model,
       nesting: Set[String] => Nesting.Model,
       affixes: Affixes.Model,
-      caseParameters: CaseParameters.Model
+      caseParameters: CaseParameters.Model,
+      tuples: Tuples.Model = Tuples.Model.empty
   ) {
 
     /** The file and line the node of the given name is declared at. */
@@ -197,6 +198,7 @@ private[analysis] class Collector(
   private val unusedList     = mutable.ArrayBuffer.empty[Complexity.Bounded]
   private val pipelineList   = mutable.ArrayBuffer.empty[Pipelines.Lifted]
   private val dictionaryList = mutable.ArrayBuffer.empty[Dictionaries.Parameter]
+  private val tupleModels    = mutable.ArrayBuffer.empty[Tuples.Model]
   private val templates      = mutable.Map.empty[Symbol, tpd.Template]
   // The phase runs once, and its results are read by the extraction that follows.
   private var purityModel  = Purity.Model.empty                          // scalafix:ok DisableSyntax.var
@@ -244,6 +246,9 @@ private[analysis] class Collector(
         given Context = ctx.withSource(unit.source)
         structure.enter(unit.tpdTree)
         references(components, fragments).traverse(unit.tpdTree)
+        val tuples = TupleObserver(symbols)
+        tuples.observe(unit.tpdTree)
+        tupleModels += tuples.model
         placing.traverse(unit.tpdTree)
       } catch { case NonFatal(error) => failed(s"${lines.path(unit.source.path)} could not be analysed", error) }
     }
@@ -408,7 +413,8 @@ private[analysis] class Collector(
     purity,
     placements.fold((_: Set[String]) => Nesting.Model.empty)(_.found.model),
     affixing.model,
-    enumerating.model
+    enumerating.model,
+    tupleModels.foldLeft(Tuples.Model.empty)(_.joined(_))
   )
 
   /** The nodes with an edge to each node, with those of the runs this collector absorbed. */

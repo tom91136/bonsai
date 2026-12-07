@@ -52,7 +52,8 @@ object Extraction {
       dictionaries: Vector[Dictionaries.Parameter] = Vector.empty,
       status: Vector[String] = Vector.empty,
       affixes: Affixes.Model = Affixes.Model.empty,
-      caseParameters: CaseParameters.Model = CaseParameters.Model.empty
+      caseParameters: CaseParameters.Model = CaseParameters.Model.empty,
+      tuples: Tuples.Model = Tuples.Model.empty
   )
 
   private[analysis] case class Settings(
@@ -479,7 +480,8 @@ object Extraction {
           owned.foldLeft(head.dictionaries)(_ ++ _.collector.dictionaries),
           status,
           joined(head.affixes, _.affixes, _.joined(_)),
-          joined(head.caseParameters, _.caseParameters, _.joined(_))
+          joined(head.caseParameters, _.caseParameters, _.joined(_)),
+          joined(head.tuples, _.tuples, _.joined(_), _.excluding(_))
         ))
       }
     }

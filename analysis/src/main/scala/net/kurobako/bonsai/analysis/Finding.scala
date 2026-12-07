@@ -41,6 +41,7 @@ object Finding {
     val TestOnly: Rule                = rule("test-only", fatal = true)
     val UnusedMember: Rule            = rule("unused-member", fatal = true)
     val UnreadField: Rule             = rule("unread-field", fatal = true)
+    val UnreadTupleElement: Rule      = rule("unread-tuple-element")
     val TestOnlyMember: Rule          = rule("test-only-member", fatal = true)
     val UnselectedField: Rule         = rule("unselected-field")
     val DuplicateCode: Rule           = rule("duplicate-code", fatal = true)
