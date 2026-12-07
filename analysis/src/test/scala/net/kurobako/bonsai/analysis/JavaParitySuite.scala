@@ -661,6 +661,63 @@ class JavaParitySuite extends AnalysisSuite {
     RelationViolations.foreach(assertFinding(found, "invariant-violation", _))
   }
 
+  private val GuardViolations = Vector(
+    "Size: 1 constructions violate the invariant",
+    "Sizes.checked(count): 1 calls violate the precondition"
+  )
+
+  test("a Java guard that throws is violated by literal arguments") {
+    val result = javaBuild(Seq(
+      "demo/Size.java" -> """
+        |package demo;
+        |
+        |public record Size(int count) {
+        |  public Size {
+        |    if (count < 0) throw new IllegalArgumentException("count");
+        |  }
+        |}
+        |""".stripMargin,
+      "demo/Sizes.java" -> """
+        |package demo;
+        |
+        |public final class Sizes {
+        |  static int checked(int count) {
+        |    if (count < 0) {
+        |      throw new IllegalArgumentException("count");
+        |    }
+        |    return count;
+        |  }
+        |  Object sizes() { return java.util.List.of(new Size(1), new Size(-1)); }
+        |  int counts() { return checked(1) + checked(-1); }
+        |}
+        |""".stripMargin
+    ))
+
+    val found = Report.findings(result)
+    GuardViolations.foreach(assertFinding(found, "invariant-violation", _))
+  }
+
+  test("a Scala guard that throws is violated by literal arguments like the Java one") {
+    val result = extract(Seq(
+      "demo/Sizes.scala" ->
+        """package demo
+          |case class Size(count: Int) { if (count < 0) throw new IllegalArgumentException("count") }
+          |object Sizes {
+          |  def checked(count: Int): Int = {
+          |    if (count < 0) {
+          |      throw new IllegalArgumentException("count")
+          |    }
+          |    count
+          |  }
+          |  val sizes  = List(Size(1), Size(-1))
+          |  val counts = checked(1) + checked(-1)
+          |}""".stripMargin
+    ))
+
+    val found = Report.findings(result)
+    GuardViolations.foreach(assertFinding(found, "invariant-violation", _))
+  }
+
   test("an overload of a Java method does not share the result of the method it overloads") {
     val result = javaBuild(Seq(
       "demo/Thing.java" -> """

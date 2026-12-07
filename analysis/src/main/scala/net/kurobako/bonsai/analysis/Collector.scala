@@ -3,6 +3,7 @@ package net.kurobako.bonsai.analysis
 import dotty.tools.dotc.CompilationUnit
 import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.ast.tpd.TreeOps
+import dotty.tools.dotc.core.Constants.Constant
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Contexts.ctx
 import dotty.tools.dotc.core.Flags
@@ -997,24 +998,61 @@ private[analysis] class Collector(
     }
   }
 
-  /** The conditions of the `require` calls among `statements`. */
-  private def requirements(statements: List[tpd.Tree])(using Context): List[tpd.Tree] = statements.collect {
+  /** The condition of a `require` call. */
+  private def asserted(statement: tpd.Tree)(using Context): Option[tpd.Tree] = statement match {
     case tpd.Apply(function, condition :: _)
         if function.symbol.name.toString == "require" &&
           function.symbol.owner == defn.ScalaPredefModule.moduleClass =>
-      condition
+      Some(condition)
+    case _ => None
   }
 
-  /** Records the `require` preconditions of a method over its first parameter list. */
+  /** The condition an `if` without an `else` throws on, when throwing is all it does. */
+  private def rejected(statement: tpd.Tree)(using Context): Option[tpd.Tree] = statement match {
+    case tpd.If(condition, thrown, tpd.Literal(Constant(()))) =>
+      Calls.peel(thrown) match {
+        case tpd.Apply(function, _) if function.symbol == defn.throwMethod => Some(condition)
+        case _                                                             => None
+      }
+    case _ => None
+  }
+
+  /** What the guards that throw require, of those that only requirements, other guards and declarations precede. */
+  private def guards(statements: List[tpd.Tree], declares: tpd.Tree => Boolean)(using Context): List[tpd.Tree] =
+    statements
+      .takeWhile(statement => asserted(statement).isDefined || rejected(statement).isDefined || declares(statement))
+      .flatMap(rejected(_)).map(_.select(defn.Boolean_!))
+
+  private def declaration(statement: tpd.Tree): Boolean = statement.isDef || statement.isInstanceOf[tpd.Import]
+
+  /** The conditions of the `require` calls and leading guards among the statements of a class body. */
+  private def requirements(statements: List[tpd.Tree])(using Context): List[tpd.Tree] =
+    statements.flatMap(asserted(_)) ++ guards(statements, declaration(_))
+
+  /** Records the preconditions of a method over its first parameter list. A guard that throws is one only where callers
+    * reach the method by its name, and when it says more than a probe of one parameter, as for Java.
+    */
   def precondition(method: Symbol, body: tpd.Tree)(using Context): Unit = {
-    val conditions = requirements(body match {
+    val statements = body match {
       case tpd.Block(statements, expression) => statements :+ expression
       case other                             => List(other)
-    })
+    }
+    val stated  = statements.flatMap(asserted(_))
+    val guarded =
+      if (!method.isEffectivelyFinal || method.allOverriddenSymbols.hasNext) Nil
+      else
+        guards(
+          statements,
+          {
+            case value: tpd.ValDef => value.symbol.is(Flags.Lazy)
+            case statement         => declaration(statement)
+          }
+        )
+    val conditions = stated ++ guarded
     if (conditions.nonEmpty) register(node(method)).foreach { key =>
       val fields    = fieldsOf(method)
       val condition = Predicates.required(method, conditions, fields)
-      if (condition != Algebra.Predicate.Known(true)) {
+      if (condition != Algebra.Predicate.Known(true) && (stated.nonEmpty || Predicates.constrains(condition))) {
         val requiredKey = methodKey(method, fields)
         required(method) = requiredKey -> Algebra.Product(
           methodName(method, fields),

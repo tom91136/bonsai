@@ -246,6 +246,101 @@ class InvariantsSuite extends AnalysisSuite {
     assertEquals(found, Vector.empty)
   }
 
+  test("a leading guard that throws is a class invariant") {
+    assertFinding(
+      findings(
+        "Size.scala" ->
+          """case class Size(count: Int) {
+            |  val doubled = count * 2
+            |  if (count < 0) throw new IllegalArgumentException("count")
+            |}""".stripMargin,
+        "Main.scala" -> "object Main {\n  val ok = Size(1)\n  val bad = Size(-1)\n}"
+      ),
+      "invariant-violation",
+      "Size: 1 constructions violate the invariant",
+      "Main.scala:3"
+    )
+  }
+
+  test("guards that throw any exception among the first statements of a method are its precondition") {
+    assertFinding(
+      findings(
+        "Sizes.scala" ->
+          """object Sizes {
+            |  def span(count: Int, limit: Int): Int = {
+            |    require(count >= 0)
+            |    if (limit > 9) { throw new IllegalStateException("limit") }
+            |    if (count > limit) throw new UnsupportedOperationException("count")
+            |    limit - count
+            |  }
+            |}""".stripMargin,
+        "Main.scala" ->
+          """object Main {
+            |  val ok = Sizes.span(1, 2)
+            |  val large = Sizes.span(1, 10)
+            |  val inverted = Sizes.span(3, 2)
+            |}""".stripMargin
+      ),
+      "invariant-violation",
+      "2 calls violate the precondition",
+      "Main.scala:3",
+      "Main.scala:4"
+    )
+  }
+
+  test("a guard with an else, after other work, or that does more than throw is no precondition") {
+    val found = findings(
+      "Sizes.scala" ->
+        """object Sizes {
+          |  def branch(count: Int): Int = if (count < 0) throw new IllegalArgumentException() else count
+          |  def late(count: Int): Int = {
+          |    println(count)
+          |    if (count < 0) throw new IllegalArgumentException()
+          |    count
+          |  }
+          |  def bound(count: Int): Int = {
+          |    val doubled = count * 2
+          |    if (count < 0) throw new IllegalArgumentException()
+          |    doubled
+          |  }
+          |  def logged(count: Int): Int = {
+          |    if (count < 0) { println(count); throw new IllegalArgumentException() }
+          |    count
+          |  }
+          |  def believed(count: Int): Int = { assert(count >= 0); count }
+          |  def supposed(count: Int): Int = { assume(count >= 0); count }
+          |}""".stripMargin,
+      "Main.scala" ->
+        """object Main {
+          |  val all = List(Sizes.branch(-1), Sizes.late(-1), Sizes.bound(-1), Sizes.logged(-1))
+          |  val checked = List(Sizes.believed(-1), Sizes.supposed(-1))
+          |}""".stripMargin
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("a guard of a method that an override can replace, or of one probe, is no precondition") {
+    val found = findings(
+      "Sizes.scala" ->
+        """class Open {
+          |  def checked(count: Int): Int = { if (count < 0) throw new IllegalArgumentException(); count }
+          |}
+          |object Closed extends Open {
+          |  override def checked(count: Int): Int = { if (count < 1) throw new IllegalArgumentException(); count }
+          |}
+          |object Probes {
+          |  def get(value: Option[Int]): Int = { if (value.isEmpty) throw new IllegalArgumentException(); value.get }
+          |  def run(done: Boolean): Unit = if (done) throw new IllegalStateException()
+          |}""".stripMargin,
+      "Main.scala" ->
+        """object Main {
+          |  val all = List(new Open().checked(-1), Closed.checked(0))
+          |  val probed = List(Probes.get(None), Probes.run(true))
+          |}""".stripMargin
+    )
+    assertEquals(found, Vector.empty)
+  }
+
   test("the state space a decomposition enumerates is capped") {
     def flags(names: String)   = names.map(letter => s"$letter: Boolean").mkString(", ")
     def rejects(names: String) = names.map(letter => s"$letter == false").mkString(" || ")
