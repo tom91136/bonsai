@@ -35,6 +35,11 @@ private[analysis] object Symbols {
     native.exists && cls.hasAnnotation(native) || any.exists && cls.derivesFrom(any)
   }
 
+  /** Whether `method` is an ordinary method of a class, whose body and call sites a rule can read. */
+  def declared(method: Symbol)(using Context): Boolean =
+    method.exists && method.is(Flags.Method) && !method.isConstructor &&
+      !method.isOneOf(Flags.Synthetic | Flags.ParamAccessor | Flags.Accessor) && method.owner.isClass
+
   def childClasses(parent: Symbol)(using Context): List[Symbol] =
     parent.children.map(child => if (child.isTerm) child.moduleClass else child)
 }

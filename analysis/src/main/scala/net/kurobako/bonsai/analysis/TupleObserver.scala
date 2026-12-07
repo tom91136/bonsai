@@ -49,9 +49,7 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
   private def declaration(definition: tpd.DefDef)(using Context): Unit = {
     val method = definition.symbol
     if (
-      method.exists && method.is(Flags.Method) && !method.isConstructor &&
-      !method.isOneOf(Flags.Synthetic | Flags.ParamAccessor | Flags.Accessor) && method.owner.isClass &&
-      (!definition.rhs.isEmpty || method.is(Flags.Deferred)) &&
+      Symbols.declared(method) && (!definition.rhs.isEmpty || method.is(Flags.Deferred)) &&
       !method.allOverriddenSymbols.hasNext && !Symbols.facade(method.enclosingClass)
     ) Tuples.shape(method.info.finalResultType).foreach { shape =>
       key(method).foreach { node =>

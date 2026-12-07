@@ -109,7 +109,8 @@ private[analysis] object Collector {
       affixes: Affixes.Model,
       caseParameters: CaseParameters.Model,
       tuples: Tuples.Model = Tuples.Model.empty,
-      timeUnits: TimeUnits.Model = TimeUnits.Model.empty
+      timeUnits: TimeUnits.Model = TimeUnits.Model.empty,
+      typeTests: TypeTests.Model = TypeTests.Model.empty
   ) {
 
     /** The file and line the node of the given name is declared at. */
@@ -202,6 +203,7 @@ private[analysis] class Collector(
   private val pipelineList   = mutable.ArrayBuffer.empty[Pipelines.Lifted]
   private val dictionaryList = mutable.ArrayBuffer.empty[Dictionaries.Parameter]
   private val tupleModels    = mutable.ArrayBuffer.empty[Tuples.Model]
+  private val typeTestModels = mutable.ArrayBuffer.empty[TypeTests.Model]
   private val templates      = mutable.Map.empty[Symbol, tpd.Template]
   // The phase runs once, and its results are read by the extraction that follows.
   private var purityModel  = Purity.Model.empty                          // scalafix:ok DisableSyntax.var
@@ -254,6 +256,9 @@ private[analysis] class Collector(
         val tuples = TupleObserver(symbols)
         tuples.observe(unit.tpdTree)
         tupleModels += tuples.model
+        val tests = TypeTestObserver(symbols, lines)
+        tests.observe(unit.tpdTree)
+        typeTestModels += tests.model
         placing.traverse(unit.tpdTree)
       } catch { case NonFatal(error) => failed(s"${lines.path(unit.source.path)} could not be analysed", error) }
     }
@@ -422,7 +427,8 @@ private[analysis] class Collector(
     affixing.model,
     enumerating.model,
     tupleModels.foldLeft(Tuples.Model.empty)(_.joined(_)),
-    timing.model
+    timing.model,
+    typeTestModels.foldLeft(TypeTests.Model.empty)(_.joined(_))
   )
 
   /** The nodes with an edge to each node, with those of the runs this collector absorbed. */
