@@ -9,8 +9,8 @@ import scalafix.v1.*
   */
 class ReversedIndexing extends SemanticRule("ReversedIndexing") {
   override def fix(using document: SemanticDocument): Patch = document.tree.collect {
-    case call: Term.Apply if call.argClause.values.sizeIs == 1 && !definitions.arrayType(call.fun) =>
-      fromEnd(call.argClause.values.head, call.fun).filter(iterated(call, call.fun, _)).map(_ =>
+    case call: Term.Apply if call.argClause.values.sizeIs == 1 =>
+      fromEnd(call.argClause.values.head, call.fun).filter(indexed(call, _)).map(_ =>
         lint(
           "reversed-indexing",
           s"${call.fun.syntax} is read from its end by index while its indices are iterated; iterate " +
@@ -20,6 +20,10 @@ class ReversedIndexing extends SemanticRule("ReversedIndexing") {
         )
       )
   }.flatten.asPatch
+
+  // the type is looked up last, as every other test reads the tree alone
+  private def indexed(call: Term.Apply, variable: String)(using SemanticDocument): Boolean =
+    iterated(call, call.fun, variable) && !definitions.arrayType(call.fun)
 
   private def same(left: Tree, right: Tree): Boolean = left.structure == right.structure
 
