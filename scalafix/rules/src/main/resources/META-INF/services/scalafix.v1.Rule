@@ -41,3 +41,4 @@ net.kurobako.bonsai.scalafix.FoldIdentity
 net.kurobako.bonsai.scalafix.RestrictedImports
 net.kurobako.bonsai.scalafix.UnsafeUriParsing
 net.kurobako.bonsai.scalafix.TestStdioMutation
+net.kurobako.bonsai.scalafix.UnrenderedDocComment
