@@ -272,6 +272,36 @@ class AlgebraSuite extends AnalysisSuite {
     )(_.rule == Finding.Rule.IdenticalCases)
   }
 
+  test("only a match over two or more cases of the build is kept") {
+    val result = extract(
+      Seq(
+        "Op.scala" ->
+          """enum Op {
+            |  case Add(l: Int, r: Int)
+            |  case Sub(a: Int, b: Int)
+            |}
+            |
+            |object Eval {
+            |  def eval(op: Op): Int = op match {
+            |    case Op.Add(l, r) => l + r
+            |    case Op.Sub(a, b) => a - b
+            |  }
+            |  def sign(n: Int): Int = n match {
+            |    case 0 => 0
+            |    case _ => 1
+            |  }
+            |  def held(value: Option[Int]): Int = value match {
+            |    case Some(found) => found
+            |    case None        => 0
+            |  }
+            |}""".stripMargin
+      ),
+      Nil,
+      generated = GeneratedSources
+    )
+    assertEquals(result.algebra.matches.map(_.arms.map(_.takes)), Vector(Vector(Set("Op.Add"), Set("Op.Sub"))))
+  }
+
   test("identical cases are still reported when a match gives two of them one arm") {
     given Finding.Level = Finding.Level.Warning
     assertFinding(

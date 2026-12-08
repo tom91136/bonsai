@@ -24,6 +24,7 @@ import dotty.tools.dotc.util.Spans.Span
 import net.kurobako.bonsai.lifting.*
 import scala.annotation.targetName
 import scala.collection.mutable
+import scala.util.hashing.MurmurHash3
 
 private[analysis] object StructureObserver {
 
@@ -606,9 +607,11 @@ private[analysis] class StructureObserver(
     case tpd.New(tpt) => construct(tpt.tpe.typeSymbol, 1)
     case found: tpd.Match
         if found.span.exists && from.flatMap(owner => nodes.get(owner)).forall(info => !info.test) =>
-      caseMatches += Algebra.CaseMatch(found.cases.toVector.map { clause =>
-        Algebra.CaseArm(armCases(clause.pat, found.selector.tpe), text(clause.body))
-      })
+      val taken = found.cases.toVector.map(clause => armCases(clause.pat, found.selector.tpe))
+      if (taken.flatten.distinct.sizeIs > 1)
+        caseMatches += Algebra.CaseMatch(taken.zip(found.cases).map { (cases, clause) =>
+          Algebra.CaseArm(cases, MurmurHash3.stringHash(text(clause.body)))
+        })
     case tpd.Apply(tpd.Select(context @ tpd.Apply(_, List(parts)), _), _)
         if context.tpe.widen.isRef(defn.StringContextClass) =>
       val pieces = parts match {

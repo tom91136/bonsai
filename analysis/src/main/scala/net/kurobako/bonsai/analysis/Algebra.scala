@@ -99,9 +99,8 @@ object Algebra {
     lazy val cases: Vector[Variant] = variants.filter(_.fields.nonEmpty)
   }
 
-  /** One arm of a match over the cases of a sum: the cases it can take, and its body's source text without whitespace.
-    */
-  case class CaseArm(takes: Set[String], body: String)
+  /** One arm of a match over the cases of a sum: the cases it can take, and a hash of its body's source text. */
+  case class CaseArm(takes: Set[String], body: Int)
 
   /** A match of the build's code, its arms in source order. */
   case class CaseMatch(arms: Vector[CaseArm])
@@ -385,9 +384,9 @@ object Algebra {
 
   // A group the build's matches tell apart: every match covering two of its cases gives each its own arm and body.
   private def toldApart(group: Vector[Variant], matches: Vector[CaseMatch]): Boolean = {
-    val cases                                           = group.map(_.name).toSet
-    def bodies(matched: CaseMatch): Map[String, String] =
-      matched.arms.foldLeft(Map.empty[String, String]) { (found, arm) =>
+    val cases                                        = group.map(_.name).toSet
+    def bodies(matched: CaseMatch): Map[String, Int] =
+      matched.arms.foldLeft(Map.empty[String, Int]) { (found, arm) =>
         arm.takes.foldLeft(found) { (all, name) =>
           if (cases(name) && !all.contains(name)) all + (name -> arm.body) else all
         }
