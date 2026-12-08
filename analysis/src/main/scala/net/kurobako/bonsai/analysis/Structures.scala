@@ -331,9 +331,8 @@ object Structures {
   // Top-level types alone in their file that few other types use, and entry points that only run one type, with the
   // type each belongs in. A type whose results and parents are nested types of one other goes there, whoever calls it;
   // so does one that only that other names in a signature, up to twice the size a lone user is given. Failing both, a
-  // small type one type uses goes to it, and a tiny one two types use has no host to name. A type is no larger than
-  // half as much again as its host, and a host takes at most two. A home whose nesting would close a file cycle is not
-  // offered.
+  // small type one type uses goes to it, and a tiny one two types use has no host to name. A host takes at most two.
+  // A home whose nesting would close a file cycle is not offered.
   private def satellites(model: Model, graph: Graph): Vector[Finding] = {
     val nodes                   = graph.nodes
     def production(key: String) = nodes.get(key).isProduction
@@ -389,8 +388,7 @@ object Structures {
         ).flatten
       }
     }
-    def hostable(node: Node, lines: Int)(host: String) =
-      nodes(host).module == node.module && model.extents.get(host).exists(size => lines * 2 <= size * 3)
+    def hostable(node: Node)(host: String) = nodes(host).module == node.module
     val alone = nodes.values.filter(_.outer.isEmpty).groupBy(_.source).values.view.map(_.toVector).collect {
       case Vector(node) if !node.test && !node.exported => node
     }
@@ -400,7 +398,7 @@ object Structures {
       val entry = roots && launchers(node.name)
       model.extents.get(node.name).flatMap { lines =>
         val size    = s"${Finding.simple(node.name)} is ${Finding.counted(lines, "line")}"
-        val hosting = hostable(node, lines)
+        val hosting = hostable(node)
         val moved   =
           if (entry)
             sole(uses.getOrElse(node.name, Vector.empty))
@@ -446,10 +444,10 @@ object Structures {
         if (move.host.isEmpty) collapse(move.node, users.getOrElse(move.node, Vector.empty)) else Vector.empty
       val safe = candidates.filterNot(closesCycle(move.node, _))
       val host = move.host.orElse(
-        model.extents.get(move.node).flatMap(lines =>
+        model.extents.get(move.node).flatMap(_ =>
           safe match {
-            case Vector(only) if hostable(nodes(move.node), lines)(only) => Some(only)
-            case _                                                       => None
+            case Vector(only) if hostable(nodes(move.node))(only) => Some(only)
+            case _                                                => None
           }
         )
       )

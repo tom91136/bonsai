@@ -1107,11 +1107,20 @@ class StructuresSuite extends AnalysisSuite {
     )
   }
 
-  test("a type far larger than its host, or one of three a host would take, is offered no home") {
+  test("a type much larger than its host is offered a home by its own size and who uses it") {
     val found = findings(Seq(
-      "Large.scala"  -> s"object Large {\n${body("more", 60)}\n}",
-      "Holder.scala" -> "class Holder { def go: Int = Large.more1 }",
-      "Hub.scala"    ->
+      "Wide.scala" -> s"case class Wide(value: Int) {\n${body("more", 12)}\n}",
+      "Host.scala" -> "class Host { def wide: Wide = Wide(1) }"
+    ))
+    assertEquals(
+      satellites(found).filter(_.startsWith("Wide")),
+      Vector("Wide is 14 lines in a file of its own, used only by Host; nest it in the companion of Host")
+    )
+  }
+
+  test("one of three a host would take is offered no home") {
+    val found = findings(Seq(
+      "Hub.scala" ->
         s"""class Hub {
            |  def first: Int = First.more1
            |  def second: Int = Second.more1
