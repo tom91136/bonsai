@@ -23,7 +23,6 @@ import scala.jdk.CollectionConverters.*
 private[analysis] object ReceiverFlow {
 
   /** What a call reaches: every dispatch target of a callee, or the one method it resolves to. */
-  @SuppressWarnings(Array("bonsai:identical-cases"))
   enum Reach {
     case Dispatch(callee: Reference)
     case Direct(target: Reference)
