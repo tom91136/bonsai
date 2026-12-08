@@ -86,7 +86,7 @@ object Smells {
 
   /** A parameter of a method that no caller leaves out, so its default is never used, or with `fixed` that every caller
     * leaves out, so its default is the only value. `constant` is the member that a fixed default is a read of, when it
-    * is a number or duration held by a `val` of an object.
+    * is a number or duration held by a `val` of an object. `field` says the parameter is one of a class's constructor.
     */
   case class Spare(
       owner: String,
@@ -97,7 +97,8 @@ object Smells {
       line: Int = 0,
       fixed: Boolean = false,
       tuning: Boolean = false,
-      constant: Option[String] = None
+      constant: Option[String] = None,
+      field: Boolean = false
   )
 
   /** The instantiations that several runs record of one type parameter, as one. */
@@ -188,6 +189,7 @@ object Smells {
     val fixedDefaults  = model.spares.collect {
       case spare if spare.fixed => (spare.node, spare.owner, spare.parameter)
     }.toSet
+    val decoded = products.collect { case product if product.origin == Origin.Derived => product.node }.toSet
     // The callers in this build do not settle the API of a library, which other builds call.
     val checked = reviewed.view.filterNot(_.exported).flatMap { method =>
       // Parameters of recursive methods carry state, so callers fixing their initial value is the usual idiom.
@@ -323,9 +325,13 @@ object Smells {
         val calls  = Finding.counted(spare.sites.size, "call")
         val detail =
           if (spare.fixed)
-            s"${spare.owner}.${spare.parameter} is never set, as its default is the value at all $calls; " +
-              "require the argument where the method is general (grouping several required parameters of the same " +
-              "type into a case class), or drop the parameter"
+            if (spare.field && decoded(spare.node))
+              s"${spare.owner}.${spare.parameter} is never set, as its default is the value at all $calls; no code or " +
+                "test sets it, as only decoding gives it a value, so set it in a test, or drop it if no input carries it"
+            else
+              s"${spare.owner}.${spare.parameter} is never set, as its default is the value at all $calls; " +
+                "require the argument where the method is general (grouping several required parameters of the same " +
+                "type into a case class), or drop the parameter"
           else s"${spare.owner}.${spare.parameter} has a default that none of its $calls relies on; remove the default"
         Finding.at(
           nodes,

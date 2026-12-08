@@ -427,7 +427,8 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
             lines.line(callee.sourcePos),
             fixed = true,
             tuning = factoryTuning(callee, parameter),
-            constant = constantDefault(callee, index)
+            constant = constantDefault(callee, index),
+            field = callee.isClass
           )
       }
     } else Vector.empty

@@ -760,6 +760,45 @@ class SmellsSuite extends AnalysisSuite {
     assertNoFinding(found)(finding => finding.detail.contains("Queue.create"))
   }
 
+  test("a fixed default of a derived shape says that only decoding sets it") {
+    val found = findings(
+      "Codec.scala" ->
+        """trait Codec[A]
+          |object Codec { def derived[A](using scala.deriving.Mirror.Of[A]): Codec[A] = new Codec[A] {} }
+          |trait Parser[A]
+          |object Parser {
+          |  inline given derive[A](using m: scala.deriving.Mirror.ProductOf[A]): Parser[A] = new Parser[A] {}
+          |}
+          |trait Commands[A]
+          |object Commands {
+          |  inline given derive[A](using m: scala.deriving.Mirror.ProductOf[A], parser: Parser[A]): Commands[A] =
+          |    new Commands[A] {}
+          |}""".stripMargin,
+      "Config.scala" ->
+        """enum Config derives Codec {
+          |  case Ranking(content: String = "all", top: Int = 50)
+          |}
+          |case class Options(roots: Int, ffmpeg: String = "ffmpeg")
+          |case class Recursed(roots: Int, retries: Int = 3)
+          |case class Plain(roots: Int, retries: Int = 3)
+          |object Options { def scaled(options: Options, factor: Int = 2): Int = options.roots * factor }
+          |object Use {
+          |  val scaled = Options.scaled(Options(3)) + Options.scaled(Options(4))
+          |  val parser: Parser[Options] = summon[Parser[Options]]
+          |  val commands: Commands[Recursed] = summon[Commands[Recursed]]
+          |  val one = Config.Ranking(); val two = Config.Ranking()
+          |  val a = Options(1); val b = Options(2)
+          |  val e = Recursed(1); val f = Recursed(2)
+          |  val c = Plain(1); val d = Plain(2)
+          |}""".stripMargin
+    )
+    assertFinding(found, "fixed-default", "Ranking.content", "only decoding")(using Finding.Level.Warning)
+    assertFinding(found, "fixed-default", "Options.ffmpeg", "only decoding")(using Finding.Level.Warning)
+    assertFinding(found, "fixed-default", "Recursed.retries", "only decoding")(using Finding.Level.Warning)
+    assertFinding(found, "fixed-default", "Plain.retries", "require the argument")(using Finding.Level.Warning)
+    assertFinding(found, "fixed-default", "factor is never set", "require the argument")(using Finding.Level.Warning)
+  }
+
   private val PaceMain = Seq(
     "Pace.scala" ->
       """object Pace {
