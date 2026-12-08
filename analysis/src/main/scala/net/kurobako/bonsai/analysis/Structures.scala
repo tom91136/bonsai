@@ -69,7 +69,9 @@ object Structures {
   }
 
   /** `extents` holds the lines of each top-level type; `texts` the strings that are SQL, with the node holding each, an
-    * interpolated string counting as its literal parts.
+    * interpolated string counting as its literal parts. `constructions` maps each type constructed by code of the build
+    * to the types that construct it, and `vocabulary` holds the types that declare only data definitions, which most
+    * signatures name without owning anything.
     */
   case class Model(
       stutters: Vector[Stutter],
@@ -85,7 +87,9 @@ object Structures {
       signatures: Vector[Signature],
       traits: Set[String] = Set.empty,
       implementations: Map[String, Set[String]] = Map.empty,
-      texts: Vector[(String, String)] = Vector.empty
+      texts: Vector[(String, String)] = Vector.empty,
+      constructions: Map[String, Set[String]] = Map.empty,
+      vocabulary: Set[String] = Set.empty
   ) {
 
     /** The model without what it records of the types `named`, which another declaration of the name stands for. */
@@ -104,7 +108,9 @@ object Structures {
       traits.filterNot(named(_)),
       implementations.collect { case (impl, parents) if !named(impl) => impl -> parents.filterNot(named(_)) }
         .filter(_._2.nonEmpty),
-      texts.filterNot((_, node) => named(node))
+      texts.filterNot((_, node) => named(node)),
+      constructions.filterNot((key, _) => named(key)).view.mapValues(_.filterNot(named(_))).filter(_._2.nonEmpty).toMap,
+      vocabulary.filterNot(named(_))
     )
 
     def joined(other: Model): Model = Model(
@@ -121,7 +127,9 @@ object Structures {
       signatures ++ other.signatures,
       traits ++ other.traits,
       Maps.join(implementations, other.implementations)(_ ++ _),
-      texts ++ other.texts
+      texts ++ other.texts,
+      Maps.join(constructions, other.constructions)(_ ++ _),
+      vocabulary ++ other.vocabulary
     )
   }
 
@@ -376,17 +384,30 @@ object Structures {
         model.implementations.getOrElse(candidate, Set.empty).exists(parent => parent != target && present(parent))
       )
     }
+    // A type that declares only data owns nothing, so it is no home: the type that builds the satellite is.
+    def owner(node: Node)(host: String, why: String): Option[(String, String)] =
+      if (model.vocabulary(host)) {
+        val builders =
+          model.constructions.getOrElse(
+            node.name,
+            Set.empty
+          ).filter(key => production(key)).map(Node.outermost(nodes, _)) -
+            node.name
+        sole(builders).map(builder => builder -> s"built only by ${Finding.simple(builder)}")
+      } else Some(host -> why)
     def bound(node: Node): Option[(String, String)] = {
-      val hosts = building.getOrElse(node.name, Vector.empty)
-      sole(hosts).map(host => host -> s"tied to ${Finding.simple(host)} by its signatures").orElse {
-        val callers   = collapse(node.name, naming.getOrElse(node.name, Vector.empty))
-        val contracts = collapse(node.name, returning.getOrElse(node.name, Vector.empty))
-        Option.when(hosts.isEmpty)(
-          sole(callers).map(host => host -> s"named in a signature only by ${Finding.simple(host)}").orElse(
-            sole(contracts).map(host => host -> s"named in a signature of ${Finding.simple(host)}")
-          )
-        ).flatten
-      }
+      val hosts      = building.getOrElse(node.name, Vector.empty)
+      val signatures =
+        sole(hosts).map(host => host -> s"tied to ${Finding.simple(host)} by its signatures").orElse {
+          val callers   = collapse(node.name, naming.getOrElse(node.name, Vector.empty))
+          val contracts = collapse(node.name, returning.getOrElse(node.name, Vector.empty))
+          Option.when(hosts.isEmpty)(
+            sole(callers).map(host => host -> s"named in a signature only by ${Finding.simple(host)}").orElse(
+              sole(contracts).map(host => host -> s"named in a signature of ${Finding.simple(host)}")
+            )
+          ).flatten
+        }
+      signatures.flatMap((host, why) => owner(node)(host, why))
     }
     def hostable(node: Node)(host: String) = nodes(host).module == node.module
     val alone = nodes.values.filter(_.outer.isEmpty).groupBy(_.source).values.view.map(_.toVector).collect {

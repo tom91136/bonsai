@@ -29,11 +29,13 @@ import scala.util.hashing.MurmurHash3
 private[analysis] object StructureObserver {
 
   object Evidence {
-    val empty: Evidence = Evidence(Map.empty, Map.empty, Vector.empty, Vector.empty, Map.empty, Set.empty)
+    val empty: Evidence =
+      Evidence(Map.empty, Map.empty, Vector.empty, Vector.empty, Map.empty, Set.empty, Map.empty, Map.empty)
   }
 
   /** What a run records for the runs beside it: the constructions and field reads of classes it did not read, the
-    * strings it holds that name members and types, the strings that spell a member, and the names of its classes.
+    * strings it holds that name members and types, the strings that spell a member, the names of its classes, the types
+    * that construct each constructed type, and which types declare only data definitions.
     */
   case class Evidence(
       built: Map[String, Int],
@@ -41,7 +43,9 @@ private[analysis] object StructureObserver {
       named: Vector[(String, String, String, String, Node)],
       typed: Vector[(String, Node)],
       spelled: Map[String, Set[String]],
-      classes: Set[String]
+      classes: Set[String],
+      builtBy: Map[String, Set[String]],
+      vocabulary: Map[String, Boolean]
   ) {
     @targetName("merge")
     def ++(other: Evidence): Evidence = Evidence(
@@ -50,7 +54,9 @@ private[analysis] object StructureObserver {
       named ++ other.named,
       typed ++ other.typed,
       Maps.join(spelled, other.spelled)(_ ++ _),
-      classes ++ other.classes
+      classes ++ other.classes,
+      Maps.join(builtBy, other.builtBy)(_ ++ _),
+      Maps.join(vocabulary, other.vocabulary)(_ && _)
     )
   }
 
@@ -150,6 +156,8 @@ private[analysis] class StructureObserver(
   private val nested       = mutable.Map.empty[(String, String), Set[String]]
   private val dispatched   = mutable.ArrayBuffer.empty[Structures.Dispatch]
   private val extents      = mutable.Map.empty[String, (Int, Int)]
+  private val builtBy      = mutable.Map.empty[String, mutable.Set[String]]
+  private val vocabulary   = mutable.Map.empty[String, Boolean]
   private val named        = mutable.ArrayBuffer.empty[(String, String, String, String, Node)]
   private val typed        = mutable.ArrayBuffer.empty[(String, Node)]
   private val strings      = mutable.ArrayBuffer.empty[(String, String)]
@@ -177,7 +185,9 @@ private[analysis] class StructureObserver(
         named.toVector,
         typed.toVector,
         spelled.view.mapValues(_.toSet).toMap,
-        classes().filter(cls => !cls.isAnonymousClass && key(cls).isDefined).map(_.effectiveName.toString).toSet
+        classes().filter(cls => !cls.isAnonymousClass && key(cls).isDefined).map(_.effectiveName.toString).toSet,
+        builtBy.view.mapValues(_.toSet).toMap,
+        vocabulary.toMap
       )
   // Built once every class is declared, when the phase finishes.
   private var model = Structures.Model.empty // scalafix:ok DisableSyntax.var
@@ -234,6 +244,7 @@ private[analysis] class StructureObserver(
           val (start, end) = extents.getOrElse(info.name, (first, last))
           extents(info.name) = (start.min(first), end.max(last))
         }
+        vocabulary(info.name) = vocabulary.getOrElse(info.name, true) && declarative(template)
         if (cls.owner.is(Flags.ModuleClass)) {
           val within = (qualifiedName(cls.owner), cls.name.stripModuleClassSuffix.toString)
           nested(within) = nested.getOrElse(within, Set.empty) ++ reached(template, cls.owner).map(_.name.toString)
@@ -250,6 +261,16 @@ private[analysis] class StructureObserver(
           ).foreach(field => stuttering(field) = (qualifiedName(cls), info.name))
         }
       }
+    }
+
+  // Whether the template declares only data: type definitions, fields, and compiler-generated members, with no method
+  // or value that has a body of its own.
+  private def declarative(template: tpd.Template)(using Context): Boolean =
+    template.body.forall {
+      case tpd.TypeDef(_, _)                                                                        => true
+      case definition if definition.isInstanceOf[tpd.ValDef] || definition.isInstanceOf[tpd.DefDef] =>
+        definition.symbol.isOneOf(Flags.Synthetic | Flags.EnumValue)
+      case _ => true
     }
 
   /** Records a member of an object with what its definition names: whether it names anything else of its object, and
@@ -604,7 +625,13 @@ private[analysis] class StructureObserver(
         val field = (qualifiedName(tree.symbol.owner), tree.symbol.name.toString)
         apartEchoes(field) = apartEchoes.getOrElse(field, 0) + 1
       } else echoes(tree.symbol) = echoes.getOrElse(tree.symbol, 0) + 1
-    case tpd.New(tpt) => construct(tpt.tpe.typeSymbol, 1)
+    case tpd.New(tpt) =>
+      val constructed = tpt.tpe.typeSymbol
+      construct(constructed, 1)
+      for {
+        target <- nodeOf(constructed).map(_.name)
+        owner  <- from
+      } builtBy.getOrElseUpdate(target, mutable.Set.empty) += owner
     case found: tpd.Match
         if found.span.exists && from.flatMap(owner => nodes.get(owner)).forall(info => !info.test) =>
       val taken = found.cases.toVector.map(clause => armCases(clause.pat, found.selector.tpe))
@@ -803,7 +830,9 @@ private[analysis] class StructureObserver(
       signed.toVector,
       traits,
       implementations,
-      strings.toVector.distinct.sorted
+      strings.toVector.distinct.sorted,
+      Maps.join(builtBy.view.mapValues(_.toSet).toMap, others.builtBy)(_ ++ _),
+      Maps.join(vocabulary.toMap, others.vocabulary)(_ && _).collect { case (name, true) => name }.toSet
     )
   }
 }

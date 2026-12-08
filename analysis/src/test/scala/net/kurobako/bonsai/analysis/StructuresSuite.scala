@@ -1025,6 +1025,45 @@ class StructuresSuite extends AnalysisSuite {
     )
   }
 
+  test("a host that holds only data definitions gives way to the type that builds the satellite") {
+    val found = findings(Seq(
+      "Model.scala"   -> "object Model { case class Row(id: String); case class Key(value: String) }",
+      "Archive.scala" ->
+        """class Archive {
+          |  def store(row: Model.Row): RelationStore = RelationStore(row)
+          |  def key(row: Model.Row): Model.Key = Model.Key(row.id)
+          |}""".stripMargin,
+      "RelationStore.scala" ->
+        """class RelationStore(row: Model.Row) {
+          |  def read: Model.Row = row
+          |}""".stripMargin,
+      "Main.scala" ->
+        "object Main { def main(args: Array[String]): Unit = println(Archive().store(Model.Row(\"a\")).read) }"
+    ))
+    assertEquals(
+      satellites(found).filter(_.startsWith("RelationStore")),
+      Vector(
+        "RelationStore is 3 lines in a file of its own, built only by Archive; nest it in the companion of Archive"
+      )
+    )
+  }
+
+  test("a signature host that holds only data definitions is dropped when no one type builds the satellite") {
+    val found = findings(Seq(
+      "Model.scala"         -> "object Model { case class Row(id: String) }",
+      "Archive.scala"       -> "class Archive { def store(row: Model.Row): RelationStore = RelationStore(row) }",
+      "Library.scala"       -> "class Library { def open: RelationStore = RelationStore(Model.Row(\"b\")) }",
+      "RelationStore.scala" -> "class RelationStore(row: Model.Row) { def read: Model.Row = row }"
+    ))
+    assertEquals(
+      satellites(found).filter(_.startsWith("RelationStore")),
+      Vector(
+        "RelationStore is 1 line in a file of its own, used only by Archive and Library; " +
+          "nest it in the companion of the type it belongs with"
+      )
+    )
+  }
+
   test("a type extending the nested trait of one type is tied to it, and not to the types it merely holds") {
     val found = findings(Seq(
       "Scheduler.scala" ->
