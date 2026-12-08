@@ -30,3 +30,10 @@ checkManifest := {
   if (!holds("app", "jvm") || holds("app", "native") || !holds("appNative", "native") || holds("appNative", "jvm"))
     sys.error(s"a module's classpath is not its own:\n${manifest.mkString("\n")}")
 }
+
+lazy val checkStrictCounts = inputKey[Unit]("Check how many findings strict mode would fail on, for a tool")
+checkStrictCounts := {
+  val Seq(tool, expected) = Def.spaceDelimited().parsed
+  val counts              = bonsaiStrictCounts.value
+  assert(counts.get(tool).contains(expected.toInt), s"strict mode counts $counts, not $expected for $tool")
+}

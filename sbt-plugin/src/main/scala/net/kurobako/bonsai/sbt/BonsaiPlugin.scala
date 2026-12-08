@@ -8,6 +8,7 @@ import sbt.internal.inc.Analysis
 import sbt.librarymanagement.DependencyResolution
 import scalafix.sbt.ScalafixPlugin
 import scalafix.sbt.ScalafixPlugin.autoImport.*
+import xsbti.Problem
 
 /** Wires bonsai's scalafix rules, compiler plugin checks and whole-build analysis into every project, with defaults
   * that warn in the relaxed mode and fail in the strict mode.
@@ -176,6 +177,9 @@ object BonsaiPlugin extends AutoPlugin {
     val bonsaiStrictCounts: TaskKey[Map[String, Int]] = taskKey[Map[String, Int]](
       "The findings strict mode would fail on, by tool, as the last bonsaiCheck, scalafix check or analysis reported them"
     )
+    val bonsaiStoredFindings: TaskKey[Seq[String]] = taskKey[Seq[String]](
+      "The stored findings of files this run did not report, in the form bonsaiCheck lists them"
+    )
     val bonsaiBaselineWrite: TaskKey[File] = taskKey[File]("Record the current analysis warnings in bonsaiBaseline")
     val bonsaiPurityWrite: TaskKey[File]   =
       taskKey[File]("Record the methods of main code that are pure in bonsaiPurity")
@@ -219,6 +223,12 @@ object BonsaiPlugin extends AutoPlugin {
     settingKey[Unit]("Reject ids no tool knows when the build loads").withRank(KeyRanks.Invisible)
   private val bonsaiStrictSummary =
     taskKey[Unit]("Log how many findings strict mode would have failed on").withRank(KeyRanks.Invisible)
+  private val bonsaiStored =
+    taskKey[Seq[StrictCount.Finding]]("The stored findings of files this run did not report").withRank(
+      KeyRanks.Invisible
+    )
+  private val bonsaiPrintStored =
+    taskKey[Unit]("Log the stored findings of files this run did not report").withRank(KeyRanks.Invisible)
   private val bonsaiModeId =
     settingKey[String]("The bonsaiMode option value the tools read").withRank(KeyRanks.Invisible)
   private val bonsaiEnabled =
@@ -254,7 +264,7 @@ object BonsaiPlugin extends AutoPlugin {
     commands += Command.args("bonsaiCheck", "[relaxed|strict|audit]") { (state, args) =>
       val extracted             = Project.extract(state)
       val active                = modeId(extracted.get(extracted.currentRef / bonsaiMode))
-      val steps                 = List("Test/compile", "bonsaiScalafixCheck", "bonsaiAnalyse")
+      val steps                 = List("Test/compile", "bonsaiPrintStored", "bonsaiScalafixCheck", "bonsaiAnalyse")
       def closing(mode: String) = if (mode == "relaxed") List("bonsaiStrictSummary") else Nil
       StrictCount.reset()
       args.toList match {
@@ -442,11 +452,22 @@ object BonsaiPlugin extends AutoPlugin {
         case Left(incomplete) => throw incomplete
       }
     },
-    bonsaiStrictCounts              := Compat.uncached(strictCounts.value.toMap),
-    bonsaiStrictCounts / aggregate  := false,
-    bonsaiStrictSummary             := Compat.uncached(streams.value.log.info(StrictCount.line(strictCounts.value))),
-    bonsaiStrictSummary / aggregate := false,
-    bonsaiBaselineWrite             := Compat.uncached {
+    bonsaiStrictCounts               := Compat.uncached(strictCounts.value.toMap),
+    bonsaiStrictCounts / aggregate   := false,
+    bonsaiStrictSummary              := Compat.uncached(streams.value.log.info(StrictCount.line(strictCounts.value))),
+    bonsaiStrictSummary / aggregate  := false,
+    bonsaiStoredFindings             := Compat.uncached(bonsaiStored.value.map(StrictCount.render)),
+    bonsaiStoredFindings / aggregate := false,
+    bonsaiStored                     := Compat.uncached(storedFindings.value),
+    bonsaiStored / aggregate         := false,
+    bonsaiPrintStored                := Compat.uncached {
+      val logger = streams.value.log
+      bonsaiStored.value.foreach(finding =>
+        logger.log(StrictCount.level(finding.severity), StrictCount.render(finding))
+      )
+    },
+    bonsaiPrintStored / aggregate := false,
+    bonsaiBaselineWrite           := Compat.uncached {
       val _ = analyse((baseline, _) => Seq("--write-baseline", baseline.getAbsolutePath)).value
       bonsaiBaseline.value
     },
@@ -472,13 +493,13 @@ object BonsaiPlugin extends AutoPlugin {
     )
   }
 
-  // The messages of the warnings the compiler reported for this configuration.
-  private def problems: Def.Initialize[Task[Seq[String]]] = Def.task {
-    compile.value.asInstanceOf[Analysis].infos.allInfos.values.toSeq.flatMap(_.getReportedProblems.toSeq.map(_.message))
+  // The problems the compiler reported for this configuration, which it keeps in the analysis.
+  private def problems: Def.Initialize[Task[Seq[Problem]]] = Def.task {
+    compile.value.asInstanceOf[Analysis].infos.allInfos.values.toSeq.flatMap(_.getReportedProblems.toSeq)
   }
 
-  private def compilerFindings: Def.Initialize[Task[Int]] = Def.task {
-    StrictCount.compiler(problems.value, BonsaiArtifacts.fatalChecks, bonsaiNonfatal.value)
+  private def compilerFindings: Def.Initialize[Task[Seq[StrictCount.Finding]]] = Def.task {
+    StrictCount.compiler(problems.value.map(StrictCount.of), BonsaiArtifacts.fatalChecks, bonsaiNonfatal.value)
   }
 
   // Aggregated projects bonsai does not run on, such as native toolchain builds, lack the JVM settings it reads.
@@ -492,12 +513,19 @@ object BonsaiPlugin extends AutoPlugin {
   private def strictCounts: Def.Initialize[Task[StrictCount.Counts]] = Def.taskDyn {
     val compiled = ScopeFilter(inProjects(enabledProjects.value*), inConfigurations(Compile, Test))
     Def.task {
-      val nonfatal = bonsaiNonfatal.all(ScopeFilter(inAggregates(ThisProject))).value.flatten.toSet
-      StrictCount.Counts(
-        compilerFindings.all(compiled).value.sum,
-        StrictCount.scalafix(StrictCount.scalafixOutput(), keptLints(nonfatal).toSet),
-        StrictCount.analysis(StrictCount.analysisOutput())
-      )
+      val nonfatal  = bonsaiNonfatal.all(ScopeFilter(inAggregates(ThisProject))).value.flatten.toSet
+      val compilers = compilerFindings.all(compiled).value.flatten
+      val fixes     = StrictCount.scalafix(StrictCount.scalafixOutput(), keptLints(nonfatal).toSet)
+      StrictCount.counts(compilers, fixes, StrictCount.analysis(StrictCount.analysisOutput()))
+    }
+  }
+
+  // The findings of files the compiler of this run did not print, which an incremental build leaves in the analysis.
+  private def storedFindings: Def.Initialize[Task[Seq[StrictCount.Finding]]] = Def.taskDyn {
+    val compiled = ScopeFilter(inProjects(enabledProjects.value*), inConfigurations(Compile, Test))
+    Def.task {
+      val stored = StrictCount.bonsai(problems.all(compiled).value.flatten)
+      StrictCount.unreported(stored, StrictCount.compiledFiles())
     }
   }
 
@@ -517,7 +545,10 @@ object BonsaiPlugin extends AutoPlugin {
     options.withIgnoredScalacOptions(options.ignoredScalacOptions() :+ Pattern.quote(CompilerOptions.Demotion))
   }
 
-  private def configured: Seq[Setting[?]] = Seq(compiled, unchanged)
+  private def configured: Seq[Setting[?]] = Seq(compiled, unchanged, progressed)
+
+  private def progressed: Setting[?] =
+    compileProgress := Compat.uncached(StrictCount.progress(compileProgress.value))
 
   private def supported(rule: String, scala: String): Boolean = rule match {
     case "RemoveUnused"        => ScalaVersions.removeUnusedRule(scala, _root_.scalafix.sbt.BuildInfo.scalafixVersion)

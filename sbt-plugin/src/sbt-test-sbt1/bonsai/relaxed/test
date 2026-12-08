@@ -27,3 +27,18 @@ $ copy-file changes/Main.scala src/main/scala/demo/Main.scala
 > checkStrictCounts compiler 0
 > checkStrictCounts scalafix 0
 > checkStrictCounts analysis 0
+# a second bonsaiCheck with nothing changed still lists the stored findings, at their own level
+$ copy-file changes/Note.scala src/main/scala/demo/Note.scala
+$ copy-file changes/Counter.scala src/main/scala/demo/Counter.scala
+> bonsaiCheck
+> bonsaiCheck
+> checkStoredFindings "[bonsai:conflated-failure]"
+> checkLoggedLevel info "[bonsai:conflated-failure]"
+# a file this run did not recompile keeps its finding in the listing
+$ copy-file changes/CounterChanged.scala src/main/scala/demo/Counter.scala
+> bonsaiCheck
+> checkStoredFindings "[bonsai:conflated-failure]"
+# a file this run recompiled is not listed a second time
+$ copy-file changes/NoteChanged.scala src/main/scala/demo/Note.scala
+> bonsaiCheck
+> checkStoredFindingsEmpty

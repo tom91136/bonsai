@@ -14,3 +14,11 @@ $ copy-file changes/Digest.scala native/demo/Digest.scala
 -> bonsaiAnalyse
 > set ThisBuild / scalacOptions += "-Werror"
 > bonsaiAnalyse
+# a source both platforms compile reports its finding once
+$ copy-file changes/CycleA.scala shared/demo/CycleA.scala
+$ copy-file changes/CycleB.scala shared/demo/CycleB.scala
+$ copy-file changes/SharedVar.scala shared/demo/SharedVar.scala
+> set ThisBuild / bonsaiMode := BonsaiMode.Relaxed
+> bonsaiCheck
+> checkStrictCounts compiler 1
+> checkStrictCounts scalafix 2
