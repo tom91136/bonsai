@@ -531,7 +531,7 @@ class LintSuite extends FunSuite {
     assert(reported.forall(_.startsWith("allocated drops")), reported)
   }
 
-  test("a release action kept, a resource used, and a pair passed to an adapter are accepted") {
+  test("a release action kept, a resource used, a pair bound whole, and a pair passed to an adapter are accepted") {
     val found = warnings(
       """package cats.effect {
         |  trait IO[+A] { def unsafeRunSync(): A }
@@ -558,6 +558,11 @@ class LintSuite extends FunSuite {
         |    }
         |    def managed(archive: Resource[Int]): Int = archive.use(opened => IO.pure(opened)).run
         |    def adapted(archive: Resource[Int]): Handle = Handle(archive.allocated.run)
+        |    def bound(archive: Resource[Int]): Int = archive.allocated.run match {
+        |      case pair @ (_, _) =>
+        |        pair._2.run
+        |        pair._1
+        |    }
         |  }
         |}""".stripMargin
     )

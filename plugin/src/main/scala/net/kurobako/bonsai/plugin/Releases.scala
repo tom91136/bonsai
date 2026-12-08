@@ -60,13 +60,13 @@ private class Releases(checks: Checks)(using Context) extends tpd.TreeTraverser 
     }
 
   @annotation.tailrec
-  private def pairWildcard(pattern: tpd.Tree)(using Context): Boolean = pattern match {
-    case tpd.Typed(inner, _)                                       => pairWildcard(inner)
-    case tpd.Bind(_, inner)                                        => pairWildcard(inner)
+  private def pairWildcard(pattern: tpd.Tree, held: Boolean = false)(using Context): Boolean = pattern match {
+    case tpd.Typed(inner, _)                                       => pairWildcard(inner, held)
+    case tpd.Bind(name, inner)                                     => pairWildcard(inner, held || name != nme.WILDCARD)
     case tpd.UnApply(function, _, patterns) if patterns.sizeIs > 1 =>
       val method = function.symbol
       method.exists && method.name.toString == "unapply" && defn.isTupleClass(method.owner.linkedClass) &&
-      wildcard(patterns(1))
+      wildcard(patterns(1)) && !(held && patterns.forall(wildcard))
     case _ => false
   }
 
