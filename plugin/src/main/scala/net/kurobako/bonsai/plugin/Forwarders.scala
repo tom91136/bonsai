@@ -1,9 +1,31 @@
 package net.kurobako.bonsai.plugin
 
+import dotty.tools.dotc.ast.tpd
+import dotty.tools.dotc.ast.untpd
+import dotty.tools.dotc.core.Contexts.Context
+import dotty.tools.dotc.core.Contexts.ctx
+import dotty.tools.dotc.core.Decorators.toTermName
+import dotty.tools.dotc.core.Flags
+import dotty.tools.dotc.core.Symbols.Symbol
+import dotty.tools.dotc.core.Symbols.defn
+import dotty.tools.dotc.core.TypeErasure
+import dotty.tools.dotc.core.Types.MethodType
+import dotty.tools.dotc.core.Types.Type
+import dotty.tools.dotc.rewrites.Rewrites.ActionPatch
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipFile
+import net.kurobako.bonsai.lifting.*
 import scala.annotation.tailrec
 import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
+import scala.jdk.StreamConverters.*
+import scala.util.Using
 
 // The standard library methods that only forward to a static method elsewhere, and the target at the end of each chain.
 private object Forwarders {
@@ -14,11 +36,9 @@ private object Forwarders {
   /** A method that only forwards, with the flags a caller has to respect to call it. */
   case class Method(owner: String, name: String, descriptor: String, isStatic: Boolean, isPublic: Boolean)
 
-  class Index(private val byTarget: Map[Target, Set[Method]]) {
+  class Index(val targets: Map[Target, Set[Method]]) {
 
-    def apply(target: Target): Set[Method] = byTarget.getOrElse(target, Set.empty)
-
-    def targets: Set[Target] = byTarget.keySet
+    def apply(target: Target): Set[Method] = targets.getOrElse(target, Set.empty)
   }
 
   private case class Call(opcode: Int, owner: String, name: String, descriptor: String)
@@ -56,7 +76,7 @@ private object Forwarders {
   private val InvokeStatic    = 0xb8
   private val InvokeInterface = 0xb9
 
-  def read(classes: IterableOnce[Array[Byte]]): Index = {
+  def read(classes: Iterable[Array[Byte]]): Index = {
     val owners     = mutable.Set.empty[String]
     val candidates = mutable.Map.empty[Target, Candidate]
     classes.foreach(bytes => readClass(bytes, owners, candidates))
@@ -322,4 +342,280 @@ private object Forwarders {
 
     def memberDescriptor(index: Int): String = text(second(second(index)))
   }
+
+  val Checks: Set[Check] = Set(Check.ForwardedStatic)
+
+  // The index of the library of the compilation, and the identity of what it was read from, kept for the next
+  // compilation in this JVM. A different library replaces it, and compilations running in parallel share it safely.
+  val Cache: AtomicReference[Option[(Identity, Index)]] = AtomicReference[Option[(Identity, Index)]](None)
+
+  case class Identity(path: String, size: Long, lastModified: Long)
+
+  def cached(identity: Identity)(build: => Index): Index =
+    Cache.get() match {
+      case Some((known, index)) if known == identity => index
+      case _                                         =>
+        val index = build
+        Cache.set(Some((identity, index)))
+        index
+    }
+
+  // The index of the library the compilation uses, read from the classpath entry that holds scala.Predef on first use.
+  private def index(using Context): Index =
+    library match {
+      case Some(entry) =>
+        cached(Identity(entry.toString, Files.size(entry), Files.getLastModifiedTime(entry).toMillis)) {
+          read(classFiles(entry))
+        }
+      case None => Index(Map.empty)
+    }
+
+  // The classpath entry, a jar or a directory, that holds the standard library: the first entry of the compiler's
+  // classpath that contains the class file of scala.Predef.
+  private def library(using Context): Option[Path] = {
+    val urls = ctx.platform.classPath.asURLs
+    val key  = urls.map(_.toString)
+    Located.get() match {
+      case Some((known, entry)) if known == key => entry
+      case _                                    =>
+        val file  = defn.ScalaPredefModuleClass.fullName.toString.replace('.', '/') + ".class"
+        val entry = entries(urls).find(holds(_, file))
+        Located.set(Some((key, entry)))
+        entry
+    }
+  }
+
+  private val Located = AtomicReference[Option[(Seq[String], Option[Path])]](None)
+
+  def entries(urls: Seq[URL]): Seq[Path] =
+    urls.collect { case url if url.getProtocol == "file" => Paths.get(url.toURI) }
+
+  private def holds(entry: Path, file: String): Boolean =
+    if (Files.isDirectory(entry)) Files.exists(entry.resolve(file))
+    else if (Files.isRegularFile(entry))
+      Using.resource(ZipFile(entry.toFile))(jar => Option(jar.getEntry(file)).isDefined)
+    else false
+
+  private def classFiles(entry: Path): List[Array[Byte]] =
+    if (Files.isDirectory(entry))
+      Using.resource(Files.walk(entry)) { files =>
+        files
+          .toScala(List)
+          .filter(file => Files.isRegularFile(file) && file.getFileName.toString.endsWith(".class"))
+          .map(file => Files.readAllBytes(file))
+      }
+    else
+      Using.resource(ZipFile(entry.toFile)) { jar =>
+        jar.entries.asScala
+          .filter(entry => !entry.isDirectory && entry.getName.endsWith(".class"))
+          .map(entry => Using.resource(jar.getInputStream(entry))(_.readAllBytes()))
+          .toList
+      }
+}
+
+// Reports a call written in the source of a static method defined in Java where the standard library has a method that
+// only forwards to it, with the Scala spelling as the fix. The forwarders come from the library the compilation uses,
+// read once per JVM.
+private class Forwarders(checks: Checks)(using Context) extends tpd.TreeTraverser {
+
+  import Forwarders.*
+
+  private case class Form(name: String, text: String)
+
+  private lazy val forwarders = Forwarders.index
+
+  override def traverse(tree: tpd.Tree)(using Context): Unit = {
+    tree match {
+      case application: tpd.Apply => check(application)
+      case _                      => ()
+    }
+    traverseChildren(tree)
+  }
+
+  private def check(application: tpd.Apply)(using Context): Unit = {
+    val callee = application.fun.symbol
+    if (
+      callee.exists && callee.is(Flags.JavaDefined) && callee.is(Flags.JavaStatic) && !callee.isConstructor &&
+      !callee.is(Flags.JavaVarargs) && Calls.termClauses(callee).size == 1 && application.args.nonEmpty &&
+      Trees.real(application)
+    )
+      descriptor(callee).foreach { full =>
+        val target = Target(staticOwner(callee), callee.name.toString, full)
+        val found  = forwarders(target)
+        if (found.nonEmpty) {
+          val form = receiverForms(application, target, found).sortBy(form => (form.name, form.text)).headOption
+            .orElse(functionForms(application, target, found).sortBy(form => (form.name, form.text)).headOption)
+          form.foreach { accepted =>
+            val message = s"${Calls.qualified(callee)} is all that ${accepted.name} of the standard library calls; " +
+              s"write ${accepted.text}"
+            checks(
+              Check.ForwardedStatic,
+              message,
+              application.srcPos,
+              List(ActionPatch(application.sourcePos, accepted.text))
+            )
+          }
+        }
+      }
+  }
+
+  // The class file name of the class a Java static belongs to, which the compiler spells as its module class.
+  private def staticOwner(symbol: Symbol)(using Context): String = {
+    val owner = symbol.owner
+    val named = if (owner.is(Flags.ModuleClass)) owner.companionClass else owner
+    (if (named.exists) named else owner).binaryClassName.replace('.', '/').stripSuffix("$")
+  }
+
+  private def ownerName(symbol: Symbol)(using Context): String = symbol.binaryClassName.replace('.', '/')
+
+  private def descriptor(symbol: Symbol)(using Context): Option[String] =
+    TypeErasure.erasure(symbol.info) match {
+      case method: MethodType =>
+        for {
+          arguments <- Trees.sequence(method.paramInfos.map(render))
+          result    <- render(method.resType)
+        } yield arguments.mkString("(", "", ")") + result
+      case _ => None
+    }
+
+  private def render(tpe: Type)(using Context): Option[String] = {
+    val widened = tpe.widen.dealias
+    val symbol  = widened.typeSymbol
+    if (symbol == defn.UnitClass) Some("V")
+    else if (symbol == defn.BooleanClass) Some("Z")
+    else if (symbol == defn.ByteClass) Some("B")
+    else if (symbol == defn.ShortClass) Some("S")
+    else if (symbol == defn.CharClass) Some("C")
+    else if (symbol == defn.IntClass) Some("I")
+    else if (symbol == defn.LongClass) Some("J")
+    else if (symbol == defn.FloatClass) Some("F")
+    else if (symbol == defn.DoubleClass) Some("D")
+    else
+      widened match {
+        case defn.ArrayOf(element) => render(element).map("[" + _)
+        case _                     =>
+          val symbol = widened.classSymbol
+          if (symbol.exists) Some("L" + ownerName(symbol) + ";") else None
+      }
+  }
+
+  private def firstParameter(descriptor: String): Option[String] = {
+    @tailrec
+    def end(at: Int): Int = descriptor.charAt(at) match {
+      case '[' => end(at + 1)
+      case 'L' => descriptor.indexOf(';', at) + 1
+      case _   => at + 1
+    }
+    if (descriptor.startsWith("(") && descriptor.length > 1 && descriptor.charAt(1) != ')')
+      Some(descriptor.substring(1, end(1)))
+    else None
+  }
+
+  private def parameterTypes(descriptor: String): String = descriptor.take(descriptor.indexOf(')') + 1)
+
+  private def packagePath(owner: String): Option[List[String]] = owner.split('/').toList match {
+    case parts :+ "package$" => Some(parts)
+    case _                   => None
+  }
+
+  private val Extension = """^(.*?)\$extension\d*$""".r
+
+  private def baseName(name: String): String = name match {
+    case Extension(base) => base
+    case other           => other
+  }
+
+  private def receiverForms(application: tpd.Apply, target: Target, found: Set[Method])(using Context): List[Form] = {
+    val arguments = application.args
+    val first     = Calls.unconverted(arguments.head)
+    val expected  = firstParameter(target.descriptor)
+    val spliced   = arguments.tail.map(untpd.TypedSplice(_))
+    val texts     = arguments.tail.map(Trees.text(_))
+    val suffix    = if (texts.isEmpty) "" else texts.mkString("(", ", ", ")")
+    if (Trees.constant(first) || render(first.tpe) != expected) Nil
+    else {
+      val written = Trees.text(first)
+      val bare    = if (simple(written)) written else s"($written)"
+      found.toList.filter(method => firstParameter(method.descriptor) == expected).flatMap { method =>
+        val name = baseName(method.name)
+        typed(selection(first, name, spliced)).flatMap(result =>
+          Option.when(belongsToCompanion(result, method))(Form(name, s"$bare.$name$suffix"))
+        )
+      }
+    }
+  }
+
+  private def functionForms(application: tpd.Apply, target: Target, found: Set[Method])(using Context): List[Form] = {
+    val spliced = application.args.map(untpd.TypedSplice(_))
+    val suffix  = application.args.map(Trees.text(_)).mkString("(", ", ", ")")
+    found.toList
+      .filter(method =>
+        method.isPublic && packagePath(method.owner).nonEmpty &&
+          parameterTypes(method.descriptor) == parameterTypes(target.descriptor)
+      )
+      .flatMap { method =>
+        val path = packagePath(method.owner).getOrElse(Nil)
+        val name = baseName(method.name)
+        typed(function(path, name, spliced)).flatMap(result =>
+          Option.when(resolvesTo(result, method))(
+            Form(name, path.mkString(".").stripPrefix("scala.") + "." + name + suffix)
+          )
+        )
+      }
+  }
+
+  private def belongsToCompanion(result: tpd.Tree, method: Method)(using Context): Boolean =
+    Calls.selected(result).map(_.symbol).exists { resolved =>
+      resolved.exists && ownerName(resolved.owner) == companion(method.owner)
+    }
+
+  private def companion(owner: String): String = if (owner.endsWith("$")) owner.dropRight(1) else owner + "$"
+
+  private def resolvesTo(result: tpd.Tree, method: Method)(using Context): Boolean =
+    Calls.selected(result).map(_.symbol).exists { resolved =>
+      resolved.exists && ownerName(resolved.owner) == method.owner && resolved.name.toString == method.name &&
+      descriptor(resolved).contains(method.descriptor)
+    }
+
+  private def selection(receiver: tpd.Tree, name: String, arguments: List[untpd.Tree]): untpd.Tree = {
+    val selected = untpd.Select(untpd.TypedSplice(receiver), name.toTermName)
+    if (arguments.isEmpty) selected else untpd.Apply(selected, arguments)
+  }
+
+  private def function(path: List[String], name: String, arguments: List[untpd.Tree]): untpd.Tree =
+    untpd.Apply(untpd.Select(reference(path), name.toTermName), arguments)
+
+  private def reference(path: List[String]): untpd.Tree =
+    path.tail.foldLeft[untpd.Tree](untpd.Ident(path.head.toTermName))((tree, name) =>
+      untpd.Select(tree, name.toTermName)
+    )
+
+  // Types the form in a typer state that is thrown away, so nothing it reports or constrains reaches the compilation.
+  // It types as the typer phase does, which is the only phase besides inlining that allows the implicit searches a
+  // selection needs.
+  private def typed(untyped: untpd.Tree)(using Context): Option[tpd.Tree] = {
+    val nested = ctx.fresh.setPhase(ctx.base.typerPhase).setExploreTyperState()
+    val result = ctx.typer.typed(untyped)(using nested)
+    Option.when(!nested.reporter.hasErrors)(result)
+  }
+
+  // Whether the text is one expression a selection can follow without parentheses: outside brackets only letters,
+  // digits, `_`, `$`, and `.`, with bracketed groups counted in, and no quote.
+  @tailrec
+  private def simple(text: String, at: Int = 0, round: Int = 0, square: Int = 0, curly: Int = 0): Boolean =
+    if (at >= text.length) round == 0 && square == 0 && curly == 0
+    else
+      text.charAt(at) match {
+        case '('        => simple(text, at + 1, round + 1, square, curly)
+        case ')'        => round > 0 && simple(text, at + 1, round - 1, square, curly)
+        case '['        => simple(text, at + 1, round, square + 1, curly)
+        case ']'        => square > 0 && simple(text, at + 1, round, square - 1, curly)
+        case '{'        => simple(text, at + 1, round, square, curly + 1)
+        case '}'        => curly > 0 && simple(text, at + 1, round, square, curly - 1)
+        case '"' | '\'' => false
+        case char       =>
+          (round > 0 || square > 0 || curly > 0 ||
+            char.isLetterOrDigit || char == '_' || char == '$' || char == '.') &&
+          simple(text, at + 1, round, square, curly)
+      }
 }
