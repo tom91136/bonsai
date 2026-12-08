@@ -134,7 +134,8 @@ private[analysis] object Collector {
       alias: Boolean = false,
       key: Option[String] = None,
       line: Int = 0,
-      tuning: Boolean = false
+      tuning: Boolean = false,
+      opaque: Set[String] = Set.empty
   )
 
   // Whether an annotation beyond the standard ones marks a field of `cls`, as one that spells the field for a format
@@ -401,7 +402,8 @@ private[analysis] class Collector(
           bases.map(memberName(_)),
           derived,
           definition.tuning,
-          users.get(symbol).exists(_.exists(_.bounded))
+          users.get(symbol).exists(_.exists(_.bounded)),
+          definition.opaque
         )
     }
     val overridden = givens.keySet.flatMap(_.allOverriddenSymbols)
@@ -1189,9 +1191,21 @@ private[analysis] class Collector(
             symbol.isAliasType,
             Option.when(symbol.isTerm)(Keys.of(symbol)).flatten,
             lineOf(symbol),
-            Tuning.constant(symbol)
+            Tuning.constant(symbol),
+            opaqueOwners(symbol)
           )
       }
+  }
+
+  // The owners of the opaque type aliases the signature of `member` names, outside which the aliases are not
+  // transparent, so a member written against one cannot move there.
+  private def opaqueOwners(member: Symbol)(using Context): Set[String] = {
+    val owners = mutable.Set.empty[String]
+    val named  = TypeReferences { used =>
+      if (used.is(Flags.Opaque)) nodeOf(used.owner).foreach(owners += _.name)
+    }
+    (member.info.paramInfoss.flatten :+ member.info.finalResultType).foreach(named.traverse(_))
+    owners.toSet
   }
 
   // A type that private or a qualifier already confines, which nothing inside it can be seen beyond.

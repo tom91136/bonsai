@@ -1046,6 +1046,30 @@ class MembersSuite extends AnalysisSuite {
     )
   }
 
+  test("a member naming an opaque type stays when its only user is outside the owner") {
+    val found = findings(Seq(
+      entry("println(new Schema(Database.empty).use + new Schema(Database.empty).count)"),
+      "Database.scala" ->
+        """object Database {
+          |  opaque type Table[R] = Vector[R]
+          |  def empty: Table[Int] = Vector.empty
+          |  object Table {
+          |    extension [R](table: Table[R]) def ddl: String = table.mkString
+          |    def plain: Int = 1
+          |  }
+          |}
+          |class Schema(table: Database.Table[Int]) {
+          |  import Database.Table.*
+          |  def use: String = table.ddl
+          |  def count: Int = Database.Table.plain
+          |}""".stripMargin
+    ))
+    assertNoFinding(found)(finding =>
+      finding.rule == Finding.Rule.MisplacedMember && finding.detail.startsWith("Table.ddl")
+    )
+    assertFinding(found, "misplaced-member", "Table.plain is used only by Schema")
+  }
+
   test("members sharing a name are told apart by their parameter types") {
     val found = findings(Seq(
       entry("val bound: Tools.>[Int, 0] = Tools.twice(1); println(bound)"),

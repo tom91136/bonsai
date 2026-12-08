@@ -16,7 +16,8 @@ object Members {
     * the key `Keys` gives the method that stands for it, and `line` is where it is declared, or 0 when unknown; `bases`
     * are the members it overrides, `derived` when it is a field of a class whose derived instances read it, `tuning`
     * when it is a public number or duration held by a `val` of an object, and `bounded` when the build combines the
-    * field with `min` or `max`, so an end of its type's range is a real bound.
+    * field with `min` or `max`, so an end of its type's range is a real bound, and `opaque` holds the owners of the
+    * opaque type aliases its signature names, outside which they are not transparent.
     */
   case class Member(
       name: String,
@@ -39,7 +40,8 @@ object Members {
       bases: Vector[String] = Vector.empty,
       derived: Boolean = false,
       tuning: Boolean = false,
-      bounded: Boolean = false
+      bounded: Boolean = false,
+      opaque: Set[String] = Set.empty
   ) {
     def short: String = Finding.short(name)
   }
@@ -312,6 +314,7 @@ object Members {
         case Vector(user)
             if !Node.within(nodes, user, member.node) && !Node.within(nodes, member.node, user) &&
               nodes.get(user).exists(node => !node.test) &&
+              member.opaque.forall(owner => Node.within(nodes, user, owner)) &&
               !Node.root(nodes, member.node).exists(root => Node.root(nodes, user).exists(versioned(root, _))) =>
           Some(member -> user)
         case _ => None
