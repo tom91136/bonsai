@@ -29,6 +29,22 @@ an instance outside the companions of its types must be imported and may differ 
     }
   }
 
+  sealed trait TextColumn
+  final case class Text(value: String) extends TextColumn
+  trait SqliteType[A]
+  object SqliteType {
+    def apply[A](): SqliteType[A] = new SqliteType[A] {}
+  }
+  object TextColumn {
+    given [A <: TextColumn]: SqliteType[A] = SqliteType[A]()
+  }
+  object Resolved {
+    val derived: SqliteType[Text] = summon[SqliteType[Text]]
+  }
+  object Elsewhere {
+    given [A <: TextColumn]: SqliteType[A] = SqliteType[A]() // assert: GivenPlacement.orphan-given
+  }
+
   object Internal {
     private given Ordering[Vector[BigInt]] = Ordering.Implicits.seqOrdering[Vector, BigInt]
   }

@@ -38,7 +38,12 @@ class GivenPlacement extends SemanticRule("GivenPlacement") {
       case application: Type.Apply => application.argClause.values.map(definitions.symbol(_))
       case _                       => Nil
     }
-    val companions = (constructor :: arguments).map(definitions.companion(_))
+    val parameters = tree match {
+      case alias: Defn.GivenAlias => alias.tparams
+      case instance: Defn.Given   => instance.tparams
+      case _                      => Nil
+    }
+    val companions = (constructor :: arguments).flatMap(scope(_, parameters))
     if (ambient(constructor.value) || function(tpe))
       lint(
         "ambient-given",
@@ -56,6 +61,13 @@ class GivenPlacement extends SemanticRule("GivenPlacement") {
       )
     else Patch.empty
   }.asPatch
+
+  private def scope(symbol: Symbol, parameters: List[Type.Param])(using SemanticDocument): List[Symbol] =
+    definitions.companion(symbol) ::
+      parameters
+        .filter(_.name.symbol == symbol)
+        .flatMap(_.bounds.hi)
+        .map(bound => definitions.companion(definitions.symbol(bound)))
 
   private def function(tpe: Type): Boolean = tpe match {
     case _: Type.Function | _: Type.ContextFunction => true
