@@ -81,6 +81,7 @@ private object Check {
   val FunctionAppliedOnce: Check     = check("function-applied-once")
   val ForwardingAlias: Check         = check("forwarding-alias")
   val IdentityMember: Check          = check("identity-member")
+  val SpecialisedTwin: Check         = check("specialised-twin")
   val UnusedPrivateParam: Check      = check("unused-private-param")
   val ParameterObjectUnpacked: Check = check("parameter-object-unpacked")
   val JdkInternal: Check             = check("jdk-internal")

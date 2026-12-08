@@ -18,7 +18,9 @@ private object Branches {
   // they bind: the binders of one tree stand for those of the other in the same position. Definitions of classes and
   // types are never the same, and an inferred type must be equal, so overloads and instantiations that differ keep two
   // trees apart.
-  private class Sameness(using Context) {
+  private[plugin] class Sameness(substitute: Type => Type = identity, passed: Map[Symbol, Symbol] = Map.empty)(using
+      Context
+  ) {
     private val renamed = mutable.Map.empty[Symbol, Symbol]
 
     def apply(left: tpd.Tree, right: tpd.Tree): Boolean = same(left, right)
@@ -31,12 +33,13 @@ private object Branches {
 
     private def same(left: tpd.Tree, right: tpd.Tree): Boolean = (left eq right) ||
       ((left, right) match {
-        case (a: tpd.Ident, b: tpd.Ident)   => reference(a.symbol, b.symbol, a.name == b.name)
-        case (a: tpd.Select, b: tpd.Select) => reference(a.symbol, b.symbol, a.name == b.name) &&
+        case (a: tpd.Ident, _) if passed.contains(a.symbol) => passed(a.symbol) == right.symbol
+        case (a: tpd.Ident, b: tpd.Ident)                   => reference(a.symbol, b.symbol, a.name == b.name)
+        case (a: tpd.Select, b: tpd.Select)                 => reference(a.symbol, b.symbol, a.name == b.name) &&
           same(a.qualifier, b.qualifier)
         case (a: tpd.This, b: tpd.This)         => a.symbol == b.symbol
         case (a: tpd.Literal, b: tpd.Literal)   => a.const == b.const
-        case (a: tpd.TypeTree, b: tpd.TypeTree) => a.tpe =:= b.tpe
+        case (a: tpd.TypeTree, b: tpd.TypeTree) => substitute(a.tpe) =:= b.tpe
         case (a: tpd.ValDef, b: tpd.ValDef)     =>
           bind(a.symbol, b.symbol) && same(a.tpt, b.tpt) && same(a.rhs, b.rhs)
         case (a: tpd.DefDef, b: tpd.DefDef) =>

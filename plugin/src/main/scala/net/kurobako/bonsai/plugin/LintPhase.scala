@@ -306,6 +306,7 @@ private class LintPhase(
     pass(Lambdas.Checks)(Lambdas(_, hot, cold).run(tree))
     pass(Aliases.Checks)(Aliases(_).run(tree))
     pass(IdentityMembers.Checks)(IdentityMembers(_).run(tree))
+    pass(SpecialisedTwins.Checks)(SpecialisedTwins(_).run(tree))
     pass(Bundles.Checks)(Bundles(_).run(tree))
     pass(JdkInternals.Checks)(JdkInternals(_).traverse(tree))
     pass(Branches.Checks)(Branches(_).run(tree))
