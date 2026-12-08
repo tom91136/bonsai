@@ -26,9 +26,12 @@ object UnsafeUriParsing {
 
   def routes(host: String, dynamic: String): Unit = {
     val _ = Uri.unsafeFromString("/web/v1/users/auth/pixiv/callback") // assert: UnsafeUriParsing.unsafe-uri-parsing
-    val _ = Uri.unsafeFromString("pixiv://account/login")              // assert: UnsafeUriParsing.unsafe-uri-parsing
-    val _ = sttp.model.Uri.unsafeParse(Offline)                        // assert: UnsafeUriParsing.unsafe-uri-parsing
-    val _ = sttp.model.Uri.unsafeParse("https://example.com")          // assert: UnsafeUriParsing.unsafe-uri-parsing
+    val _ = Uri.unsafeFromString("pixiv://account/login")              /* assert: UnsafeUriParsing.unsafe-uri-parsing
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+parsing a constant string at runtime skips compile-time validation; use http4s's uri"..." interpolator (import org.http4s.syntax.literals.*) instead
+*/
+    val _ = sttp.model.Uri.unsafeParse(Offline)
+    val _ = sttp.model.Uri.unsafeParse("https://example.com")
     val _ = MediaType.unsafeParse("application/json")                  // assert: UnsafeUriParsing.unsafe-uri-parsing
     val _ = Uri.unsafeFromString(BaseUrl)                              // assert: UnsafeUriParsing.unsafe-uri-parsing
     val _ = Uri.unsafeFromString(Constants.ExternalUrl)                // assert: UnsafeUriParsing.unsafe-uri-parsing

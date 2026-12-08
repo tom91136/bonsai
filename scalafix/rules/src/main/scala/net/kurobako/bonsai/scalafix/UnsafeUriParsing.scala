@@ -7,9 +7,8 @@ import scalafix.v1.*
 class UnsafeUriParsing extends SemanticRule("UnsafeUriParsing") {
   private val Targets = List(
     "org/http4s/Uri.unsafeFromString(" ->
-      "parsing a constant string at runtime skips compile-time validation; use the uri\"...\" interpolator instead",
-    "sttp/model/Uri.unsafeParse(" ->
-      "parsing a constant string at runtime skips compile-time validation; use the uri\"...\" interpolator instead",
+      ("parsing a constant string at runtime skips compile-time validation; use http4s's uri\"...\" interpolator " +
+        "(import org.http4s.syntax.literals.*) instead"),
     "org/http4s/MediaType.unsafeParse(" ->
       "parsing a constant string at runtime skips compile-time validation; use the mediaType\"...\" interpolator or a MediaType constant instead"
   )
