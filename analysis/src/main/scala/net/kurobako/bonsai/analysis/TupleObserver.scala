@@ -1,14 +1,17 @@
 package net.kurobako.bonsai.analysis
 
 import dotty.tools.dotc.ast.tpd
+import dotty.tools.dotc.ast.tpd.TreeOps
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.StdNames.nme
+import dotty.tools.dotc.core.Symbols.NoSymbol
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.TypeError
 import dotty.tools.dotc.core.Types.ExprType
 import dotty.tools.dotc.core.Types.Type
+import dotty.tools.dotc.core.Types.TypeTraverser
 import net.kurobako.bonsai.lifting.*
 import scala.annotation.tailrec
 import scala.collection.mutable
@@ -28,7 +31,36 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
   private val children = Children()
   private val whole    = mutable.Set.empty[Symbol]
 
-  def model: Tuples.Model = Tuples.Model(declared.toVector, recorded.toVector)
+  private val wrapperSelected = mutable.Map.empty[Symbol, Int]
+  private val wrapperEscaped  = mutable.Set.empty[Symbol]
+  private val wrapperMatched  = mutable.Set.empty[Symbol]
+  private val wrapperArgued   = mutable.Set.empty[Symbol]
+  private val wrapperMethods  = mutable.Map.empty[Symbol, mutable.Set[String]]
+  private val wrapperShapes   = mutable.HashMap.empty[Symbol, Option[(String, String)]]
+
+  def model: Tuples.Model = {
+    val wrappers =
+      (wrapperSelected.keySet ++ wrapperEscaped ++ wrapperMatched ++ wrapperArgued ++ wrapperMethods.keySet)
+        .toVector.flatMap { cls =>
+          wrapperShape(cls).flatMap { (field, fieldType) =>
+            nodeOf(cls).map { node =>
+              Tuples.Wrapper(
+                qualifiedName(cls),
+                node.name,
+                field,
+                fieldType,
+                wrapperSelected.getOrElse(cls, 0),
+                wrapperEscaped(cls),
+                wrapperMatched(cls),
+                wrapperArgued(cls),
+                wrapperMethods.getOrElse(cls, mutable.Set.empty).toSet,
+                plain(cls)
+              )
+            }
+          }
+        }
+    Tuples.Model(declared.toVector, recorded.toVector, wrappers)
+  }
 
   def observe(tree: tpd.Tree)(using Context): Unit = walk(tree, Reading.Dropped, Env.empty, test = false)
 
@@ -43,7 +75,9 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
     def empty: Env = Env(Map.empty)
   }
 
-  private case class Env(slots: Map[Symbol, mutable.Set[Int]])
+  // `quiet` inside code the compiler generated for a case class, whose whole-value operations say nothing of the
+  // wrapper's users.
+  private case class Env(slots: Map[Symbol, mutable.Set[Int]], quiet: Boolean = false)
 
   private def declaration(definition: tpd.DefDef)(using Context): Unit = {
     val method = definition.symbol
@@ -117,51 +151,79 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
     case _                      => whole += symbol: Unit
   }
 
-  private def walk(tree: tpd.Tree, reading: Reading, env: Env, test: Boolean)(using Context): Unit = tree match {
-    case definition: tpd.DefDef =>
-      declaration(definition)
-      val inside = nodeOf(definition.symbol).fold(test)(_.test)
-      subtrees(definition).foreach(walk(_, Reading.Whole, env, inside))
-    case value: tpd.ValDef =>
-      val inside = nodeOf(value.symbol).fold(test)(_.test)
-      subtrees(value).foreach(walk(_, Reading.Whole, env, inside))
-    case application: tpd.Apply =>
-      record(application, reading, test)
-      applied(application, reading, env, test)
-    case select: tpd.Select =>
-      if (tupleAccessor(select) && isTuple(select.qualifier.tpe))
-        walk(select.qualifier, Reading.Slots(Set(accessorIndex(select))), env, test)
-      else fieldSelected(select) match {
-        case Some(index) => walk(select.qualifier, Reading.Slots(Set(index)), env, test)
-        case None        =>
-          referenced(select, reading, test)
-          walk(select.qualifier, Reading.Whole, env, test)
-      }
-    case ident: tpd.Ident =>
-      if (env.slots.contains(ident.symbol)) bind(ident.symbol, reading, env)
-      else referenced(ident, reading, test)
-    case block: tpd.Block =>
-      block.stats.foreach(walk(_, Reading.Dropped, env, test))
-      walk(block.expr, reading, env, test)
-    case tpd.If(condition, thenp, elsep) =>
-      walk(condition, Reading.Dropped, env, test)
-      walk(thenp, reading, env, test)
-      walk(elsep, reading, env, test)
-    case tpd.Try(block, cases, finalizer) =>
-      walk(block, reading, env, test)
-      branches(cases, reading, env, test)
-      walk(finalizer, Reading.Dropped, env, test)
-    case tpd.Match(selector, cases) =>
-      walk(selector, selectorReading(selector, cases), env, test)
-      branches(cases, reading, env, test)
-    case tpd.Typed(expression, _)               => walk(expression, reading, env, test)
-    case tpd.NamedArg(_, argument)              => walk(argument, reading, env, test)
-    case tpd.Inlined(call, bindings, expansion) =>
-      walk(call, Reading.Whole, env, test)
-      bindings.foreach(walk(_, Reading.Whole, env, test))
-      walk(expansion, reading, env, test)
-    case other =>
-      subtrees(other).foreach(walk(_, Reading.Whole, env, test))
+  private def walk(tree: tpd.Tree, reading: Reading, env: Env, test: Boolean)(using Context): Unit = {
+    wrapper(tree, reading, env)
+    tree match {
+      case definition: tpd.DefDef =>
+        declaration(definition)
+        val inside = nodeOf(definition.symbol).fold(test)(_.test)
+        if (!env.quiet) {
+          val method = definition.symbol
+          if (Symbols.declared(method))
+            mentioned(method.info).foreach(cls =>
+              wrapperMethods.getOrElseUpdate(cls, mutable.Set.empty) += qualifiedName(method)
+            )
+          else if (method.is(Flags.ParamAccessor) && method.owner.is(Flags.CaseClass))
+            mentioned(method.info).foreach(cls =>
+              wrapperMethods.getOrElseUpdate(cls, mutable.Set.empty) += qualifiedName(method.owner)
+            )
+        }
+        val quiet = env.quiet || generated(definition.symbol)
+        subtrees(definition).foreach(walk(_, Reading.Whole, env.copy(quiet = quiet), inside))
+      case value: tpd.ValDef =>
+        val inside = nodeOf(value.symbol).fold(test)(_.test)
+        if (!env.quiet) {
+          if (value.symbol.is(Flags.Given))
+            mentioned(value.symbol.info).foreach(cls => wrapperArgued += cls)
+          else if (value.symbol.is(Flags.ParamAccessor) && value.symbol.owner.is(Flags.CaseClass))
+            mentioned(value.symbol.info).foreach(cls =>
+              wrapperMethods.getOrElseUpdate(cls, mutable.Set.empty) += qualifiedName(value.symbol.owner)
+            )
+        }
+        subtrees(value).foreach(walk(_, Reading.Whole, env, inside))
+      case application: tpd.Apply =>
+        record(application, reading, test)
+        applied(application, reading, env, test)
+      case select: tpd.Select =>
+        if (tupleAccessor(select) && isTuple(select.qualifier.tpe))
+          walk(select.qualifier, Reading.Slots(Set(accessorIndex(select))), env, test)
+        else fieldSelected(select) match {
+          case Some(index) => walk(select.qualifier, Reading.Slots(Set(index)), env, test)
+          case None        =>
+            referenced(select, reading, test)
+            walk(select.qualifier, Reading.Whole, env, test)
+        }
+      case ident: tpd.Ident =>
+        if (env.slots.contains(ident.symbol)) bind(ident.symbol, reading, env)
+        else referenced(ident, reading, test)
+      case block: tpd.Block =>
+        block.stats.foreach(walk(_, Reading.Dropped, env, test))
+        walk(block.expr, reading, env, test)
+      case tpd.If(condition, thenp, elsep) =>
+        walk(condition, Reading.Dropped, env, test)
+        walk(thenp, reading, env, test)
+        walk(elsep, reading, env, test)
+      case tpd.Try(block, cases, finalizer) =>
+        walk(block, reading, env, test)
+        branches(cases, reading, env, test)
+        walk(finalizer, Reading.Dropped, env, test)
+      case tpd.Match(selector, cases) =>
+        if (!env.quiet) witnessed(selector, cases)
+        walk(selector, selectorReading(selector, cases), env, test)
+        branches(cases, reading, env, test)
+      case generic: tpd.TypeApply =>
+        if (!env.quiet && output(generic.fun.symbol).isEmpty)
+          generic.args.foreach(argument => mentioned(argument.tpe).foreach(cls => wrapperArgued += cls))
+        subtrees(generic).foreach(walk(_, Reading.Whole, env, test))
+      case tpd.Typed(expression, _)               => walk(expression, reading, env, test)
+      case tpd.NamedArg(_, argument)              => walk(argument, reading, env, test)
+      case tpd.Inlined(call, bindings, expansion) =>
+        walk(call, Reading.Whole, env, test)
+        bindings.foreach(walk(_, Reading.Whole, env, test))
+        walk(expansion, reading, env, test)
+      case other =>
+        subtrees(other).foreach(walk(_, Reading.Whole, env, test))
+    }
   }
 
   private def subtrees(tree: tpd.Tree): List[tpd.Tree] = children.of(tree)
@@ -197,7 +259,7 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
       Context
   ): Unit =
     cases.foreach { branch =>
-      walk(branch.pat, Reading.Whole, env, test)
+      walk(branch.pat, Reading.Whole, env.copy(quiet = true), test)
       walk(branch.guard, Reading.Dropped, env, test)
       walk(branch.body, reading, env, test)
     }
@@ -273,6 +335,123 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
   private def tracked(tpe: Type)(using Context): Boolean = isTuple(tpe) || {
     val cls = tpe.widenDealias.classSymbol
     cls.exists && output(cls).isDefined && cls.is(Flags.CaseClass) && !cls.is(Flags.ModuleClass)
+  }
+
+  private def classOf(tpe: Type)(using Context): Symbol =
+    try tpe.widen.classSymbol
+    catch { case _: TypeError => NoSymbol }
+
+  // The one field of a case class of the build, by name and by the name of its type.
+  private def wrapperShape(cls: Symbol)(using Context): Option[(String, String)] = wrapperShapes.getOrElseUpdate(
+    cls,
+    Option.when(
+      cls.exists && output(cls).isDefined && cls.is(Flags.CaseClass) && !cls.is(Flags.ModuleClass) &&
+        fieldsOf(cls).sizeIs == 1
+    ) {
+      val field = fieldsOf(cls).head.name
+      val tpe   = Calls.constructorParameters(cls).headOption.fold(defn.AnyClass.typeRef)(_.info.finalResultType)
+      (field, tpe.widenDealias.typeSymbol.name.toString)
+    }
+  )
+
+  // Records how a value of a one-field case class is read: its field selected, or the value used some other way.
+  private def wrapper(tree: tpd.Tree, reading: Reading, env: Env)(using Context): Unit =
+    if (!env.quiet && tree.isTerm) {
+      val cls = classOf(tree.tpe)
+      wrapperShape(cls).foreach { _ =>
+        if (!construction(tree, cls)) reading match {
+          case Reading.Slots(indices) if indices == Set(0) =>
+            wrapperSelected(cls) = wrapperSelected.getOrElse(cls, 0) + 1
+          case Reading.Dropped => ()
+          case _               => wrapperEscaped += cls
+        }
+      }
+    }
+
+  // A value the class itself builds, which says nothing of how its users read it.
+  private def construction(tree: tpd.Tree, cls: Symbol)(using Context): Boolean = tree match {
+    case tpd.New(tpt)           => tpt.tpe.classSymbol == cls
+    case application: tpd.Apply =>
+      val callee = Calls.peel(application.fun).symbol
+      callee.exists && (
+        callee.isPrimaryConstructor && callee.owner == cls ||
+          callee.is(Flags.Synthetic) && callee.name == nme.apply && callee.owner == cls.companionModule.moduleClass
+      )
+    case _ => false
+  }
+
+  // A case class a pattern match examines is not a wrapper whose field every use reads.
+  private def witnessed(selector: tpd.Tree, cases: List[tpd.CaseDef])(using Context): Unit = {
+    val named = mutable.Set.empty[Symbol]
+    named += classOf(selector.tpe)
+    cases.foreach(_.pat.foreachSubTree(tree => named += classOf(tree.tpe)))
+    named.foreach(cls => if (wrapperShape(cls).isDefined) wrapperMatched += cls)
+  }
+
+  // The classes of the build a type names, which a call's type arguments or a given's type make part of a format.
+  private def mentioned(tpe: Type)(using Context): Vector[Symbol] = {
+    val found = mutable.LinkedHashSet.empty[Symbol]
+    Mentioned(found).traverse(tpe)
+    found.toVector
+  }
+
+  private class Mentioned(found: mutable.Set[Symbol])(using Context) extends TypeTraverser {
+    def traverse(t: Type): Unit = {
+      val cls = classOf(t)
+      if (cls.exists && output(cls).isDefined && cls.is(Flags.CaseClass) && wrapperShape(cls).isDefined)
+        found += cls
+      traverseChildren(t)
+    }
+  }
+
+  private val Generated = Set(
+    "canEqual",
+    "productPrefix",
+    "productArity",
+    "productElement",
+    "productElementName",
+    "productElementNames",
+    "productIterator",
+    "hashCode",
+    "equals",
+    "toString",
+    "copy",
+    "apply",
+    "unapply",
+    "unapplySeq",
+    "tupled",
+    "curried",
+    "fromProduct"
+  )
+
+  // The compiler's own members of a case class and its companion, whose operations on the value as a whole say
+  // nothing of its users.
+  private def generated(method: Symbol)(using Context): Boolean = {
+    val owner  = method.owner
+    val holder = owner.is(Flags.CaseClass) ||
+      (owner.is(Flags.ModuleClass) && owner.companionClass.is(Flags.CaseClass))
+    method.isConstructor || method.isOneOf(Flags.ParamAccessor | Flags.Accessor) ||
+    holder && (method.is(Flags.Synthetic) || Generated(method.name.toString) || Accessor.matches(method.name.toString))
+  }
+
+  // A case class with one field, nothing written beside it, and nothing but Product and Serializable above it.
+  private def plain(cls: Symbol)(using Context): Boolean = {
+    val parents = cls.asClass.parentSyms.filterNot(parent => parent == defn.AnyClass || parent == defn.ObjectClass)
+    val allowed = parents.forall(parent =>
+      parent.fullName.toString match {
+        case "scala.Product" | "java.io.Serializable" | "scala.Equals" => true
+        case _                                                         => false
+      }
+    )
+    def authored(owner: Symbol): Boolean = owner.info.decls.exists(member =>
+      !member.isOneOf(Flags.Synthetic | Flags.ParamAccessor) && !member.isConstructor &&
+        !Generated(member.name.toString) && !Accessor.matches(member.name.toString) &&
+        !member.name.toString.startsWith("Mirrored")
+    )
+    allowed && !cls.isAllOf(Flags.EnumCase) && !cls.owner.is(Flags.Enum) &&
+    !cls.asClass.parentSyms.exists(_.is(Flags.Sealed)) &&
+    !cls.asClass.baseClasses.exists(_.fullName.toString == "scala.AnyVal") &&
+    !authored(cls) && !(cls.companionModule.exists && authored(cls.companionModule.moduleClass))
   }
 
   private def accessorIndex(select: tpd.Select): Int = select.name.toString.drop(1).toInt - 1

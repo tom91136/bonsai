@@ -67,17 +67,54 @@ object Tuples {
     */
   case class Site(key: String, read: Option[Set[Int]])
 
+  /** How the build uses the values of a case class with one field: the selections of that field, and whether a use
+    * reads the value some other way. `methods` are the signatures the class crosses, `argued` holds when a call or a
+    * given takes it as a type argument, and `plain` when it has nothing the compiler did not generate.
+    */
+  case class Wrapper(
+      cls: String,
+      node: String,
+      field: String,
+      fieldType: String,
+      selected: Int = 0,
+      escaped: Boolean = false,
+      matched: Boolean = false,
+      argued: Boolean = false,
+      methods: Set[String] = Set.empty,
+      plain: Boolean = true
+  ) {
+    def merge(other: Wrapper): Wrapper = Wrapper(
+      cls,
+      node,
+      field,
+      fieldType,
+      selected + other.selected,
+      escaped || other.escaped,
+      matched || other.matched,
+      argued || other.argued,
+      methods ++ other.methods,
+      plain && other.plain
+    )
+  }
+
   object Model {
     val empty: Model = Model(Vector.empty, Vector.empty)
   }
 
   /** The tuple-returning methods of the build, and how the calls of each consume the tuple. */
-  case class Model(methods: Vector[Method], sites: Vector[Site]) {
+  case class Model(
+      methods: Vector[Method],
+      sites: Vector[Site],
+      wrappers: Vector[Wrapper] = Vector.empty
+  ) {
 
     /** The model without the methods of the types `named`, which another declaration of the name stands for. */
-    def excluding(named: String => Boolean): Model = copy(methods = methods.filterNot(found => named(found.node)))
+    def excluding(named: String => Boolean): Model = copy(
+      methods = methods.filterNot(found => named(found.node)),
+      wrappers = wrappers.filterNot(found => named(found.node))
+    )
 
-    def joined(other: Model): Model = Model(methods ++ other.methods, sites ++ other.sites)
+    def joined(other: Model): Model = Model(methods ++ other.methods, sites ++ other.sites, wrappers ++ other.wrappers)
   }
 
   private def ordinal(index: Int): String = {
@@ -95,16 +132,19 @@ object Tuples {
 
   /** The slots of each tuple result that no production call site reads. A method whose calls the analysis cannot
     * follow, that a library exports, or that `javaCalls` shows other code calls, is left alone. A case-class result is
-    * treated alike, with `unread` naming the fields `unread-field` already reports for their whole class.
+    * treated alike, with `unread` naming the fields `unread-field` already reports for their whole class. A one-field
+    * case class every use of which reads its field is reported as a wrapper, unless `derived` names its node as one a
+    * derivation builds.
     */
   def findings(
       model: Model,
       nodes: Map[String, Node],
       javaCalls: Map[String, Set[Use]],
-      unread: Set[String]
+      unread: Set[String],
+      derived: Set[String]
   ): Vector[Finding] = {
-    val calls = model.sites.groupBy(_.key)
-    model.methods.distinct.flatMap { method =>
+    val calls   = model.sites.groupBy(_.key)
+    val results = model.methods.distinct.flatMap { method =>
       val sites  = calls.getOrElse(method.key, Vector.empty)
       val called = sites.nonEmpty && sites.forall(_.read.isDefined) && !method.exported &&
         !javaCalls.getOrElse(method.key, Set.empty).exists(use => !nodes.get(use.node).isTest)
@@ -147,6 +187,22 @@ object Tuples {
             }
         }
       }
+    }
+    val wrappers = model.wrappers.groupBy(_.cls).values.toVector.map(_.reduce((left, right) => left.merge(right)))
+      .sortBy(_.cls)
+    results ++ wrappers.flatMap { wrapper =>
+      if (
+        wrapper.plain && wrapper.selected > 0 && !wrapper.escaped && !wrapper.matched && !wrapper.argued &&
+        wrapper.methods.sizeCompare(1) <= 0 && !derived(wrapper.node)
+      )
+        Finding.at(
+          nodes,
+          wrapper.node,
+          Finding.Rule.SingleFieldWrapper,
+          s"every use of ${Finding.simple(wrapper.cls)} reads its only field ${wrapper.field}, so pass the " +
+            s"${wrapper.fieldType} itself"
+        )
+      else Vector.empty
     }
   }
 }

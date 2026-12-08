@@ -46,6 +46,7 @@ object Finding {
     val ImpossibleTypeTest: Rule      = rule("impossible-type-test")
     val TestOnlyMember: Rule          = rule("test-only-member", fatal = true)
     val UnselectedField: Rule         = rule("unselected-field")
+    val SingleFieldWrapper: Rule      = rule("single-field-wrapper")
     val DuplicateCode: Rule           = rule("duplicate-code", fatal = true)
     val NearDuplicateCode: Rule       = rule("near-duplicate-code")
     val InlinedHelper: Rule           = rule("inlined-helper")

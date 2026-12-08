@@ -61,7 +61,7 @@ object Report {
       nesting: Nesting.Config = Nesting.Config(),
       parallel: Parallel = Parallel.sequential
   ): Vector[Finding] = {
-    val nodes   = result.graph.nodes
+    val nodes        = result.graph.nodes
     lazy val members = Members.findings(
       result.members,
       nodes,
@@ -73,7 +73,10 @@ object Report {
     )
     lazy val unread =
       members.collect { case finding if finding.rule == Finding.Rule.UnreadField => finding.node.name }.toSet
-    val rules  = Vector[() => Vector[Finding]](
+    val derived = result.algebra.products.collect {
+      case product if product.origin == Algebra.Origin.Derived => product.node
+    }.toSet
+    val rules = Vector[() => Vector[Finding]](
       () => Liveness.findings(result.graph, result.reach),
       () => Algebra.findings(result.algebra, nodes, intended, result.members.boundedFields),
       () => Invariants.findings(result.algebra, nodes),
@@ -94,7 +97,7 @@ object Report {
       () => Dictionaries.findings(result.dictionaries, nodes),
       () => Affixes.findings(result.affixes, nodes),
       () => CaseParameters.findings(result.caseParameters, nodes),
-      () => Tuples.findings(result.tuples, nodes, result.members.calls, unread),
+      () => Tuples.findings(result.tuples, nodes, result.members.calls, unread, derived),
       () => TimeUnits.findings(result.timeUnits, nodes),
       () => TypeTests.findings(result.typeTests, nodes, result.members.calls),
       () => Purity.findings(result.purity, nodes),

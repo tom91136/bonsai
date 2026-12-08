@@ -301,4 +301,178 @@ class TuplesSuite extends AnalysisSuite {
     )
     assertFinding(found, "partly-read-result", "Query.row()", "name, kept", "Row", "dropped")
   }
+
+  private def wrapped(main: Seq[(String, String)], test: Seq[(String, String)] = Nil): Vector[Finding] =
+    Report.findings(extract(main, test)).filter(_.rule.id == "single-field-wrapper")
+
+  test("single-field-wrapper: a one-field case class every use reads through its field") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  case class Result(outcome: String)
+            |  def pass(): Result = Result("ok")
+            |  def summary(): String = pass().outcome
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertFinding(found, "single-field-wrapper", "Result", "outcome", "String")
+  }
+
+  test("single-field-wrapper: a one-field case class with another member is left alone") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  case class Result(outcome: String) { def text: String = outcome }
+            |  def pass(): Result = Result("ok")
+            |  def summary(): String = pass().outcome
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("single-field-wrapper: a one-field case class of two fields is not a wrapper") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  case class Result(outcome: String, key: Int)
+            |  def pass(): Result = Result("ok", 1)
+            |  def summary(): String = pass().outcome + pass().key
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("single-field-wrapper: a one-field case class a use passes on whole is left alone") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  case class Result(outcome: String)
+            |  def pass(): Result = Result("ok")
+            |  val kept: Result = pass()
+            |  def summary(): String = kept.outcome
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("single-field-wrapper: a one-field case class a pattern match examines is left alone") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  case class Result(outcome: String)
+            |  def pass(): Result = Result("ok")
+            |  def summary(): String = pass() match { case Result(outcome) => outcome }
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("single-field-wrapper: a one-field case class with a given instance is left alone") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  trait Show[A]
+            |  case class Result(outcome: String)
+            |  given Show[Result] = new Show[Result] {}
+            |  def pass(): Result = Result("ok")
+            |  def summary(): String = pass().outcome
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("single-field-wrapper: a one-field case class that extends a trait is left alone") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  trait Named { def label: String = "named" }
+            |  case class Result(outcome: String) extends Named
+            |  def pass(): Result = Result("ok")
+            |  def summary(): String = pass().outcome
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("single-field-wrapper: a one-field case class whose values cross two signatures is left alone") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  case class Result(outcome: String)
+            |  def pass(): Result = Result("ok")
+            |  def read(result: Result): String = result.outcome
+            |  def summary(): String = read(pass())
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("single-field-wrapper: a one-field case class used as a type argument of a library call is left alone") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  case class Result(outcome: String)
+            |  def pass(): Result = Result("ok")
+            |  def all(): List[String] = List(pass()).map(_.outcome)
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.all()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("single-field-wrapper: a one-field value class is left alone") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  case class Result(outcome: String) extends AnyVal
+            |  def pass(): Result = Result("ok")
+            |  def summary(): String = pass().outcome
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("single-field-wrapper: a one-field case of a sealed type is left alone") {
+    val found = wrapped(
+      Seq(
+        "Archiver.scala" ->
+          """object Archiver {
+            |  sealed trait Result
+            |  case class Text(outcome: String) extends Result
+            |  def pass(): Text = Text("ok")
+            |  def summary(): String = pass().outcome
+            |}
+            |object Main { def main(args: Array[String]): Unit = { println(Archiver.summary()) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
 }
