@@ -987,6 +987,11 @@ class StructuresSuite extends AnalysisSuite {
   private def satellites(found: Vector[Finding]): Vector[String] =
     found.collect { case finding if finding.rule == Finding.Rule.SatelliteType => finding.detail }.sorted
 
+  private def placed(main: Seq[(String, String)], test: Seq[(String, String)] = Nil): Vector[Finding] = {
+    val result = extract(main, test)
+    Rounds.findings(result.structures, result.members, result.graph, result.reach)
+  }
+
   private def body(name: String, lines: Int): String = (1 to lines).map(n => s"  def $name$n: Int = $n").mkString("\n")
 
   test("a type tied by its signatures to another belongs with it, whichever type calls it") {
@@ -1267,6 +1272,48 @@ class StructuresSuite extends AnalysisSuite {
     assertEquals(
       satellites(found).filter(_.startsWith("Marker")),
       Vector("Marker is 1 line in a file of its own, used only by Satellite; nest it in the companion of Satellite")
+    )
+  }
+
+  test("a satellite exposed by a member move is reported with the move it follows") {
+    val found = placed(Seq(
+      "Tools.scala" ->
+        s"""object Tools {
+           |  def helper: Int = {
+           |    val one = 1
+           |    val two = 2
+           |    one + two
+           |  }
+           |  def keep: Int = base
+           |  def base: Int = 1
+           |${body("more", 53)}
+           |}""".stripMargin,
+      "User.scala" -> "class User { def go: Int = Tools.helper + Tools.keep }\nclass Spare",
+      "Main.scala" -> "object Main { def main(args: Array[String]): Unit = println(User().go) }"
+    ))
+    assertEquals(
+      satellites(found).filter(_.startsWith("Tools")),
+      Vector(
+        "Tools is 57 lines in a file of its own, used only by User; nest it in the companion of User; " +
+          "this follows once Tools.helper is moved to User"
+      )
+    )
+  }
+
+  test("a satellite exposed by another nesting is reported with that move") {
+    val found = placed(Seq(
+      "Main.scala" ->
+        "object Main { def main(args: Array[String]): Unit = { println(X().y); println(Y()); println(Z()) } }",
+      "X.scala" -> "class X { def y: Any = Y(); def z: Z = Z() }",
+      "Y.scala" -> s"class Y {\n${body("more", 18)}\n}",
+      "Z.scala" -> s"class Z {\n${body("more", 18)}\n}"
+    ))
+    assertEquals(
+      satellites(found).filter(_.startsWith("Y")),
+      Vector(
+        "Y is 20 lines in a file of its own, used only by Main; nest it in the companion of Main; " +
+          "this follows once X is nested in Main"
+      )
     )
   }
 

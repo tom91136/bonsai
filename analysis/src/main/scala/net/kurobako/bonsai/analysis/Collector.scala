@@ -136,7 +136,8 @@ private[analysis] object Collector {
       key: Option[String] = None,
       line: Int = 0,
       tuning: Boolean = false,
-      opaque: Set[String] = Set.empty
+      opaque: Set[String] = Set.empty,
+      lines: Int = 0
   )
 
   // Whether an annotation beyond the standard ones marks a field of `cls`, as one that spells the field for a format
@@ -408,7 +409,8 @@ private[analysis] class Collector(
           derived,
           definition.tuning,
           users.get(symbol).exists(_.exists(_.bounded)),
-          definition.opaque
+          definition.opaque,
+          definition.lines
         )
     }
     val overridden = givens.keySet.flatMap(_.allOverriddenSymbols)
@@ -1166,7 +1168,7 @@ private[analysis] class Collector(
   /** Records a public or package-visible member of a build class, leaving out what the compiler writes and the API of a
     * library, which other builds use.
     */
-  def member(symbol: Symbol)(using Context): Unit = {
+  def member(symbol: Symbol, definition: tpd.Tree)(using Context): Unit = {
     val owner = symbol.owner
     // Inline expansion and export forwarding hide or invent references, and setters are written through their fields.
     val excluded = Flags.Synthetic | Flags.Given | Flags.Implicit | Flags.Private | Flags.Module | Flags.Param |
@@ -1199,10 +1201,16 @@ private[analysis] class Collector(
             Option.when(symbol.isTerm)(Keys.of(symbol)).flatten,
             lineOf(symbol),
             Tuning.constant(symbol),
-            opaqueOwners(symbol)
+            opaqueOwners(symbol),
+            spanLines(definition)
           )
       }
   }
+
+  // The lines a definition spans, or 0 when its tree has no span.
+  private def spanLines(tree: tpd.Tree): Int =
+    if (tree.span.exists) lines.line(tree.source, tree.span.end) - lines.line(tree.source, tree.span.start) + 1
+    else 0
 
   // The owners of the opaque type aliases the signature of `member` names, outside which the aliases are not
   // transparent, so a member written against one cannot move there.

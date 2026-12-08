@@ -22,7 +22,7 @@ private[analysis] trait Recorder {
 
   def precondition(method: Symbol, body: tpd.Tree)(using Context): Unit
 
-  def member(symbol: Symbol)(using Context): Unit
+  def member(symbol: Symbol, definition: tpd.Tree)(using Context): Unit
 
   def matched(unapply: tpd.UnApply, from: Option[Use])(using Context): Unit
 

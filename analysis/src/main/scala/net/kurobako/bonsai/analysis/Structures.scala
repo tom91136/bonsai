@@ -70,8 +70,9 @@ object Structures {
 
   /** `extents` holds the lines of each top-level type; `texts` the strings that are SQL, with the node holding each, an
     * interpolated string counting as its literal parts. `constructions` maps each type constructed by code of the build
-    * to the types that construct it, and `vocabulary` holds the types that declare only data definitions, which most
-    * signatures name without owning anything.
+    * to the types that construct it; `vocabulary` holds the types that declare only data definitions, which most
+    * signatures name without owning anything; `cases` maps a type that is a case of an enum or sealed type to those
+    * types.
     */
   case class Model(
       stutters: Vector[Stutter],
@@ -89,7 +90,8 @@ object Structures {
       implementations: Map[String, Set[String]] = Map.empty,
       texts: Vector[(String, String)] = Vector.empty,
       constructions: Map[String, Set[String]] = Map.empty,
-      vocabulary: Set[String] = Set.empty
+      vocabulary: Set[String] = Set.empty,
+      cases: Map[String, Set[String]] = Map.empty
   ) {
 
     /** The model without what it records of the types `named`, which another declaration of the name stands for. */
@@ -110,7 +112,8 @@ object Structures {
         .filter(_._2.nonEmpty),
       texts.filterNot((_, node) => named(node)),
       constructions.filterNot((key, _) => named(key)).view.mapValues(_.filterNot(named(_))).filter(_._2.nonEmpty).toMap,
-      vocabulary.filterNot(named(_))
+      vocabulary.filterNot(named(_)),
+      cases.filterNot((key, _) => named(key)).view.mapValues(_.filterNot(named(_))).filter(_._2.nonEmpty).toMap
     )
 
     def joined(other: Model): Model = Model(
@@ -129,7 +132,8 @@ object Structures {
       Maps.join(implementations, other.implementations)(_ ++ _),
       texts ++ other.texts,
       Maps.join(constructions, other.constructions)(_ ++ _),
-      vocabulary ++ other.vocabulary
+      vocabulary ++ other.vocabulary,
+      Maps.join(cases, other.cases)(_ ++ _)
     )
   }
 
@@ -150,7 +154,7 @@ object Structures {
     stutters(model.stutters, nodes) ++ stale(model.mentions, nodes) ++ families(model.applied, nodes) ++
       packages(graph) ++ bases(model.concretes, nodes) ++ disjoint(model.members, Objects, nodes) ++
       disjoint(model.classMembers, Classes, nodes) ++
-      satellites(model, graph) ++ dispatches(model.dispatches, nodes) ++
+      satellites(model, graph, Map.empty).map(_.finding) ++ dispatches(model.dispatches, nodes) ++
       Counterparts.findings(model.counterparts, nodes) ++ Wrappers.findings(model.bypasses, nodes)
   }
 
@@ -334,20 +338,27 @@ object Structures {
   private def summary(groups: Vector[(Vector[String], Set[String])]): String =
     groups.map((names, _) => names.take(Shown).mkString("{", ", ", "}")).mkString(", ")
 
-  private case class Move(node: String, why: String, host: Option[String], entry: Boolean)
+  private case class Candidate(
+      node: String,
+      why: String,
+      host: Option[String],
+      entry: Boolean,
+      safe: Vector[String] = Vector.empty
+  )
 
   // Top-level types alone in their file that few other types use, and entry points that only run one type, with the
   // type each belongs in. A type whose results and parents are nested types of one other goes there, whoever calls it;
   // so does one that only that other names in a signature, up to twice the size a lone user is given. Failing both, a
-  // small type one type uses goes to it, and a tiny one two types use has no host to name. A host takes at most two.
-  // A home whose nesting would close a file cycle is not offered.
-  private def satellites(model: Model, graph: Graph): Vector[Finding] = {
+  // small type one type uses goes to it, and a tiny one two types use has no host to name. A host takes at most two,
+  // counting what is nested in it already and what earlier rounds offered it. A home whose nesting would close a file
+  // cycle is not offered.
+  private[analysis] def satellites(model: Model, graph: Graph, taken: Map[String, Int]): Vector[Moves.Offered] = {
     val nodes                   = graph.nodes
     def production(key: String) = nodes.get(key).isProduction
     val links                   = graph.units.filter((from, to) => production(from) && production(to))
     val linked                  = links.toSet
-    val users                   = links.groupMap(_._2)(_._1)
-    val uses                    = links.groupMap(_._1)(_._2)
+    val users                   = links.groupMap(_._2)(_._1).view.mapValues(_.distinct).toMap
+    val uses                    = links.groupMap(_._1)(_._2).view.mapValues(_.distinct).toMap
     lazy val files              = Smells.fileEdges(nodes, graph.edges)
     // Nesting into the host merges the two files, which closes a cycle when a path already joins them.
     def closesCycle(node: String, host: String): Boolean =
@@ -425,8 +436,12 @@ object Structures {
             sole(uses.getOrElse(node.name, Vector.empty))
               .filter(host => hosting(host) && !closesCycle(node.name, host))
               .map(host =>
-                s"${Finding.simple(node.name)} is an entry point of ${Finding.counted(lines, "line")} that only runs ${Finding.simple(host)}" ->
-                  Some(host)
+                Candidate(
+                  node.name,
+                  s"${Finding.simple(node.name)} is an entry point of ${Finding.counted(lines, "line")} that only runs ${Finding.simple(host)}",
+                  Some(host),
+                  entry
+                )
               )
           else if (roots || by.isEmpty || by.size > Callers) None
           else
@@ -434,18 +449,33 @@ object Structures {
               .filter((host, _) =>
                 lines <= Tied && hosting(host) && by != Vector(host) && !closesCycle(node.name, host)
               )
-              .map((host, why) => s"$size in a file of its own, $why" -> Some(host))
+              .map((host, why) => Candidate(node.name, s"$size in a file of its own, $why", Some(host), entry))
               .orElse(by match {
                 case Vector(only) if lines <= Small && hosting(only) && !closesCycle(node.name, only) =>
-                  Some(s"$size in a file of its own, used only by ${Finding.simple(only)}" -> Some(only))
-                case Vector(_, _) if lines < Tiny =>
                   Some(
-                    s"$size in a file of its own, used only by ${by.map(Finding.simple(_)).sorted.mkString(" and ")}" ->
-                      None
+                    Candidate(
+                      node.name,
+                      s"$size in a file of its own, used only by ${Finding.simple(only)}",
+                      Some(only),
+                      entry
+                    )
+                  )
+                case Vector(_, _) if lines < Tiny =>
+                  val safe = collapse(node.name, users.getOrElse(node.name, Vector.empty)).filterNot(
+                    closesCycle(node.name, _)
+                  )
+                  Option.when(safe.nonEmpty)(
+                    Candidate(
+                      node.name,
+                      s"$size in a file of its own, used only by ${by.map(Finding.simple(_)).sorted.mkString(" and ")}",
+                      None,
+                      entry,
+                      safe
+                    )
                   )
                 case _ => None
               })
-        moved.map((why, host) => Move(node.name, why, host, entry))
+        moved
       }
     }
     val hostOf  = moves.map(move => move.node -> move.host).toMap
@@ -455,34 +485,33 @@ object Structures {
           Ordering[(Int, String)].gt((model.extents(move.node), move.node), (model.extents(host), host))
       )
     )
-    val taken   = offered.collect { case Move(_, _, Some(host), false) => host }.toSet
-    val staying = offered.filter(move => move.entry || !taken(move.node))
-    val load    = staying.collect { case Move(_, _, Some(host), false) => host }.groupMapReduce(identity)(_ => 1)(_ + _)
-    staying.flatMap { move =>
-      // Two users leave no home in `host`, but one of them may still be safe to name in the message, and none is
-      // when each would close a cycle.
-      val candidates =
-        if (move.host.isEmpty) collapse(move.node, users.getOrElse(move.node, Vector.empty)) else Vector.empty
-      val safe = candidates.filterNot(closesCycle(move.node, _))
-      val host = move.host.orElse(
-        model.extents.get(move.node).flatMap(_ =>
-          safe match {
-            case Vector(only) if hostable(nodes(move.node))(only) => Some(only)
-            case _                                                => None
-          }
-        )
+    // A host that moves keeps its own finding: the two-user hint names where a type belongs without owning the round.
+    val moved   = offered.collect { case Candidate(_, _, Some(host), false, _) => host }.toSet
+    val staying = offered.filter(candidate => candidate.entry || !moved(candidate.node))
+    val load    = Maps.join(
+      staying.collect { case Candidate(_, _, Some(host), false, _) => host }.groupMapReduce(identity)(_ => 1)(_ + _),
+      taken
+    )(_ + _)
+    val fitting  = staying.filter(move => move.entry || move.host.forall(host => load.getOrElse(host, 0) <= Takes))
+    val assigned = Map.from(fitting.flatMap { move =>
+      move.host
+        .orElse(Option.when(move.safe.size == 1 && hostable(nodes(move.node))(move.safe.head))(move.safe.head))
+        .map(host => move.node -> host)
+    })
+    fitting.flatMap { move =>
+      val host    = assigned.get(move.node)
+      val placed  = if (move.host.nonEmpty) host else host.filter(host => move.safe.contains(host))
+      val finding = Finding.at(
+        nodes,
+        move.node,
+        Finding.Rule.SatelliteType,
+        s"${move.why}; nest it in the companion of ${placed.fold("the type it belongs with")(Finding.simple(_))}"
       )
-      Option.when(
-        (move.host.nonEmpty || candidates.isEmpty || safe.nonEmpty) &&
-          (move.entry || move.host.forall(load(_) <= Takes))
-      )(()).flatMap(_ =>
-        Finding.at(
-          nodes,
-          move.node,
-          Finding.Rule.SatelliteType,
-          s"${move.why}; nest it in the companion of ${host.fold("the type it belongs with")(Finding.simple(_))}"
-        )
-      )
+      if (move.host.nonEmpty)
+        finding
+          .filter(_ => host.nonEmpty)
+          .map(found => Moves.Offered(found, host.map(host => Moves.Move.Nest(move.node, host))))
+      else finding.map(found => Moves.Offered(found, placed.map(host => Moves.Move.Nest(move.node, host))))
     }
   }
 

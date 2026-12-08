@@ -1,0 +1,100 @@
+package net.kurobako.bonsai.analysis
+
+// The placement rules of types and members, run in rounds: following a round's remedies changes the model, and the
+// next round reports what that exposes.
+private[analysis] object Rounds {
+
+  // The most rounds one run reports; each round nests or moves at least one thing, so the loop ends on its own.
+  private val Rounds = 8
+
+  private case class State(structures: Structures.Model, members: Members.Model, graph: Graph)
+
+  /** The placement findings of one run, each round computed from the model the round before it moved. */
+  def findings(
+      structures: Structures.Model,
+      members: Members.Model,
+      graph: Graph,
+      reach: Reach
+  ): Vector[Finding] = {
+    def round(
+        index: Int,
+        state: State,
+        taken: Map[String, Int],
+        causes: Map[String, Moves.Move],
+        latest: Option[Moves.Move],
+        seen: Set[(Finding.Rule, String, String)]
+    ): Vector[Finding] =
+      if (index > Rounds) Vector.empty
+      else {
+        val offered =
+          Structures.satellites(state.structures, state.graph, taken) ++
+            Members.placement(state.members, state.graph, reach)
+        val moves = offered.flatMap(_.move)
+        val fresh =
+          offered.filterNot(found => seen((found.finding.rule, found.finding.node.name, found.finding.detail)))
+        val shown = fresh.map { found =>
+          if (index == 0) found.finding
+          else
+            found.move
+              .flatMap(move => move.touched.toVector.flatMap(node => causes.get(node)).headOption)
+              .orElse(latest)
+              .fold(found.finding)(cause => found.finding.copy(detail = s"${found.finding.detail}; ${cause.follows}"))
+        }
+        if (moves.isEmpty) shown
+        else {
+          val next       = apply(moves, state)
+          val nextCauses = moves.foldLeft(causes)((found, move) =>
+            move.touched.foldLeft(found)((at, node) => at.updated(node, move))
+          )
+          val nextTaken = moves.foldLeft(taken) {
+            case (counts, Moves.Move.Nest(_, host)) => counts.updated(host, counts.getOrElse(host, 0) + 1)
+            case (counts, _)                        => counts
+          }
+          shown ++ round(
+            index + 1,
+            next,
+            nextTaken,
+            nextCauses,
+            Some(moves.last),
+            seen ++ fresh.map(found => (found.finding.rule, found.finding.node.name, found.finding.detail))
+          )
+        }
+      }
+    round(0, State(structures, members, graph), Map.empty, Map.empty, None, Set.empty)
+  }
+
+  // Applies a set of moves to the model and graph, the one function both placement rules follow their findings with.
+  private def apply(moves: Vector[Moves.Move], state: State): State =
+    moves.foldLeft(state)((current, move) => apply(move, current))
+
+  private def apply(move: Moves.Move, state: State): State = move match {
+    case Moves.Move.Nest(node, host) =>
+      val nodes   = state.graph.nodes
+      val extents = state.structures.extents
+      state.copy(
+        graph = state.graph.copy(nodes =
+          nodes.updated(node, nodes(node).copy(outer = Some(host), source = nodes(host).source))
+        ),
+        structures = state.structures.copy(extents =
+          extents.updated(host, extents.getOrElse(host, 0) + extents.getOrElse(node, 0)) - node
+        )
+      )
+    case Moves.Move.Relocate(name, owner, moved, to) =>
+      val nodes   = state.graph.nodes
+      val from    = Node.outermost(nodes, owner)
+      val target  = Node.outermost(nodes, to)
+      val extents = state.structures.extents
+      state.copy(
+        members = state.members.copy(members =
+          state.members.members.map(found =>
+            if (found.node == owner && found.name == name) found.copy(node = to) else found
+          )
+        ),
+        structures = state.structures.copy(extents =
+          extents
+            .updated(from, math.max(0, extents.getOrElse(from, 0) - moved))
+            .updated(target, extents.getOrElse(target, 0) + moved)
+        )
+      )
+  }
+}

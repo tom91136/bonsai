@@ -41,7 +41,8 @@ object Members {
       derived: Boolean = false,
       tuning: Boolean = false,
       bounded: Boolean = false,
-      opaque: Set[String] = Set.empty
+      opaque: Set[String] = Set.empty,
+      lines: Int = 0
   ) {
     def short: String = Finding.short(name)
   }
@@ -126,17 +127,29 @@ object Members {
       texts: Vector[(String, String)] = Vector.empty,
       bodies: Map[Use, Set[String]] = Map.empty
   ): Vector[Finding] = {
+    val (derived, plain) = prepared(model, reach)
+    val live             = reach.live(_)
+    anonymous(model.givens, nodes, live) ++ hidden(model.nested, nodes, live) ++
+      grouped(visibility(plain, nodes, reach, support)) ++ unselected(derived, nodes, live, support, edges, texts) ++
+      misplaced(plain, nodes, live, edges, bodies).map(_.finding) ++ drifted(plain, nodes, live) ++
+      hiding(plain, nodes, reach)
+  }
+
+  // The members of a run as its uses and reach leave them, split into the fields of derived shapes and the rest.
+  private def prepared(model: Model, reach: Reach): (Vector[Member], Vector[Member]) = {
     val written = model.members.map(member =>
       member.copy(
         users = member.users ++ member.key.flatMap(model.calls.get(_)).getOrElse(Set.empty),
         inherited = member.inherited || reach.reflected(member.node)
       )
     )
-    val live             = reach.live(_)
-    val (derived, plain) = written.partition(_.derived)
-    anonymous(model.givens, nodes, live) ++ hidden(model.nested, nodes, live) ++
-      grouped(visibility(plain, nodes, reach, support)) ++ unselected(derived, nodes, live, support, edges, texts) ++
-      misplaced(plain, nodes, live, edges, bodies) ++ drifted(plain, nodes, live) ++ hiding(plain, nodes, reach)
+    written.partition(_.derived)
+  }
+
+  // The members the placement rule would move to another type, from the model of one run.
+  private[analysis] def placement(model: Model, graph: Graph, reach: Reach): Vector[Moves.Offered] = {
+    val (_, plain) = prepared(model, reach)
+    misplaced(plain, graph.nodes, node => reach.live(node), graph.edges, graph.bodies)
   }
 
   private val Shown = 6
@@ -307,13 +320,13 @@ object Members {
   // for one of them, and so does a member in a source directory the build keeps for one version beside that of its
   // user, as `scala-3` is beside `scala`: every version has its own. A member whose own references already lead from
   // the destination back to it would close a cycle, so it stays too.
-  private def misplaced(
+  private[analysis] def misplaced(
       members: Vector[Member],
       nodes: Map[String, Node],
       live: String => Boolean,
       edges: Map[String, Set[String]],
       bodies: Map[Use, Set[String]]
-  ): Vector[Finding] = {
+  ): Vector[Moves.Offered] = {
     lazy val files                                 = Smells.fileEdges(nodes, edges)
     def depends(from: String, to: String): Boolean =
       from == to || Graph.reachable(files.getOrElse(_, Set.empty), Set(from))(to)
@@ -350,7 +363,9 @@ object Members {
         member,
         Finding.Rule.MisplacedMember,
         s"${member.short} is used only by ${Finding.simple(user)}; move it there"
-      ).filterNot(_.suppressedBy(member.suppressed))
+      ).filterNot(_.suppressedBy(member.suppressed)).map(finding =>
+        Moves.Offered(finding, Some(Moves.Move.Relocate(member.name, member.node, member.lines, user)))
+      )
     )
   }
 

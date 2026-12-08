@@ -30,12 +30,12 @@ private[analysis] object StructureObserver {
 
   object Evidence {
     val empty: Evidence =
-      Evidence(Map.empty, Map.empty, Vector.empty, Vector.empty, Map.empty, Set.empty, Map.empty, Map.empty)
+      Evidence(Map.empty, Map.empty, Vector.empty, Vector.empty, Map.empty, Set.empty, Map.empty, Map.empty, Map.empty)
   }
 
   /** What a run records for the runs beside it: the constructions and field reads of classes it did not read, the
     * strings it holds that name members and types, the strings that spell a member, the names of its classes, the types
-    * that construct each constructed type, and which types declare only data definitions.
+    * that construct each constructed type, which types declare only data definitions, and the sealed parents of cases.
     */
   case class Evidence(
       built: Map[String, Int],
@@ -45,7 +45,8 @@ private[analysis] object StructureObserver {
       spelled: Map[String, Set[String]],
       classes: Set[String],
       builtBy: Map[String, Set[String]],
-      vocabulary: Map[String, Boolean]
+      vocabulary: Map[String, Boolean],
+      cases: Map[String, Set[String]]
   ) {
     @targetName("merge")
     def ++(other: Evidence): Evidence = Evidence(
@@ -56,7 +57,8 @@ private[analysis] object StructureObserver {
       Maps.join(spelled, other.spelled)(_ ++ _),
       classes ++ other.classes,
       Maps.join(builtBy, other.builtBy)(_ ++ _),
-      Maps.join(vocabulary, other.vocabulary)(_ && _)
+      Maps.join(vocabulary, other.vocabulary)(_ && _),
+      Maps.join(cases, other.cases)(_ ++ _)
     )
   }
 
@@ -158,6 +160,7 @@ private[analysis] class StructureObserver(
   private val extents      = mutable.Map.empty[String, (Int, Int)]
   private val builtBy      = mutable.Map.empty[String, mutable.Set[String]]
   private val vocabulary   = mutable.Map.empty[String, Boolean]
+  private val caseParents  = mutable.Map.empty[String, mutable.Set[String]]
   private val named        = mutable.ArrayBuffer.empty[(String, String, String, String, Node)]
   private val typed        = mutable.ArrayBuffer.empty[(String, Node)]
   private val strings      = mutable.ArrayBuffer.empty[(String, String)]
@@ -187,7 +190,8 @@ private[analysis] class StructureObserver(
         spelled.view.mapValues(_.toSet).toMap,
         classes().filter(cls => !cls.isAnonymousClass && key(cls).isDefined).map(_.effectiveName.toString).toSet,
         builtBy.view.mapValues(_.toSet).toMap,
-        vocabulary.toMap
+        vocabulary.toMap,
+        caseParents.view.mapValues(_.toSet).toMap
       )
   // Built once every class is declared, when the phase finishes.
   private var model = Structures.Model.empty // scalafix:ok DisableSyntax.var
@@ -245,6 +249,11 @@ private[analysis] class StructureObserver(
           extents(info.name) = (start.min(first), end.max(last))
         }
         vocabulary(info.name) = vocabulary.getOrElse(info.name, true) && declarative(template)
+        val sealedParents = template.parents.flatMap(parent =>
+          nodeOf(parent.tpe.typeSymbol).filter(_ => parent.tpe.typeSymbol.is(Flags.Sealed)).map(_.name)
+        )
+        if (sealedParents.nonEmpty)
+          caseParents(info.name) = caseParents.getOrElse(info.name, mutable.Set.empty) ++ sealedParents
         if (cls.owner.is(Flags.ModuleClass)) {
           val within = (qualifiedName(cls.owner), cls.name.stripModuleClassSuffix.toString)
           nested(within) = nested.getOrElse(within, Set.empty) ++ reached(template, cls.owner).map(_.name.toString)
@@ -832,7 +841,8 @@ private[analysis] class StructureObserver(
       implementations,
       strings.toVector.distinct.sorted,
       Maps.join(builtBy.view.mapValues(_.toSet).toMap, others.builtBy)(_ ++ _),
-      Maps.join(vocabulary.toMap, others.vocabulary)(_ && _).collect { case (name, true) => name }.toSet
+      Maps.join(vocabulary.toMap, others.vocabulary)(_ && _).collect { case (name, true) => name }.toSet,
+      Maps.join(caseParents.view.mapValues(_.toSet).toMap, others.cases)(_ ++ _)
     )
   }
 }

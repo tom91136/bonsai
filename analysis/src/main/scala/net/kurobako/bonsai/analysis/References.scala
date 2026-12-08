@@ -187,8 +187,8 @@ private[analysis] class References(components: Components, fragments: Fragments)
         case value: tpd.ValDef if !symbol.owner.isClass && !symbol.isOneOf(Flags.Mutable | Flags.Lazy) =>
           callSites.local(symbol, value.rhs)
         case method: tpd.DefDef if symbol.name.is(DefaultGetterName) => callSites.default(symbol, method.rhs)
-        case tpd.TypeDef(_, _) if symbol.isAliasType && !symbol.is(Flags.Opaque) =>
-          recorder.member(symbol)
+        case typed @ tpd.TypeDef(_, _) if symbol.isAliasType && !symbol.is(Flags.Opaque) =>
+          recorder.member(symbol, typed)
           recorder.alias(symbol)
         case method: tpd.DefDef if !symbol.is(Flags.Synthetic) && !symbol.isConstructor =>
           recorder.body(symbol, method)
@@ -196,7 +196,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
           recorder.signature(symbol, method.rhs)
           recorder.design(symbol, method.rhs)
           structure.group(symbol, method)
-          recorder.member(symbol)
+          recorder.member(symbol, method)
           affixes.define(symbol, method.rhs)
           inlineKey(symbol).foreach(symbols.inlined(_))
           if (symbol.owner.isClass) body(symbol, method.rhs, node)
@@ -205,7 +205,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
           structure.group(symbol, value)
           recorder.initialiser(symbol, value)
           recorder.design(symbol, value.rhs)
-          recorder.member(symbol)
+          recorder.member(symbol, value)
         // A pattern definition keeps its authored right-hand side in a synthetic val.
         case value: tpd.ValDef if symbol.owner.isClass && value.rhs.span.exists && !value.rhs.span.isSynthetic =>
           body(symbol, value.rhs, node)
