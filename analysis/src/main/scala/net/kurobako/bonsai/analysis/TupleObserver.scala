@@ -50,7 +50,7 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
     if (
       Symbols.declared(method) && (!definition.rhs.isEmpty || method.is(Flags.Deferred)) &&
       !method.allOverriddenSymbols.hasNext && !Symbols.facade(method.enclosingClass)
-    ) Tuples.shape(method.info.finalResultType).foreach { shape =>
+    ) resultShape(method.info.finalResultType).foreach { shape =>
       key(method).foreach { node =>
         val fields = fieldsOf(method)
         declared += Tuples.Method(
@@ -66,12 +66,29 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
     }
   }
 
+  // The tuple or case-class result of a method, where the case class is one the build declares.
+  private def resultShape(tpe: Type)(using Context): Option[Tuples.Shape] =
+    Tuples.shape(tpe).orElse(Tuples.unwrapped(tpe).flatMap { (wrapper, inner) =>
+      val cls = inner.classSymbol
+      Option.when(
+        cls.exists && output(cls).isDefined && cls.is(Flags.CaseClass) && !cls.is(Flags.ModuleClass)
+      ) {
+        val byName = cls.info.decls.filter(_.is(Flags.ParamAccessor)).toVector.map(accessor =>
+          accessor.name.toString -> accessor
+        ).toMap
+        val fields = fieldsOf(cls).map(field =>
+          Tuples.Field(field.name, byName.get(field.name).flatMap(accessor => key(accessor)))
+        )
+        Tuples.Fields(wrapper, qualifiedName(cls), fields)
+      }
+    })
+
   private def shapeOf(method: Symbol)(using Context): Option[Tuples.Shape] = shapes.getOrElseUpdate(
     method,
     Option.when(
       method.is(Flags.Method) && !method.isConstructor &&
         !method.isOneOf(Flags.Synthetic | Flags.ParamAccessor | Flags.Accessor) && output(method).isDefined
-    )(Tuples.shape(method.info.finalResultType)).flatten
+    )(resultShape(method.info.finalResultType)).flatten
   )
 
   private def record(tree: tpd.Tree, reading: Reading, test: Boolean)(using Context): Unit =
@@ -114,9 +131,11 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
     case select: tpd.Select =>
       if (tupleAccessor(select) && isTuple(select.qualifier.tpe))
         walk(select.qualifier, Reading.Slots(Set(accessorIndex(select))), env, test)
-      else {
-        referenced(select, reading, test)
-        walk(select.qualifier, Reading.Whole, env, test)
+      else fieldSelected(select) match {
+        case Some(index) => walk(select.qualifier, Reading.Slots(Set(index)), env, test)
+        case None        =>
+          referenced(select, reading, test)
+          walk(select.qualifier, Reading.Whole, env, test)
       }
     case ident: tpd.Ident =>
       if (env.slots.contains(ident.symbol)) bind(ident.symbol, reading, env)
@@ -196,7 +215,7 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
       case Some(definition) =>
         val slots      = mutable.Set.empty[Int]
         val parameters = definition.termParamss.flatten.map(_.symbol)
-        val bounds     = parameters.filter(parameter => isTuple(parameter.info))
+        val bounds     = parameters.filter(parameter => tracked(parameter.info))
         val bound      = Env(env.slots ++ bounds.map(_ -> slots))
         walk(definition.rhs, reading, bound, test)
         if (bounds.isEmpty && parameters.nonEmpty) None
@@ -240,6 +259,21 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
 
   private def tupleAccessor(select: tpd.Select)(using Context): Boolean =
     Accessor.matches(select.name.toString) && accessorIndex(select) < tupleArity(select.qualifier.tpe)
+
+  // The field of a case class the build declares that a select reads, by its position among the class's fields.
+  private def fieldSelected(select: tpd.Select)(using Context): Option[Int] = {
+    val owner = select.qualifier.tpe.widenDealias.classSymbol
+    if (owner.exists && output(owner).isDefined && owner.is(Flags.CaseClass)) {
+      val index = fieldsOf(owner).indexWhere(_.name == select.name.toString)
+      Option.when(index >= 0)(index)
+    } else None
+  }
+
+  // A value whose parts the walk follows: a tuple's elements, or a case class's fields.
+  private def tracked(tpe: Type)(using Context): Boolean = isTuple(tpe) || {
+    val cls = tpe.widenDealias.classSymbol
+    cls.exists && output(cls).isDefined && cls.is(Flags.CaseClass) && !cls.is(Flags.ModuleClass)
+  }
 
   private def accessorIndex(select: tpd.Select): Int = select.name.toString.drop(1).toInt - 1
 

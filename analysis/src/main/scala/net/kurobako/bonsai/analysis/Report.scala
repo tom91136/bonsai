@@ -61,8 +61,19 @@ object Report {
       nesting: Nesting.Config = Nesting.Config(),
       parallel: Parallel = Parallel.sequential
   ): Vector[Finding] = {
-    val nodes = result.graph.nodes
-    val rules = Vector[() => Vector[Finding]](
+    val nodes   = result.graph.nodes
+    lazy val members = Members.findings(
+      result.members,
+      nodes,
+      result.reach,
+      Liveness.testSupport(result.graph, result.reach),
+      result.graph.edges,
+      result.structures.texts,
+      result.graph.bodies
+    )
+    lazy val unread =
+      members.collect { case finding if finding.rule == Finding.Rule.UnreadField => finding.node.name }.toSet
+    val rules  = Vector[() => Vector[Finding]](
       () => Liveness.findings(result.graph, result.reach),
       () => Algebra.findings(result.algebra, nodes, intended, result.members.boundedFields),
       () => Invariants.findings(result.algebra, nodes),
@@ -74,18 +85,7 @@ object Report {
       () => Equality.findings(result.equality, nodes),
       () => Clones.findings(result.clones, nodes, intended, result.graph.edges),
       () => Repetitions.findings(result.repetitions, nodes),
-      () => {
-        val support = Liveness.testSupport(result.graph, result.reach)
-        Members.findings(
-          result.members,
-          nodes,
-          result.reach,
-          support,
-          result.graph.edges,
-          result.structures.texts,
-          result.graph.bodies
-        )
-      },
+      () => members,
       () => Bytecode.findings(result.bytecode, nodes, result.hot),
       () => Complexity.findings(result.complexities, nodes, result.hot),
       () => Pipelines.findings(result.pipelines, nodes),
@@ -94,7 +94,7 @@ object Report {
       () => Dictionaries.findings(result.dictionaries, nodes),
       () => Affixes.findings(result.affixes, nodes),
       () => CaseParameters.findings(result.caseParameters, nodes),
-      () => Tuples.findings(result.tuples, nodes, result.members.calls),
+      () => Tuples.findings(result.tuples, nodes, result.members.calls, unread),
       () => TimeUnits.findings(result.timeUnits, nodes),
       () => TypeTests.findings(result.typeTests, nodes, result.members.calls),
       () => Purity.findings(result.purity, nodes),

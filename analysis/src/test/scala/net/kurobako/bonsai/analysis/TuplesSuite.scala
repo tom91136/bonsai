@@ -197,4 +197,108 @@ class TuplesSuite extends AnalysisSuite {
     )
     assertEquals(found, Vector.empty)
   }
+
+  private def partly(main: Seq[(String, String)], test: Seq[(String, String)] = Nil): Vector[Finding] =
+    Report.findings(extract(main, test)).filter(_.rule.id == "partly-read-result")
+
+  test("partly-read-result: a case-class result whose callers read only some fields") {
+    val found = partly(
+      Seq(
+        "Query.scala" ->
+          """object Query {
+            |  case class Row(name: String, kept: Int, dropped: Int)
+            |  def row(): Row = Row("a", 1, 2)
+            |  def other(value: Row): Int = value.dropped
+            |  def first: String = row().name
+            |  def second: Int = row().kept
+            |}
+            |object Main { def main(args: Array[String]): Unit = { Query.first; Query.second; Query.other(Query.Row("x", 1, 2)) } }""".stripMargin
+      )
+    )
+    assertFinding(found, "partly-read-result", "Query.row()", "name, kept", "Row", "dropped")
+  }
+
+  test("partly-read-result: a case-class result one call site passes on whole is left alone") {
+    val found = partly(
+      Seq(
+        "Query.scala" ->
+          """object Query {
+            |  case class Row(name: String, kept: Int, dropped: Int)
+            |  def row(): Row = Row("a", 1, 2)
+            |  def other(value: Row): Int = value.dropped
+            |  def first: String = row().name
+            |  def whole: Row = row()
+            |}
+            |object Main { def main(args: Array[String]): Unit = { Query.first; Query.whole; Query.other(Query.Row("x", 1, 2)) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("partly-read-result: a case-class result every field of which some caller reads is left alone") {
+    val found = partly(
+      Seq(
+        "Query.scala" ->
+          """object Query {
+            |  case class Row(name: String, kept: Int, dropped: Int)
+            |  def row(): Row = Row("a", 1, 2)
+            |  def first: String = row().name
+            |  def second: Int = row().kept
+            |  def third: Int = row().dropped
+            |}
+            |object Main { def main(args: Array[String]): Unit = { Query.first; Query.second; Query.third } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("partly-read-result: a field unread-field reports for the whole class is not reported again") {
+    val found = partly(
+      Seq(
+        "Query.scala" ->
+          """object Query {
+            |  case class Row(name: String, kept: Int, dropped: Int)
+            |  def row(): Row = Row("a", 1, 2)
+            |  def first: String = row().name
+            |}
+            |object Main { def main(args: Array[String]): Unit = { Query.first } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("partly-read-result: a case-class result a caller matches on is left alone") {
+    val found = partly(
+      Seq(
+        "Query.scala" ->
+          """object Query {
+            |  case class Row(name: String, kept: Int, dropped: Int)
+            |  def row(): Row = Row("a", 1, 2)
+            |  def other(value: Row): Int = value.dropped
+            |  def first: String = row() match { case Row(name, _, _) => name }
+            |}
+            |object Main { def main(args: Array[String]): Unit = { Query.first; Query.other(Query.Row("x", 1, 2)) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("partly-read-result: a case-class result inside an effect whose callers read only some fields") {
+    val found = partly(
+      Seq(
+        Effect,
+        "Query.scala" ->
+          """import cats.effect.IO
+            |object Query {
+            |  case class Row(name: String, kept: Int, dropped: Int)
+            |  def row(): IO[Row] = IO(Row("a", 1, 2))
+            |  def other(value: Row): Int = value.dropped
+            |  def first: IO[String] = row().map(_.name)
+            |  def second: IO[Int] = row().map(_.kept)
+            |}
+            |object Main { def main(args: Array[String]): Unit = { Query.first; Query.second; Query.other(Query.Row("x", 1, 2)) } }""".stripMargin
+      )
+    )
+    assertFinding(found, "partly-read-result", "Query.row()", "name, kept", "Row", "dropped")
+  }
 }

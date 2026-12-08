@@ -10,8 +10,19 @@ import net.kurobako.bonsai.lifting.*
 /** Elements of the tuples the methods of the build return that no production call site reads. */
 object Tuples {
 
-  /** A tuple result, `wrapper` naming the type around it when the tuple is not the result itself. */
-  case class Shape(wrapper: Option[String], arity: Int)
+  /** A field of a case-class result: its name, and the node of its accessor when the build declares it. */
+  case class Field(name: String, key: Option[String])
+
+  /** The result of a method, `wrapper` naming the type around it when it is not the result itself. */
+  sealed trait Shape {
+    def wrapper: Option[String]
+  }
+
+  /** The elements of a tuple result. */
+  case class Elements(wrapper: Option[String], arity: Int) extends Shape
+
+  /** The fields of a case-class result, in declaration order, and the qualified name of the class. */
+  case class Fields(wrapper: Option[String], owner: String, fields: Vector[Field]) extends Shape
 
   private val Wrappers = Set(
     "cats.effect.IO",
@@ -20,21 +31,23 @@ object Tuples {
     "scala.util.Either"
   )
 
-  // The tuple a result type is, or holds in a known wrapper, where the classpath holds every class it names.
-  private[analysis] def shape(tpe: Type)(using Context): Option[Shape] =
+  // The type a result is of, and the wrapper around it when it is one the observer follows.
+  private[analysis] def unwrapped(tpe: Type)(using Context): Option[(Option[String], Type)] =
     try {
       val dealiased = tpe.widenDealias
-      if (defn.isTupleNType(dealiased)) Some(Shape(None, arity(dealiased)))
-      else
-        dealiased match {
-          case AppliedType(constructor, arguments) if Wrappers(Calls.qualified(constructor.typeSymbol)) =>
-            val wrapper = Calls.qualified(constructor.typeSymbol)
-            arguments.lastOption.filter(inner => defn.isTupleNType(inner.widenDealias)).map(inner =>
-              Shape(Some(wrapper), arity(inner.widenDealias))
-            )
-          case _ => None
-        }
+      dealiased match {
+        case AppliedType(constructor, arguments) if Wrappers(Calls.qualified(constructor.typeSymbol)) =>
+          val wrapper = Calls.qualified(constructor.typeSymbol)
+          arguments.lastOption.map(inner => (Some(wrapper), inner.widenDealias))
+        case _ => Some((None, dealiased))
+      }
     } catch { case _: TypeError => None }
+
+  // The tuple a result type is, or holds in a known wrapper, where the classpath holds every class it names.
+  private[analysis] def shape(tpe: Type)(using Context): Option[Shape] =
+    unwrapped(tpe).flatMap { (wrapper, inner) =>
+      Option.when(defn.isTupleNType(inner))(Elements(wrapper, arity(inner)))
+    }
 
   private def arity(tpe: Type)(using Context): Int = tpe.tupleElementTypes.getOrElse(Nil).size
 
@@ -81,12 +94,14 @@ object Tuples {
   }
 
   /** The slots of each tuple result that no production call site reads. A method whose calls the analysis cannot
-    * follow, that a library exports, or that `javaCalls` shows other code calls, is left alone.
+    * follow, that a library exports, or that `javaCalls` shows other code calls, is left alone. A case-class result is
+    * treated alike, with `unread` naming the fields `unread-field` already reports for their whole class.
     */
   def findings(
       model: Model,
       nodes: Map[String, Node],
-      javaCalls: Map[String, Set[Use]]
+      javaCalls: Map[String, Set[Use]],
+      unread: Set[String]
   ): Vector[Finding] = {
     val calls = model.sites.groupBy(_.key)
     model.methods.distinct.flatMap { method =>
@@ -96,16 +111,40 @@ object Tuples {
       if (!called) Vector.empty
       else {
         val read = sites.flatMap(_.read).flatten.toSet
-        (0 until method.shape.arity).filterNot(read).flatMap { slot =>
-          Finding.at(
-            nodes,
-            method.node,
-            Finding.Rule.UnreadTupleElement,
-            s"${method.name}: the ${ordinal(slot + 1)} element of its tuple result is never read at any of its " +
-              s"${Finding.counted(sites.size, "production call")}; drop it from the result, or read it",
-            suppressed = method.suppressed,
-            line = method.line
-          )
+        method.shape match {
+          case Elements(_, arity) =>
+            (0 until arity).filterNot(read).flatMap { slot =>
+              Finding.at(
+                nodes,
+                method.node,
+                Finding.Rule.UnreadTupleElement,
+                s"${method.name}: the ${ordinal(slot + 1)} element of its tuple result is never read at any of its " +
+                  s"${Finding.counted(sites.size, "production call")}; drop it from the result, or read it",
+                suppressed = method.suppressed,
+                line = method.line
+              )
+            }
+          case Fields(_, owner, fields) =>
+            val kept         = fields.indices.filter(read).map(fields(_).name)
+            val unreadFields = fields.indices
+              .filterNot(read)
+              .filterNot(index => fields(index).key.exists(unread))
+              .map(fields(_).name)
+            if (kept.isEmpty || unreadFields.isEmpty) Vector.empty
+            else {
+              val typeName = Finding.simple(owner)
+              Finding.at(
+                nodes,
+                method.node,
+                Finding.Rule.PartlyReadResult,
+                s"${method.name}: its callers read only fields ${kept.mkString(", ")} of $typeName, and " +
+                  s"${unreadFields.mkString(", ")} ${if (unreadFields.sizeIs == 1) "is" else "are"} computed and " +
+                  s"never read from this result; stop computing ${if (unreadFields.sizeIs == 1) "it" else "them"}, " +
+                  s"or return a smaller type",
+                suppressed = method.suppressed,
+                line = method.line
+              ).toVector
+            }
         }
       }
     }
