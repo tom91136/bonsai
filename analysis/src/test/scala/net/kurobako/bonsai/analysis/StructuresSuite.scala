@@ -1162,7 +1162,7 @@ class StructuresSuite extends AnalysisSuite {
     )
   }
 
-  test("one of three a host would take is offered no home") {
+  test("a host takes at most two of the types offered to it") {
     val found = findings(Seq(
       "Hub.scala" ->
         s"""class Hub {
@@ -1175,7 +1175,68 @@ class StructuresSuite extends AnalysisSuite {
       "Second.scala" -> s"object Second {\n${body("more", 8)}\n}",
       "Third.scala"  -> s"object Third {\n${body("more", 8)}\n}"
     ))
-    assertEquals(satellites(found), Vector.empty)
+    assertEquals(
+      satellites(found),
+      Vector(
+        "First is 10 lines in a file of its own, used only by Hub; nest it in the companion of Hub",
+        "Second is 10 lines in a file of its own, used only by Hub; nest it in the companion of Hub"
+      )
+    )
+  }
+
+  test("a host with two nested types of its own file is offered nothing") {
+    val found = findings(Seq(
+      "Hub.scala" ->
+        """class Hub {
+          |  class Inner { def go: Int = 1 }
+          |  class Other { def go: Int = 2 }
+          |  def use: Int = new Inner().go + new Other().go + new Satellite().value
+          |}""".stripMargin,
+      "Satellite.scala" -> "class Satellite { def value: Int = 1 }",
+      "Main.scala"      -> "object Main { def main(args: Array[String]): Unit = println(Hub().use) }"
+    ))
+    assertEquals(satellites(found).filter(_.startsWith("Satellite")), Vector.empty)
+  }
+
+  test("a host with one nested type is offered one of two candidates, the smaller first") {
+    val found = findings(Seq(
+      "Hub.scala" ->
+        """class Hub {
+          |  class Inner { def go: Int = 1 }
+          |  def use: Int = new Inner().go + new Small().value + new Largeish().value
+          |}""".stripMargin,
+      "Small.scala"    -> "class Small { def value: Int = 1 }",
+      "Largeish.scala" -> s"class Largeish {\n  def value: Int = 1\n${body("more", 2)}\n}",
+      "Main.scala"     -> "object Main { def main(args: Array[String]): Unit = println(Hub().use) }"
+    ))
+    assertEquals(
+      satellites(found).filter(finding => finding.startsWith("Small") || finding.startsWith("Largeish")),
+      Vector("Small is 1 line in a file of its own, used only by Hub; nest it in the companion of Hub")
+    )
+  }
+
+  test("a host whose nested types are the cases of its sealed trait still takes two") {
+    val found = findings(Seq(
+      "Hub.scala" ->
+        """sealed trait Hub
+          |object Hub {
+          |  case class One() extends Hub
+          |  case class Two() extends Hub
+          |  def values: Int = new First().value + new Second().value
+          |  def names: String = One().toString + Two().toString
+          |}""".stripMargin,
+      "First.scala"  -> "class First { def value: Int = 1 }",
+      "Second.scala" -> "class Second { def value: Int = 2 }",
+      "Main.scala"   ->
+        "class Extra { def value: Int = 1 }\nobject Main { def main(args: Array[String]): Unit = println(Hub.values + Hub.names.length + new Extra().value) }"
+    ))
+    assertEquals(
+      satellites(found).filter(finding => finding.startsWith("First") || finding.startsWith("Second")),
+      Vector(
+        "First is 1 line in a file of its own, used only by Hub; nest it in the companion of Hub",
+        "Second is 1 line in a file of its own, used only by Hub; nest it in the companion of Hub"
+      )
+    )
   }
 
   test("an entry point that only runs one type belongs in the companion of that type") {
@@ -1289,7 +1350,8 @@ class StructuresSuite extends AnalysisSuite {
            |${body("more", 53)}
            |}""".stripMargin,
       "User.scala" -> "class User { def go: Int = Tools.helper + Tools.keep }\nclass Spare",
-      "Main.scala" -> "object Main { def main(args: Array[String]): Unit = println(User().go) }"
+      "Main.scala" ->
+        "class Extra { def value: Int = 1 }\nobject Main { def main(args: Array[String]): Unit = println(User().go + new Extra().value) }"
     ))
     assertEquals(
       satellites(found).filter(_.startsWith("Tools")),

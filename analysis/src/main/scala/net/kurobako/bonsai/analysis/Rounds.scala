@@ -16,6 +16,7 @@ private[analysis] object Rounds {
       graph: Graph,
       reach: Reach
   ): Vector[Finding] = {
+    val nested = Structures.nestedTypes(structures, graph)
     def round(
         index: Int,
         state: State,
@@ -27,7 +28,7 @@ private[analysis] object Rounds {
       if (index > Rounds) Vector.empty
       else {
         val offered =
-          Structures.satellites(state.structures, state.graph, taken) ++
+          Structures.satellites(state.structures, state.graph, taken, nested) ++
             Members.placement(state.members, state.graph, reach)
         val moves = offered.flatMap(_.move)
         val fresh =
@@ -47,8 +48,9 @@ private[analysis] object Rounds {
             move.touched.foldLeft(found)((at, node) => at.updated(node, move))
           )
           val nextTaken = moves.foldLeft(taken) {
-            case (counts, Moves.Move.Nest(_, host)) => counts.updated(host, counts.getOrElse(host, 0) + 1)
-            case (counts, _)                        => counts
+            case (counts, Moves.Move.Nest(_, host, takes)) if takes =>
+              counts.updated(host, counts.getOrElse(host, 0) + 1)
+            case (counts, _) => counts
           }
           shown ++ round(
             index + 1,
@@ -61,6 +63,7 @@ private[analysis] object Rounds {
         }
       }
     round(0, State(structures, members, graph), Map.empty, Map.empty, None, Set.empty)
+
   }
 
   // Applies a set of moves to the model and graph, the one function both placement rules follow their findings with.
@@ -68,7 +71,7 @@ private[analysis] object Rounds {
     moves.foldLeft(state)((current, move) => apply(move, current))
 
   private def apply(move: Moves.Move, state: State): State = move match {
-    case Moves.Move.Nest(node, host) =>
+    case Moves.Move.Nest(node, host, _) =>
       val nodes   = state.graph.nodes
       val extents = state.structures.extents
       state.copy(
