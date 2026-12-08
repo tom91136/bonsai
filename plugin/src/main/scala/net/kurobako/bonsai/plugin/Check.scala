@@ -80,6 +80,7 @@ private object Check {
   val LambdaTrait: Check             = check("lambda-trait")
   val FunctionAppliedOnce: Check     = check("function-applied-once")
   val ForwardingAlias: Check         = check("forwarding-alias")
+  val IdentityMember: Check          = check("identity-member")
   val UnusedPrivateParam: Check      = check("unused-private-param")
   val ParameterObjectUnpacked: Check = check("parameter-object-unpacked")
   val JdkInternal: Check             = check("jdk-internal")

@@ -2819,7 +2819,7 @@ class LintSuite extends FunSuite {
         |  def copied(n: Int >= 0) = n
         |  def written(n: Int >= 0): Int >= 0 = n + 1
         |}""".stripMargin
-    val all = diagnostics(source, "checked=constraint.where", "disable=missing-public-type")
+    val all = diagnostics(source, "checked=constraint.where", "disable=missing-public-type", "disable=identity-member")
     assertEquals(all.filter(_.startsWith("error")), Nil)
     val found = all.filter(_.contains("[bonsai:"))
     assertEquals(
@@ -2833,7 +2833,10 @@ class LintSuite extends FunSuite {
           "to the overload taking a checked type"
       )
     )
-    assertEquals(diagnostics(source, "disable=missing-public-type").filter(_.contains("[bonsai:")), Nil)
+    assertEquals(
+      diagnostics(source, "disable=missing-public-type", "disable=identity-member").filter(_.contains("[bonsai:")),
+      Nil
+    )
   }
 
   test("comparisons that box an opaque primitive, and for floats are not IEEE equality, are reported") {
