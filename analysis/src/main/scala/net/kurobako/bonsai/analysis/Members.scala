@@ -1,6 +1,7 @@
 package net.kurobako.bonsai.analysis
 
 import java.nio.file.Path
+import scala.util.matching.Regex
 
 /** Liveness and visibility of the methods and values of build classes, from every reference in the build. */
 object Members {
@@ -112,13 +113,15 @@ object Members {
 
   /** Members of live nodes; members of unreachable types are covered by the type-level liveness findings. A member is
     * used when a use that `reach` runs references it. The members of a type a live macro reads by reflection are used.
+    * `texts` holds the SQL text of the build with the node holding it, which reads a field by naming its column.
     */
   def findings(
       model: Model,
       nodes: Map[String, Node],
       reach: Reach,
       support: Set[String] = Set.empty,
-      edges: Map[String, Set[String]] = Map.empty
+      edges: Map[String, Set[String]] = Map.empty,
+      texts: Vector[(String, String)] = Vector.empty
   ): Vector[Finding] = {
     val written = model.members.map(member =>
       member.copy(
@@ -129,11 +132,22 @@ object Members {
     val live             = reach.live(_)
     val (derived, plain) = written.partition(_.derived)
     anonymous(model.givens, nodes, live) ++ hidden(model.nested, nodes, live) ++
-      grouped(visibility(plain, nodes, reach, support)) ++ unselected(derived, nodes, live, support, edges) ++
+      grouped(visibility(plain, nodes, reach, support)) ++ unselected(derived, nodes, live, support, edges, texts) ++
       misplaced(plain, nodes, live) ++ drifted(plain, nodes, live) ++ hiding(plain, nodes, reach)
   }
 
   private val Shown = 6
+
+  private def snake(name: String): String =
+    name.replaceAll("([A-Z]+)([A-Z][a-z])", "$1_$2")
+      .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+      .toLowerCase(java.util.Locale.ROOT)
+
+  // Whether `text` names `field` as a whole identifier, in either of the forms a database column takes.
+  private def names(text: String, field: String): Boolean =
+    Vector(field, snake(field)).distinct.exists { form =>
+      s"(?i)(?<![A-Za-z0-9_])${Regex.quote(form)}(?![A-Za-z0-9_])".r.findFirstIn(text).isDefined
+    }
 
   private def at(
       nodes: Map[String, Node],
@@ -211,13 +225,15 @@ object Members {
 
   // Fields of derived shapes that no code but tests selects. Their instances read them whatever the build does, so
   // only a reason outside the build keeps them. A shape that no main code selects a field of, and that no other module
-  // refers to, is left out: the build writes it as a whole for a reader outside.
+  // refers to, is left out: the build writes it as a whole for a reader outside. Raw SQL in a string reads a column
+  // without selecting a field, so a field the module's SQL text names is read too.
   private def unselected(
       fields: Vector[Member],
       nodes: Map[String, Node],
       live: String => Boolean,
       support: Set[String],
-      edges: Map[String, Set[String]]
+      edges: Map[String, Set[String]],
+      texts: Vector[(String, String)]
   ): Vector[Finding] = {
     def main(node: String)      = !nodes.get(node).isTest
     def selected(field: Member) = field.inherited || field.users.exists(use => !use.feeding && main(use.node))
@@ -227,6 +243,7 @@ object Members {
       source          <- nodes.get(from).filterNot(_.test).view
       target          <- targets if nodes.get(target).exists(_.module != source.module)
     } yield target).toSet
+    val sql = texts.flatMap((text, key) => nodes.get(key).filterNot(_.test).map(_.module -> text)).groupMap(_._1)(_._2)
     fields.view.filter(field =>
       !field.test && !field.rooted && !selected(field) && live(field.node) &&
         (read(field.node) || shared(field.node))
@@ -237,9 +254,13 @@ object Members {
         if (selects.nonEmpty) "only test code selects"
         else if (feeding.nonEmpty) "is selected only to compute its own next value"
         else "nothing selects"
-      Option.unless(supporting)(
+      val module    = nodes.get(field.node).fold("")(_.module)
+      val bySql     = sql.getOrElse(module, Vector.empty).exists(names(_, Finding.simple(field.name)))
+      val unchecked =
+        if (sql.contains(module)) "; no SQL string of the module names it either" else ""
+      Option.unless(supporting || bySql)(
         s"${field.short} is a field of a derived shape that $selecting; a client outside the build may read it, so " +
-          "keeping it needs a reason"
+          s"keeping it needs a reason$unchecked"
       ).flatMap(at(nodes, field, Finding.Rule.UnselectedField, _)).filterNot(_.suppressedBy(field.suppressed))
     }.toVector
   }

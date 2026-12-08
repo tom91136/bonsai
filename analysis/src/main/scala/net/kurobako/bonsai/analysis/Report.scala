@@ -75,7 +75,7 @@ object Report {
       () => Clones.findings(result.clones, nodes, intended, result.graph.edges),
       () => {
         val support = Liveness.testSupport(result.graph, result.reach)
-        Members.findings(result.members, nodes, result.reach, support, result.graph.edges)
+        Members.findings(result.members, nodes, result.reach, support, result.graph.edges, result.structures.texts)
       },
       () => Bytecode.findings(result.bytecode, nodes, result.hot),
       () => Complexity.findings(result.complexities, nodes, result.hot),

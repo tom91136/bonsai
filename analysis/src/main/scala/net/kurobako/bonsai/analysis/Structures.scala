@@ -63,11 +63,14 @@ object Structures {
         Vector.empty,
         Vector.empty,
         Set.empty,
-        Map.empty
+        Map.empty,
+        Vector.empty
       )
   }
 
-  /** `extents` holds the lines of each top-level type. */
+  /** `extents` holds the lines of each top-level type; `texts` the strings that are SQL, with the node holding each, an
+    * interpolated string counting as its literal parts.
+    */
   case class Model(
       stutters: Vector[Stutter],
       mentions: Vector[Mention],
@@ -81,7 +84,8 @@ object Structures {
       bypasses: Vector[Wrappers.Bypass],
       signatures: Vector[Signature],
       traits: Set[String] = Set.empty,
-      implementations: Map[String, Set[String]] = Map.empty
+      implementations: Map[String, Set[String]] = Map.empty,
+      texts: Vector[(String, String)] = Vector.empty
   ) {
 
     /** The model without what it records of the types `named`, which another declaration of the name stands for. */
@@ -99,7 +103,8 @@ object Structures {
       signatures.filterNot(found => named(found.owner)),
       traits.filterNot(named(_)),
       implementations.collect { case (impl, parents) if !named(impl) => impl -> parents.filterNot(named(_)) }
-        .filter(_._2.nonEmpty)
+        .filter(_._2.nonEmpty),
+      texts.filterNot((_, node) => named(node))
     )
 
     def joined(other: Model): Model = Model(
@@ -115,7 +120,8 @@ object Structures {
       bypasses ++ other.bypasses,
       signatures ++ other.signatures,
       traits ++ other.traits,
-      Maps.join(implementations, other.implementations)(_ ++ _)
+      Maps.join(implementations, other.implementations)(_ ++ _),
+      texts ++ other.texts
     )
   }
 

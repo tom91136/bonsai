@@ -56,6 +56,11 @@ private[analysis] object StructureObserver {
 
   private val Identifier = """[A-Za-z_][A-Za-z0-9_]*""".r
 
+  private val SqlKeywords = Vector("SELECT", "WHERE", "ORDER BY", "GROUP BY", "JOIN", "UPDATE", "INSERT")
+
+  private val SqlText =
+    SqlKeywords.map(_.split(' ').mkString("\\s+")).mkString("(?i)\\b(?:", "|", ")\\b").r
+
   // A string naming a type by its package and name, `pkg.Type`.
   private val QualifiedType = """((?:[a-z][A-Za-z0-9_]*\.)+)([A-Z][A-Za-z0-9_]*)""".r
 
@@ -144,6 +149,7 @@ private[analysis] class StructureObserver(
   private val extents      = mutable.Map.empty[String, (Int, Int)]
   private val named        = mutable.ArrayBuffer.empty[(String, String, String, String, Node)]
   private val typed        = mutable.ArrayBuffer.empty[(String, Node)]
+  private val strings      = mutable.ArrayBuffer.empty[(String, String)]
   private val mirrors      = mutable.ArrayBuffer.empty[Counterparts.Mirror]
   private val signed       = mutable.Set.empty[Structures.Signature]
   private val wrapping     = Wrappers(symbols, lines)
@@ -597,12 +603,18 @@ private[analysis] class StructureObserver(
         case tpd.Typed(tpd.SeqLiteral(elements, _), _) => elements
         case _                                         => Nil
       }
+      val text = pieces.collect {
+        case tpd.Literal(constant) if constant.tag == Constants.StringTag => constant.stringValue
+      }.mkString(" ")
+      if (SqlText.findFirstIn(text).isDefined) from.foreach(owner => strings += ((text, owner)))
       spliced ++= pieces.drop(1).collect {
         case literal @ tpd.Literal(constant)
             if constant.tag == Constants.StringTag && constant.stringValue.headOption.exists(_.isLetterOrDigit) =>
           literal.span
       }
     case tpd.Literal(constant) if constant.tag == Constants.StringTag && !spliced(tree.span) =>
+      if (SqlText.findFirstIn(constant.stringValue).isDefined)
+        from.foreach(owner => strings += ((constant.stringValue, owner)))
       if (Identifier.matches(constant.stringValue))
         from.foreach(spelled.getOrElseUpdate(constant.stringValue, mutable.Set.empty) += _)
       constant.stringValue match {
@@ -707,7 +719,8 @@ private[analysis] class StructureObserver(
       wrapping.bypasses,
       signed.toVector,
       traits,
-      implementations
+      implementations,
+      strings.toVector.distinct.sorted
     )
   }
 }

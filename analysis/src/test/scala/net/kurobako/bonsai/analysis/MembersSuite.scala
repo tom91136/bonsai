@@ -7,7 +7,7 @@ import net.kurobako.bonsai.testing.*
 class MembersSuite extends AnalysisSuite {
   private def findings(main: Seq[(String, String)], test: Seq[(String, String)] = Nil): Vector[Finding] = {
     val result = extract(main, test)
-    Members.findings(result.members, result.graph.nodes, result.reach)
+    Members.findings(result.members, result.graph.nodes, result.reach, texts = result.structures.texts)
   }
 
   private def entry(body: String) = "Main.scala" -> s"object Main { def main(args: Array[String]): Unit = { $body } }"
@@ -862,6 +862,89 @@ class MembersSuite extends AnalysisSuite {
       )
     )
     assertEquals(unselected(found), Vector(derivedField("Plain.size")))
+  }
+
+  private def sqlDerivedField(name: String) =
+    derivedField(name) + "; no SQL string of the module names it either"
+
+  test("SQL text that names a field reads it, and one it does not name says so") {
+    val found = findings(
+      Seq(
+        entry("println(Named(1, 2).kept + Unnamed(1, 2).kept)"),
+        Codec,
+        "Model.scala" ->
+          """case class Named(kept: Int, at: Long) derives Codec
+            |case class Unnamed(kept: Int, spare: Long) derives Codec
+            |object Queries { val order = "SELECT * FROM named ORDER BY at" }""".stripMargin
+      )
+    )
+    assertEquals(unselected(found), Vector(sqlDerivedField("Unnamed.spare")))
+  }
+
+  test("an ordinary sentence naming a field is not SQL text") {
+    val found = findings(
+      Seq(
+        entry("println(Status(1, 2).kept)"),
+        Codec,
+        "Model.scala" ->
+          """case class Status(kept: Int, at: Long) derives Codec
+            |object Messages { val reason = "failed at startup" }""".stripMargin
+      )
+    )
+    assertEquals(unselected(found), Vector(derivedField("Status.at")))
+  }
+
+  test("SQL text reads a field by its snake case form") {
+    val found = findings(
+      Seq(
+        entry("println(Track(1, 2, 3).kept)"),
+        Codec,
+        "Model.scala" ->
+          """case class Track(kept: Int, firstSeenAt: Long, lastSeenAt: Long) derives Codec
+            |object Queries { val sql = "SELECT first_seen_at FROM track" }""".stripMargin
+      )
+    )
+    assertEquals(unselected(found), Vector(sqlDerivedField("Track.lastSeenAt")))
+  }
+
+  test("the literal parts of an interpolated string are SQL text") {
+    val found = findings(
+      Seq(
+        entry("println(Event(1, 2, 3).kept)"),
+        Codec,
+        "Model.scala" ->
+          """case class Event(kept: Int, at: Long, spare: Long) derives Codec
+            |object Queries { private val id = 1; val sql = s"SELECT at FROM event WHERE id = $id" }""".stripMargin
+      )
+    )
+    assertEquals(unselected(found), Vector(sqlDerivedField("Event.spare")))
+  }
+
+  test("a column named in a part of an interpolated string that has no keyword is read") {
+    val found = findings(
+      Seq(
+        entry("println(Visit(1, 2, 3).kept)"),
+        Codec,
+        "Model.scala" ->
+          """case class Visit(kept: Int, at: Long, spare: Long) derives Codec
+            |object Queries {
+            |  def since(id: Int, from: Long): String = s"SELECT kept FROM visit WHERE id = $id AND at > $from"
+            |}""".stripMargin
+      )
+    )
+    assertEquals(unselected(found), Vector(sqlDerivedField("Visit.spare")))
+  }
+
+  test("SQL in a test source does not read a field") {
+    val found = findings(
+      Seq(
+        entry("println(Status(1, 2).kept)"),
+        Codec,
+        "Model.scala" -> "case class Status(kept: Int, at: Long) derives Codec"
+      ),
+      Seq("Check.scala" -> """object Check { val sql = "SELECT * FROM status ORDER BY at" }""")
+    )
+    assertEquals(unselected(found), Vector(derivedField("Status.at")))
   }
 
   test("a derived shape the build reads nothing of is reported only where another module refers to it") {
