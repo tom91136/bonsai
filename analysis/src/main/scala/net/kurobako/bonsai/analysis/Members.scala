@@ -123,7 +123,8 @@ object Members {
       reach: Reach,
       support: Set[String] = Set.empty,
       edges: Map[String, Set[String]] = Map.empty,
-      texts: Vector[(String, String)] = Vector.empty
+      texts: Vector[(String, String)] = Vector.empty,
+      bodies: Map[Use, Set[String]] = Map.empty
   ): Vector[Finding] = {
     val written = model.members.map(member =>
       member.copy(
@@ -135,7 +136,7 @@ object Members {
     val (derived, plain) = written.partition(_.derived)
     anonymous(model.givens, nodes, live) ++ hidden(model.nested, nodes, live) ++
       grouped(visibility(plain, nodes, reach, support)) ++ unselected(derived, nodes, live, support, edges, texts) ++
-      misplaced(plain, nodes, live) ++ drifted(plain, nodes, live) ++ hiding(plain, nodes, reach)
+      misplaced(plain, nodes, live, edges, bodies) ++ drifted(plain, nodes, live) ++ hiding(plain, nodes, reach)
   }
 
   private val Shown = 6
@@ -304,8 +305,28 @@ object Members {
   // Members of objects that need nothing else of their object and that one other type of the build uses, and nothing
   // else, not even their own object. Members of one name that the type reads from several objects stay, as it has room
   // for one of them, and so does a member in a source directory the build keeps for one version beside that of its
-  // user, as `scala-3` is beside `scala`: every version has its own.
-  private def misplaced(members: Vector[Member], nodes: Map[String, Node], live: String => Boolean): Vector[Finding] = {
+  // user, as `scala-3` is beside `scala`: every version has its own. A member whose own references already lead from
+  // the destination back to it would close a cycle, so it stays too.
+  private def misplaced(
+      members: Vector[Member],
+      nodes: Map[String, Node],
+      live: String => Boolean,
+      edges: Map[String, Set[String]],
+      bodies: Map[Use, Set[String]]
+  ): Vector[Finding] = {
+    lazy val files                                 = Smells.fileEdges(nodes, edges)
+    def depends(from: String, to: String): Boolean =
+      from == to || Graph.reachable(files.getOrElse(_, Set.empty), Set(from))(to)
+    def closesCycle(member: Member, user: String): Boolean = {
+      val destination = nodes(user).source
+      member.key.exists(key =>
+        bodies.exists((use, targets) =>
+          use.method.contains(key) && targets.exists(target =>
+            nodes.get(target).exists(node => node.source != destination && depends(node.source, destination))
+          )
+        )
+      )
+    }
     val moves = members.filter(member =>
       member.detachable && member.public && !member.test && !member.overriding &&
         !member.inherited && live(member.node)
@@ -315,6 +336,7 @@ object Members {
             if !Node.within(nodes, user, member.node) && !Node.within(nodes, member.node, user) &&
               nodes.get(user).exists(node => !node.test) &&
               member.opaque.forall(owner => Node.within(nodes, user, owner)) &&
+              !closesCycle(member, user) &&
               !Node.root(nodes, member.node).exists(root => Node.root(nodes, user).exists(versioned(root, _))) =>
           Some(member -> user)
         case _ => None

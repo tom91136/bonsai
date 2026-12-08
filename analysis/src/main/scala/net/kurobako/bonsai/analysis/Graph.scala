@@ -12,6 +12,16 @@ object Graph {
       next(pending.dequeue()).foreach(target => if (visited.add(target)) pending.enqueue(target))
     visited.toSet
   }
+
+  // Whether merging the nodes `from` and `to` of `files` closes a cycle: a path of two or more edges already joins
+  // them through another node, in either direction. A single edge between them becomes a self-reference.
+  private[analysis] def closesCycle(files: Map[String, Set[String]], from: String, to: String): Boolean = {
+    def rejoins(start: String, end: String): Boolean =
+      files.getOrElse(start, Set.empty).exists(next =>
+        next != end && reachable(files.getOrElse(_, Set.empty), Set(next))(end)
+      )
+    from != to && (rejoins(from, to) || rejoins(to, from))
+  }
 }
 
 /** The nodes of a build, the references between them, and the types the program is entered at from outside it.

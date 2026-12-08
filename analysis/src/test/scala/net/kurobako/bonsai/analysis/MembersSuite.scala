@@ -7,7 +7,14 @@ import net.kurobako.bonsai.testing.*
 class MembersSuite extends AnalysisSuite {
   private def findings(main: Seq[(String, String)], test: Seq[(String, String)] = Nil): Vector[Finding] = {
     val result = extract(main, test)
-    Members.findings(result.members, result.graph.nodes, result.reach, texts = result.structures.texts)
+    Members.findings(
+      result.members,
+      result.graph.nodes,
+      result.reach,
+      edges = result.graph.edges,
+      texts = result.structures.texts,
+      bodies = result.graph.bodies
+    )
   }
 
   private def entry(body: String) = "Main.scala" -> s"object Main { def main(args: Array[String]): Unit = { $body } }"
@@ -1068,6 +1075,19 @@ class MembersSuite extends AnalysisSuite {
       finding.rule == Finding.Rule.MisplacedMember && finding.detail.startsWith("Table.ddl")
     )
     assertFinding(found, "misplaced-member", "Table.plain is used only by Schema")
+  }
+
+  test("a member whose references would close a file cycle stays where it is") {
+    val found = findings(Seq(
+      entry("println(Worker().run)"),
+      "Tools.scala"  -> "object Tools { def helper: Int = Broker.value; def plain: Int = 1 }",
+      "Broker.scala" -> "object Broker { def value: Int = Worker().make }",
+      "Worker.scala" -> "class Worker { def run: Int = Tools.helper + Tools.plain; def make: Int = 7 }"
+    ))
+    assertNoFinding(found)(finding =>
+      finding.rule == Finding.Rule.MisplacedMember && finding.detail.startsWith("Tools.helper")
+    )
+    assertFinding(found, "misplaced-member", "Tools.plain is used only by Worker")
   }
 
   test("members sharing a name are told apart by their parameter types") {

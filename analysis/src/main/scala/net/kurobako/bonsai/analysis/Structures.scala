@@ -332,7 +332,8 @@ object Structures {
   // type each belongs in. A type whose results and parents are nested types of one other goes there, whoever calls it;
   // so does one that only that other names in a signature, up to twice the size a lone user is given. Failing both, a
   // small type one type uses goes to it, and a tiny one two types use has no host to name. A type is no larger than
-  // half as much again as its host, and a host takes at most two.
+  // half as much again as its host, and a host takes at most two. A home whose nesting would close a file cycle is not
+  // offered.
   private def satellites(model: Model, graph: Graph): Vector[Finding] = {
     val nodes                   = graph.nodes
     def production(key: String) = nodes.get(key).isProduction
@@ -340,7 +341,14 @@ object Structures {
     val linked                  = links.toSet
     val users                   = links.groupMap(_._2)(_._1)
     val uses                    = links.groupMap(_._1)(_._2)
-    val named                   = model.signatures.flatMap(signature =>
+    lazy val files              = Smells.fileEdges(nodes, graph.edges)
+    // Nesting into the host merges the two files, which closes a cycle when a path already joins them.
+    def closesCycle(node: String, host: String): Boolean =
+      (nodes.get(node), nodes.get(host)) match {
+        case (Some(from), Some(to)) => Graph.closesCycle(files, from.source, to.source)
+        case _                      => false
+      }
+    val named = model.signatures.flatMap(signature =>
       nodes.get(signature.named).map(node =>
         (
           Node.outermost(nodes, signature.owner),
@@ -395,24 +403,29 @@ object Structures {
         val hosting = hostable(node, lines)
         val moved   =
           if (entry)
-            sole(uses.getOrElse(node.name, Vector.empty)).filter(hosting).map(host =>
-              s"${Finding.simple(node.name)} is an entry point of ${Finding.counted(lines, "line")} that only runs ${Finding.simple(host)}" ->
-                Some(host)
-            )
+            sole(uses.getOrElse(node.name, Vector.empty))
+              .filter(host => hosting(host) && !closesCycle(node.name, host))
+              .map(host =>
+                s"${Finding.simple(node.name)} is an entry point of ${Finding.counted(lines, "line")} that only runs ${Finding.simple(host)}" ->
+                  Some(host)
+              )
           else if (roots || by.isEmpty || by.size > Callers) None
           else
-            bound(node).filter((host, _) => lines <= Tied && hosting(host) && by != Vector(host)).map((host, why) =>
-              s"$size in a file of its own, $why" -> Some(host)
-            ).orElse(by match {
-              case Vector(only) if lines <= Small && hosting(only) =>
-                Some(s"$size in a file of its own, used only by ${Finding.simple(only)}" -> Some(only))
-              case Vector(_, _) if lines < Tiny =>
-                Some(
-                  s"$size in a file of its own, used only by ${by.map(Finding.simple(_)).sorted.mkString(" and ")}" ->
-                    None
-                )
-              case _ => None
-            })
+            bound(node)
+              .filter((host, _) =>
+                lines <= Tied && hosting(host) && by != Vector(host) && !closesCycle(node.name, host)
+              )
+              .map((host, why) => s"$size in a file of its own, $why" -> Some(host))
+              .orElse(by match {
+                case Vector(only) if lines <= Small && hosting(only) && !closesCycle(node.name, only) =>
+                  Some(s"$size in a file of its own, used only by ${Finding.simple(only)}" -> Some(only))
+                case Vector(_, _) if lines < Tiny =>
+                  Some(
+                    s"$size in a file of its own, used only by ${by.map(Finding.simple(_)).sorted.mkString(" and ")}" ->
+                      None
+                  )
+                case _ => None
+              })
         moved.map((why, host) => Move(node.name, why, host, entry))
       }
     }
@@ -426,16 +439,32 @@ object Structures {
     val taken   = offered.collect { case Move(_, _, Some(host), false) => host }.toSet
     val staying = offered.filter(move => move.entry || !taken(move.node))
     val load    = staying.collect { case Move(_, _, Some(host), false) => host }.groupMapReduce(identity)(_ => 1)(_ + _)
-    staying.flatMap(move =>
-      Option.when(move.entry || move.host.forall(load(_) <= Takes))(()).flatMap(_ =>
+    staying.flatMap { move =>
+      // Two users leave no home in `host`, but one of them may still be safe to name in the message, and none is
+      // when each would close a cycle.
+      val candidates =
+        if (move.host.isEmpty) collapse(move.node, users.getOrElse(move.node, Vector.empty)) else Vector.empty
+      val safe = candidates.filterNot(closesCycle(move.node, _))
+      val host = move.host.orElse(
+        model.extents.get(move.node).flatMap(lines =>
+          safe match {
+            case Vector(only) if hostable(nodes(move.node), lines)(only) => Some(only)
+            case _                                                       => None
+          }
+        )
+      )
+      Option.when(
+        (move.host.nonEmpty || candidates.isEmpty || safe.nonEmpty) &&
+          (move.entry || move.host.forall(load(_) <= Takes))
+      )(()).flatMap(_ =>
         Finding.at(
           nodes,
           move.node,
           Finding.Rule.SatelliteType,
-          s"${move.why}; nest it in the companion of ${move.host.fold("the type it belongs with")(Finding.simple(_))}"
+          s"${move.why}; nest it in the companion of ${host.fold("the type it belongs with")(Finding.simple(_))}"
         )
       )
-    )
+    }
   }
 
   // A match naming fewer than half of the cases leaves the rest to a default, which is not a dispatch.

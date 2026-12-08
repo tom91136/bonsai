@@ -1157,6 +1157,71 @@ class StructuresSuite extends AnalysisSuite {
     )
   }
 
+  test("a satellite is not offered a home that would close a file cycle") {
+    val found = findings(Seq(
+      "Main.scala" ->
+        "object Main { def main(args: Array[String]): Unit = println(Host().use(new Satellite) + Second().go + Host().marker) }",
+      "Satellite.scala" -> "class Satellite { def value: Int = 1 }",
+      "Host.scala"      ->
+        "class Host { def use(s: Satellite): Int = s.value + Second().go; def marker: Int = Marker.tag }",
+      "Second.scala" -> "class Second { def go: Int = new Satellite().value }",
+      "Marker.scala" -> "object Marker { def tag: Int = 1 }"
+    ))
+    assertEquals(satellites(found).filter(_.startsWith("Satellite")), Vector.empty)
+    assertEquals(
+      satellites(found).filter(_.startsWith("Marker")),
+      Vector("Marker is 1 line in a file of its own, used only by Host; nest it in the companion of Host")
+    )
+  }
+
+  test("a satellite two types use is nested in the one that closes no cycle") {
+    val found = findings(Seq(
+      "Main.scala"      -> "object Main { def main(args: Array[String]): Unit = println(First().go + Second().go) }",
+      "Satellite.scala" -> "class Satellite { def value: Int = 1 }",
+      "First.scala"     -> "class First { def go: Int = Second().go + new Satellite().value }",
+      "Second.scala"    -> "class Second { def go: Int = new Satellite().value }"
+    ))
+    assertEquals(
+      satellites(found).filter(_.startsWith("Satellite")),
+      Vector(
+        "Satellite is 1 line in a file of its own, used only by First and Second; nest it in the companion of Second"
+      )
+    )
+  }
+
+  test("a satellite two types use with no cycle either way keeps the message with no home") {
+    val found = findings(Seq(
+      "Main.scala"      -> "object Main { def main(args: Array[String]): Unit = println(First().go + Second().go) }",
+      "Satellite.scala" -> "class Satellite { def value: Int = 1 }",
+      "First.scala"     -> "class First { def go: Int = new Satellite().value }",
+      "Second.scala"    -> "class Second { def go: Int = new Satellite().value }"
+    ))
+    assertEquals(
+      satellites(found).filter(_.startsWith("Satellite")),
+      Vector(
+        "Satellite is 1 line in a file of its own, used only by First and Second; " +
+          "nest it in the companion of the type it belongs with"
+      )
+    )
+  }
+
+  test("a satellite every home would put on a cycle is not reported") {
+    val found = findings(Seq(
+      "Main.scala"      -> "object Main { def main(args: Array[String]): Unit = println(First().go) }",
+      "Satellite.scala" -> "class Satellite { def value: Int = Marker.tag + 1 }",
+      "Pair.scala"      ->
+        """trait Second { def go: Int = new Satellite().value }
+          |class First { def go: Int = Third().go + new Satellite().value }""".stripMargin,
+      "Third.scala"  -> "class Third extends Second { override def go: Int = new Satellite().value }",
+      "Marker.scala" -> "object Marker { def tag: Int = 1 }"
+    ))
+    assertEquals(satellites(found).filter(_.startsWith("Satellite")), Vector.empty)
+    assertEquals(
+      satellites(found).filter(_.startsWith("Marker")),
+      Vector("Marker is 1 line in a file of its own, used only by Satellite; nest it in the companion of Satellite")
+    )
+  }
+
   test("a helper several types use, or one that tests use alone, is no satellite") {
     val found = findings(
       Seq(
