@@ -59,7 +59,8 @@ object Extraction {
       caseParameters: CaseParameters.Model = CaseParameters.Model.empty,
       tuples: Tuples.Model = Tuples.Model.empty,
       timeUnits: TimeUnits.Model = TimeUnits.Model.empty,
-      typeTests: TypeTests.Model = TypeTests.Model.empty
+      typeTests: TypeTests.Model = TypeTests.Model.empty,
+      repetitions: Repetitions.Model = Repetitions.Model.empty
   )
 
   private[analysis] case class Settings(
@@ -490,7 +491,8 @@ object Extraction {
           joined(head.caseParameters, _.caseParameters, _.joined(_)),
           joined(head.tuples, _.tuples, _.joined(_), _.excluding(_)),
           joined(head.timeUnits, _.timeUnits, _.joined(_)),
-          joined(head.typeTests, _.typeTests, _.joined(_), _.excluding(_))
+          joined(head.typeTests, _.typeTests, _.joined(_), _.excluding(_)),
+          joined(head.repetitions, _.repetitions, _.joined(_))
         ))
       }
     }

@@ -613,7 +613,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
     }
 
   // A reordered named argument reaches the call through a binding, an in-order one as itself.
-  private def named(argument: tpd.Tree)(using Context): Boolean = argument match {
+  def named(argument: tpd.Tree)(using Context): Boolean = argument match {
     case tpd.NamedArg(_, _) => true
     case _                  => bindings.contains(Calls.peel(argument).symbol)
   }

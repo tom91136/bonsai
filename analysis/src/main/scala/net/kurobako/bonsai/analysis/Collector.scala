@@ -111,7 +111,8 @@ private[analysis] object Collector {
       caseParameters: CaseParameters.Model,
       tuples: Tuples.Model = Tuples.Model.empty,
       timeUnits: TimeUnits.Model = TimeUnits.Model.empty,
-      typeTests: TypeTests.Model = TypeTests.Model.empty
+      typeTests: TypeTests.Model = TypeTests.Model.empty,
+      repetitions: Repetitions.Model = Repetitions.Model.empty
   ) {
 
     /** The file and line the node of the given name is declared at. */
@@ -272,6 +273,7 @@ private[analysis] class Collector(
   private val dictionaryList = mutable.ArrayBuffer.empty[Dictionaries.Parameter]
   private val tupleModels    = mutable.ArrayBuffer.empty[Tuples.Model]
   private val typeTestModels = mutable.ArrayBuffer.empty[TypeTests.Model]
+  private val repeatedModels = mutable.ArrayBuffer.empty[Repetitions.Model]
   private val templates      = mutable.Map.empty[Symbol, tpd.Template]
   // The phase runs once, and its results are read by the extraction that follows.
   private var purityModel  = Purity.Model.empty                          // scalafix:ok DisableSyntax.var
@@ -327,6 +329,9 @@ private[analysis] class Collector(
         val tests = TypeTestObserver(symbols, lines)
         tests.observe(unit.tpdTree)
         typeTestModels += tests.model
+        val repetitions = RepetitionObserver(symbols, callSites, lines)
+        repetitions.observe(unit.tpdTree)
+        repeatedModels += repetitions.model
         placing.traverse(unit.tpdTree)
       } catch { case NonFatal(error) => failed(s"${lines.path(unit.source.path)} could not be analysed", error) }
     }
@@ -499,7 +504,8 @@ private[analysis] class Collector(
     enumerating.model,
     tupleModels.foldLeft(Tuples.Model.empty)(_.joined(_)),
     timing.model,
-    typeTestModels.foldLeft(TypeTests.Model.empty)(_.joined(_))
+    typeTestModels.foldLeft(TypeTests.Model.empty)(_.joined(_)),
+    repeatedModels.foldLeft(Repetitions.Model.empty)(_.joined(_))
   )
 
   /** The nodes with an edge to each node, with those of the runs this collector absorbed. */

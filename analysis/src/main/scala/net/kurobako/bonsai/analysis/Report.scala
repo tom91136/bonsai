@@ -73,6 +73,7 @@ object Report {
       () => Downstream.findings(result.structures, result.members, result.graph),
       () => Equality.findings(result.equality, nodes),
       () => Clones.findings(result.clones, nodes, intended, result.graph.edges),
+      () => Repetitions.findings(result.repetitions, nodes),
       () => {
         val support = Liveness.testSupport(result.graph, result.reach)
         Members.findings(
