@@ -253,6 +253,98 @@ class AlgebraSuite extends AnalysisSuite {
     )
   }
 
+  test("identical cases are not reported when every match tells them apart") {
+    assertNoFinding(
+      findings("Op.scala" ->
+        """enum Op {
+          |  case Add(l: Int, r: Int)
+          |  case Sub(a: Int, b: Int)
+          |  case Neg(v: Int)
+          |}
+          |
+          |object Eval {
+          |  def eval(op: Op): Int = op match {
+          |    case Op.Add(l, r) => l + r
+          |    case Op.Sub(a, b) => a - b
+          |    case Op.Neg(v)    => -v
+          |  }
+          |}""".stripMargin)
+    )(_.rule == Finding.Rule.IdenticalCases)
+  }
+
+  test("identical cases are still reported when a match gives two of them one arm") {
+    given Finding.Level = Finding.Level.Warning
+    assertFinding(
+      findings("Op.scala" ->
+        """enum Op {
+          |  case Add(l: Int, r: Int)
+          |  case Sub(a: Int, b: Int)
+          |}
+          |
+          |object Eval {
+          |  def eval(op: Op): Int = op match {
+          |    case Op.Add(_, _) | Op.Sub(_, _) => 0
+          |  }
+          |}""".stripMargin),
+      "identical-cases",
+      "2 cases",
+      "Add, Sub"
+    )
+  }
+
+  test("identical cases are still reported when a match gives two of them the same body") {
+    given Finding.Level = Finding.Level.Warning
+    assertFinding(
+      findings("Op.scala" ->
+        """enum Op {
+          |  case Add(l: Int, r: Int)
+          |  case Sub(a: Int, b: Int)
+          |}
+          |
+          |object Eval {
+          |  def eval(op: Op): Int = op match {
+          |    case Op.Add(l, r) => 0
+          |    case Op.Sub(a, b) => 0
+          |  }
+          |}""".stripMargin),
+      "identical-cases",
+      "2 cases"
+    )
+  }
+
+  test("a match in a test source does not tell identical cases apart") {
+    given Finding.Level = Finding.Level.Warning
+    assertFinding(
+      findingsWithTests(
+        main = Seq("Op.scala" ->
+          """enum Op {
+            |  case Add(l: Int, r: Int)
+            |  case Sub(a: Int, b: Int)
+            |}""".stripMargin),
+        test = Seq("EvalSuite.scala" ->
+          """object EvalSuite {
+            |  def eval(op: Op): Int = op match {
+            |    case Op.Add(l, r) => l + r
+            |    case Op.Sub(a, b) => a - b
+            |  }
+            |}""".stripMargin)
+      ),
+      "identical-cases",
+      "2 cases"
+    )
+  }
+
+  test("the message of identical cases names the way out") {
+    given Finding.Level = Finding.Level.Warning
+    assertFinding(
+      findings("Op.scala" ->
+        "enum Op { case Add(l: Int, r: Int); case Sub(a: Int, b: Int) }"),
+      "identical-cases",
+      "merge the cases into one case with a field that tells them apart",
+      "@SuppressWarnings(Array(\"bonsai:identical-cases\"))"
+    )
+  }
+
   test("fields shared by several alternatives are reported as a common factor") {
     given Finding.Level = Finding.Level.Info
     assertFinding(

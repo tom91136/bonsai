@@ -558,7 +558,8 @@ private[analysis] class Collector(
       callSites.recorded,
       required.values.toMap,
       enumerations.toVector,
-      callSites.expanded
+      callSites.expanded,
+      structure.matches
     )
 
   def smells: Smells.Model = {

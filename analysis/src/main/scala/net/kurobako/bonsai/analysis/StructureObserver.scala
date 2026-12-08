@@ -12,9 +12,11 @@ import dotty.tools.dotc.core.Names.typeName
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Symbols.requiredClass
+import dotty.tools.dotc.core.Types.AndType
 import dotty.tools.dotc.core.Types.AppliedType
 import dotty.tools.dotc.core.Types.ConstantType
 import dotty.tools.dotc.core.Types.NamedType
+import dotty.tools.dotc.core.Types.OrType
 import dotty.tools.dotc.core.Types.ThisType
 import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeTraverser
@@ -151,6 +153,7 @@ private[analysis] class StructureObserver(
   private val typed        = mutable.ArrayBuffer.empty[(String, Node)]
   private val strings      = mutable.ArrayBuffer.empty[(String, String)]
   private val mirrors      = mutable.ArrayBuffer.empty[Counterparts.Mirror]
+  private val caseMatches  = mutable.ArrayBuffer.empty[Algebra.CaseMatch]
   private val signed       = mutable.Set.empty[Structures.Signature]
   private val wrapping     = Wrappers(symbols, lines)
   private val apartBuilt   = mutable.Map.empty[String, Int]
@@ -188,6 +191,10 @@ private[analysis] class StructureObserver(
   def typeNames: Iterable[(String, Node)] = typed ++ received.typed
 
   def structures: Structures.Model = model
+
+  /** The matches of the build's non-test code, which tell the cases of a sum apart when each has its own arm and body.
+    */
+  def matches: Vector[Algebra.CaseMatch] = caseMatches.toVector
 
   /** Makes the libraries a compilation unit imports the ones its methods are checked for bypassed wrappers. */
   def enter(unit: tpd.Tree)(using Context): Unit = wrapping.enter(unit)
@@ -597,6 +604,11 @@ private[analysis] class StructureObserver(
         apartEchoes(field) = apartEchoes.getOrElse(field, 0) + 1
       } else echoes(tree.symbol) = echoes.getOrElse(tree.symbol, 0) + 1
     case tpd.New(tpt) => construct(tpt.tpe.typeSymbol, 1)
+    case found: tpd.Match
+        if found.span.exists && from.flatMap(owner => nodes.get(owner)).forall(info => !info.test) =>
+      caseMatches += Algebra.CaseMatch(found.cases.toVector.map { clause =>
+        Algebra.CaseArm(armCases(clause.pat, found.selector.tpe), text(clause.body))
+      })
     case tpd.Apply(tpd.Select(context @ tpd.Apply(_, List(parts)), _), _)
         if context.tpe.widen.isRef(defn.StringContextClass) =>
       val pieces = parts match {
@@ -628,6 +640,74 @@ private[analysis] class StructureObserver(
       }
     case _ => ()
   }
+
+  // The cases of the sums a pattern takes, as the sums name them: what its pattern nodes stand for, and the cases of
+  // the selector when the selector conforms to it.
+  private def armCases(pattern: tpd.Tree, selector: Type)(using Context): Set[String] = {
+    val taken = mutable.Set.empty[String]
+    patternCases(pattern, taken)
+    if (selector.widen <:< pattern.tpe.widen) taken ++= casesOf(selector)
+    taken.toSet
+  }
+
+  // The cases named by the pattern nodes of a pattern, not by the qualifiers of the constructors it applies.
+  private def patternCases(pattern: tpd.Tree, taken: mutable.Set[String])(using Context): Unit = pattern match {
+    case tpd.Apply(_, arguments) =>
+      taken ++= casesOf(pattern.tpe)
+      arguments.foreach(patternCases(_, taken))
+    case tpd.UnApply(_, _, arguments) =>
+      taken ++= casesOf(pattern.tpe)
+      arguments.foreach(patternCases(_, taken))
+    case tpd.Typed(expr, tpt) =>
+      taken ++= casesOf(tpt.tpe)
+      patternCases(expr, taken)
+    case tpd.Alternative(alternatives) => alternatives.foreach(patternCases(_, taken))
+    case tpd.Bind(_, inner)            => patternCases(inner, taken)
+    case other                         =>
+      // A binder stands for a value matched elsewhere, not for a type test of its own.
+      if (other.symbol.is(Flags.Module)) taken ++= casesOf(other.tpe)
+  }
+
+  private val caseSets = mutable.Map.empty[Symbol, Set[String]]
+
+  // The case classes and objects of a sealed or enum type of the build, named as the sums of the analysis name them.
+  // A type outside the build's sources is no sum of the build, so nothing is expanded for it.
+  private def casesOf(tpe: Type)(using Context): Set[String] = tpe match {
+    case OrType(left, right)  => casesOf(left) ++ casesOf(right)
+    case AndType(left, right) => casesOf(left) & casesOf(right)
+    case _                    =>
+      val widened = tpe.widenDealias
+      val term    = widened.termSymbol
+      if (term.exists && term.is(Flags.Module)) Set(qualifiedName(term))
+      else casesOf(widened.typeSymbol, Set.empty)
+  }
+
+  private def casesOf(symbol: Symbol, seen: Set[Symbol])(using Context): Set[String] =
+    if (!symbol.exists || seen(symbol)) Set.empty
+    else caseSets.get(symbol) match {
+      case Some(found) => found
+      case None        =>
+        val found =
+          if (key(symbol).isEmpty) Set.empty
+          else if (symbol.is(Flags.Module)) Set(qualifiedName(if (symbol.isTerm) symbol else symbol.sourceModule))
+          else if (symbol.isClass && (symbol.is(Flags.Sealed) || symbol.is(Flags.Enum)) && symbol.children.nonEmpty)
+            symbol.children.flatMap(child => casesOf(child, seen + symbol)).toSet
+          else if (symbol.isClass && symbol.is(Flags.Case)) Set(qualifiedName(symbol))
+          else Set.empty
+        caseSets(symbol) = found
+        found
+    }
+
+  // The text of a tree without whitespace, to compare one arm's body with another's.
+  private def text(tree: tpd.Tree)(using Context): String =
+    Option(tree.source) match {
+      case Some(source) if tree.span.exists =>
+        val content = source.content()
+        val end     = tree.span.end.min(content.length)
+        if (end > tree.span.start) content.slice(tree.span.start, end).mkString.filterNot(_.isWhitespace)
+        else tree.show.filterNot(_.isWhitespace)
+      case _ => tree.show.filterNot(_.isWhitespace)
+    }
 
   /** Builds the model, once every class is declared. */
   def finish(others: StructureObserver.Evidence)(using Context): Unit = {

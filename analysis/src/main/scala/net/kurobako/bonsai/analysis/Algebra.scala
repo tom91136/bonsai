@@ -99,6 +99,13 @@ object Algebra {
     lazy val cases: Vector[Variant] = variants.filter(_.fields.nonEmpty)
   }
 
+  /** One arm of a match over the cases of a sum: the cases it can take, and its body's source text without whitespace.
+    */
+  case class CaseArm(takes: Set[String], body: String)
+
+  /** A match of the build's code, its arms in source order. */
+  case class CaseMatch(arms: Vector[CaseArm])
+
   /** Whether a spelled argument names an enum case or symbol, or is a string literal. */
   enum Wording {
     case Tag, Text
@@ -153,7 +160,8 @@ object Algebra {
       sites: Map[String, Vector[Site]],
       preconditions: Map[String, Product],
       enumerations: Vector[Enumeration],
-      expanded: Map[String, Vector[Site]]
+      expanded: Map[String, Vector[Site]],
+      matches: Vector[CaseMatch] = Vector.empty
   ) {
 
     /** The model without the products and sums of the types `named`, which another declaration of the name stands for.
@@ -177,7 +185,8 @@ object Algebra {
         Maps.join(sites, other.sites -- differing)(_ ++ _),
         preconditions ++ other.preconditions,
         enumerations ++ other.enumerations,
-        Maps.join(expanded, other.expanded -- differing)(_ ++ _)
+        Maps.join(expanded, other.expanded -- differing)(_ ++ _),
+        matches ++ other.matches
       )
     }
   }
@@ -220,8 +229,10 @@ object Algebra {
   ): Vector[Finding] = {
     val sums = model.sums.flatMap { sum =>
       val groups   = identical(sum)
-      val repeated = groups.map(group =>
-        s"${sum.name}: ${group.size} cases of shape ${group.head.shape}: ${names(group.map(_.name))}"
+      val repeated = groups.filterNot(toldApart(_, model.matches)).map(group =>
+        s"${sum.name}: ${group.size} cases of shape ${group.head.shape}: ${names(group.map(_.name))}; merge the cases " +
+          "into one case with a field that tells them apart, or, where the names alone carry the difference, annotate " +
+          "the type with `@SuppressWarnings(Array(\"bonsai:identical-cases\"))`"
       )
       val factors =
         if (sum.cases.size < MinimumFactorCases) Vector.empty
@@ -371,6 +382,22 @@ object Algebra {
   // Alternatives with the same non-trivial shape: `n*X` written out as `n` cases instead of one case over `n`.
   private def identical(sum: Sum): Vector[Vector[Variant]] =
     sum.cases.groupBy(_.shape.key).values.filter(_.size > 1).toVector.sortBy(group => (-group.size, group.head.name))
+
+  // A group the build's matches tell apart: every match covering two of its cases gives each its own arm and body.
+  private def toldApart(group: Vector[Variant], matches: Vector[CaseMatch]): Boolean = {
+    val cases                                           = group.map(_.name).toSet
+    def bodies(matched: CaseMatch): Map[String, String] =
+      matched.arms.foldLeft(Map.empty[String, String]) { (found, arm) =>
+        arm.takes.foldLeft(found) { (all, name) =>
+          if (cases(name) && !all.contains(name)) all + (name -> arm.body) else all
+        }
+      }
+    val checked = matches.flatMap { matched =>
+      val found = bodies(matched)
+      Option.when(found.sizeIs > 1)(found.values.toVector)
+    }
+    checked.nonEmpty && checked.forall(found => found.distinct.size == found.size)
+  }
 
   // Named fields shared by several alternatives, which distributivity would hoist out: `X*A + X*B = X*(A + B)`.
   private def commonFactors(sum: Sum, identical: Vector[Vector[Variant]]): Vector[Factor] = {
