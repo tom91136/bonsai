@@ -32,7 +32,8 @@ class AnonymousGiven extends SemanticRule("AnonymousGiven") {
           s"${instance.name.value} is never referenced by name; make the given anonymous",
           instance.name.pos
         )
-      case parameter: Term.Param if using(parameter) && unused(parameter) =>
+      case parameter: Term.Param
+          if using(parameter) && !definitions.annotated(parameter.mods, "unused") && unused(parameter) =>
         val tpe = parameter.decltpe.fold("")(_.syntax)
         // A clause is either all named or all anonymous.
         val clause = parameter.parent.collect { case clause: Term.ParamClause => clause.values }.getOrElse(Nil)

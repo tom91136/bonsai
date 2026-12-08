@@ -3,6 +3,7 @@ rule = AnonymousGiven
  */
 package fix
 
+import scala.annotation.unused
 import scala.quoted.*
 
 object AnonymousGiven {
@@ -25,6 +26,8 @@ object AnonymousGiven {
   def kelvins(values: List[Kelvin]): List[Kelvin]  = values.sortWith(descending.lt)
 
   def max(xs: List[Celsius])(using order: Ordering[Celsius]) = xs.max // assert: AnonymousGiven.anonymous-using
+  def constrained(values: List[Celsius])(using order: Ordering[Celsius]): Celsius = values.head // assert: AnonymousGiven.anonymous-using
+  def annotated(values: List[Celsius])(using @unused order: Ordering[Celsius]): Celsius = values.head
   def smallest(values: List[Celsius])(using order: Ordering[Celsius]): Celsius = values.minBy(identity)(using order)
   def anonymous(values: List[Celsius])(using Ordering[Celsius]): Celsius       = values.max
   def mixed(values: List[Celsius])(using order: Ordering[Celsius], numeric: Numeric[Int]): Celsius = /* assert: AnonymousGiven.anonymous-using
