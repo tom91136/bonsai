@@ -68,6 +68,8 @@ class LintSuite extends munit.FunSuite {
   private def lint(model: Model.Model, id: String): Model.Lint =
     model.lints.find(_.id == id).getOrElse(fail(s"the model holds no $id lint: ${model.lints.mkString(", ")}"))
 
+  private def lints(model: Model.Model, id: String): Vector[Model.Lint] = model.lints.filter(_.id == id)
+
   test("a cast of a value to the type it has is redundant") {
     val model = compile("Casts" -> """
       |package demo;
@@ -9069,5 +9071,1210 @@ class LintSuite extends munit.FunSuite {
       |""".stripMargin)
 
     assertEquals(model.lints.filter(_.id.startsWith("size-to-")), Vector.empty, model.lints.mkString("\n"))
+  }
+
+  test("a field used across the statement kinds of one method can be a local variable") {
+    val model = compile("Walk" -> """
+      |package demo;
+      |
+      |public class Walk {
+      |  private int field;
+      |  private int other = 1;
+      |
+      |  class Inner implements AutoCloseable {
+      |    Inner(int value) {}
+      |    public void close() {}
+      |  }
+      |
+      |  int run(int[] arr, boolean flag, Object o) throws Exception {
+      |    field = 0;
+      |    field += 1;
+      |    other += 1;
+      |    field++;
+      |    other = field;
+      |    int a = flag ? field : other;
+      |    if (flag) field = 1; else field = 2;
+      |    while (flag) { field = 3; flag = false; }
+      |    for (int i = 0; i < 2; i++) { field = i; }
+      |    for (int x : arr) { field = x; }
+      |    do { field = 4; } while (flag);
+      |    try (Inner c = new Inner(field)) { field = 5; }
+      |    catch (Exception e) { field = 6; }
+      |    finally { field = 7; }
+      |    final Inner existing = new Inner(1);
+      |    try (existing) { field = 14; }
+      |    switch (a) {
+      |      case 1 -> field = 8;
+      |      case 2 -> field = 9;
+      |      default -> field = 10;
+      |    }
+      |    switch (a) {
+      |      case 1: field = 11; break;
+      |      default: field = 12;
+      |    }
+      |    int b = field + other;
+      |    Object made = new Object();
+      |    Inner inner = this.new Inner(field);
+      |    if (o instanceof String s) { field = s.length(); }
+      |    int indexed = arr[field];
+      |    int[] copy = new int[] { field, 1 };
+      |    int[] sized = new int[2];
+      |    arr[0] = field;
+      |    this.field = 20;
+      |    int q = this.field;
+      |    if (flag) return q;
+      |    if (!flag) field = 13; else return q;
+      |    if (flag) throw new IllegalStateException(); else return b + indexed + copy[0];
+      |  }
+      |}
+      |""".stripMargin)
+
+    val found = lints(model, "field-can-be-local")
+    assertEquals(found.size, 1, model.lints.mkString("\n"))
+    assertEquals(
+      found.head.detail,
+      "the field field is only used in run, so it can be a local variable"
+    )
+  }
+
+  test("an if chain on a constant of each switchable type can be a switch") {
+    val model = compile("Chains" -> """
+      |package demo;
+      |
+      |public class Chains {
+      |  enum Colour { RED, GREEN, BLUE }
+      |
+      |  void plain(int x) {
+      |    if (x == 1) { use(); }
+      |    else if (x == 2) { use(); }
+      |    else if (x == 3) { use(); }
+      |  }
+      |
+      |  void flipped(int x) {
+      |    if (1 == x) { use(); }
+      |    else if (2 == x) { use(); }
+      |    else if (3 == x) { use(); }
+      |  }
+      |
+      |  void text(String s) {
+      |    if (s.equals("a")) { use(); }
+      |    else if (s.equals("b")) { use(); }
+      |    else if (s.equals("c")) { use(); }
+      |  }
+      |
+      |  void parenthesized(int x) {
+      |    if (((x)) == 1) { use(); }
+      |    else if (x == 2) { use(); }
+      |    else if (x == 3) { use(); }
+      |  }
+      |
+      |  void constants(int x) {
+      |    if (x == (1)) { use(); }
+      |    else if (x == (2)) { use(); }
+      |    else if (x == (3)) { use(); }
+      |  }
+      |
+      |  void enumerated(Colour c) {
+      |    if (c == Colour.RED) { use(); }
+      |    else if (c == Colour.GREEN) { use(); }
+      |    else if (c == Colour.BLUE) { use(); }
+      |  }
+      |
+      |  void repeated(int x) {
+      |    if (x == 1) { use(); }
+      |    else if (x == 1) { use(); }
+      |    else if (x == 3) { use(); }
+      |  }
+      |
+      |  void wide(long x) {
+      |    if (x == 1L) { use(); }
+      |    else if (x == 2L) { use(); }
+      |    else if (x == 3L) { use(); }
+      |  }
+      |
+      |  void letter(char x) {
+      |    if (x == 'a') { use(); }
+      |    else if (x == 'b') { use(); }
+      |    else if (x == 'c') { use(); }
+      |  }
+      |
+      |  void flags(boolean flag) {
+      |    if (flag == true) { use(); }
+      |    else if (flag == false) { use(); }
+      |    else if (flag == Boolean.TRUE) { use(); }
+      |  }
+      |
+      |  void different(int x) {
+      |    if (x != 1) { use(); }
+      |    else if (x != 2) { use(); }
+      |    else if (x != 3) { use(); }
+      |  }
+      |
+      |  void use() {}
+      |}
+      |""".stripMargin)
+
+    val found = lints(model, "if-can-be-switch")
+    assertEquals(
+      found.map(_.method),
+      Vector(
+        "demo.Chains.plain",
+        "demo.Chains.flipped",
+        "demo.Chains.text",
+        "demo.Chains.parenthesized",
+        "demo.Chains.constants",
+        "demo.Chains.enumerated",
+        "demo.Chains.wide",
+        "demo.Chains.letter"
+      ),
+      model.lints.mkString("\n")
+    )
+  }
+
+  test("the branches of an if are compared by the elements of their names") {
+    val model = compile("Branches" -> """
+      |package demo;
+      |
+      |public class Branches {
+      |  int field;
+      |
+      |  int same(int x) {
+      |    if (x > 0) { first(); second(); } else { first(); third(); }
+      |    if (x > 0) { int v = read(); use(v); } else { int v = read(); use(v); }
+      |    if (x > 0) { field = 1; } else { field = 1; }
+      |    return x;
+      |  }
+      |
+      |  int read() { return 1; }
+      |  void use(int v) {}
+      |  void first() {}
+      |  void second() {}
+      |  void third() {}
+      |}
+      |""".stripMargin)
+
+    val found = lints(model, "if-identical-branches")
+    assertEquals(
+      found.map(_.detail).distinct,
+      Vector(
+        "the branches of the if statement start with the same statement",
+        "the branches of the if statement are identical"
+      ),
+      model.lints.mkString("\n")
+    )
+  }
+
+  test("a boolean expression with the identity of its operator is pointless") {
+    val model = compile("Booleans" -> """
+      |package demo;
+      |
+      |public class Booleans {
+      |  boolean run(boolean flag) {
+      |    boolean a = flag || false;
+      |    boolean b = flag ? true : false;
+      |    boolean c = flag ? false : true;
+      |    boolean d = true && flag;
+      |    boolean e = false || flag;
+      |    boolean f = flag == true;
+      |    boolean g = flag != false;
+      |    boolean h = true == flag;
+      |    boolean i = flag != true;
+      |    return a && b && c && d && e && f && g && h && i;
+      |  }
+      |}
+      |""".stripMargin)
+
+    val found = lints(model, "pointless-boolean")
+    assertEquals(found.size, 8, model.lints.mkString("\n"))
+  }
+
+  test("an arithmetic expression with the identity of every operator is pointless") {
+    val model = compile("Arithmetic" -> """
+      |package demo;
+      |
+      |public class Arithmetic {
+      |  int run(int x) {
+      |    int a = 0 + x;
+      |    int b = x + 0;
+      |    int c = x - 0;
+      |    int d = 1 * x;
+      |    int e = x * 1;
+      |    int f = x / 1;
+      |    int g = 0 | x;
+      |    int h = x | 0;
+      |    int i = 0 ^ x;
+      |    int j = x ^ 0;
+      |    int k = -1 & x;
+      |    int l = x & -1;
+      |    int m = x << 0;
+      |    int n = x >> 0;
+      |    int o = x >>> 0;
+      |    int p = 'a' * 0;
+      |    int q = x * -1;
+      |    return a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p + q;
+      |  }
+      |}
+      |""".stripMargin)
+
+    val found = lints(model, "pointless-arithmetic")
+    assertEquals(found.size, 15, model.lints.mkString("\n"))
+  }
+
+  test("a switch case that ends with a jump does not fall through") {
+    val model = compile("Switches" -> """
+      |package demo;
+      |
+      |public class Switches {
+      |  int returning(int x) {
+      |    switch (x) {
+      |      case 1: return 1;
+      |      case 2: throw new IllegalStateException();
+      |      default: break;
+      |    }
+      |    return 0;
+      |  }
+      |
+      |  void continuing(int[] xs) {
+      |    for (int x : xs) {
+      |      switch (x) {
+      |        case 1: continue;
+      |        case 2: { continue; }
+      |        default: break;
+      |      }
+      |    }
+      |  }
+      |}
+      |""".stripMargin)
+
+    assertEquals(lints(model, "fallthrough-in-switch"), Vector.empty, model.lints.mkString("\n"))
+  }
+
+  test("a modifier that an interface implies is of no use") {
+    val model = compile("Face" -> """
+      |package demo;
+      |
+      |public interface Face {
+      |  public static final int VALUE = 1;
+      |  int PLAIN = 2;
+      |}
+      |""".stripMargin)
+
+    val found = lints(model, "redundant-modifier")
+    assertEquals(found.size, 1, model.lints.mkString("\n"))
+  }
+
+  test("a qualifier in a field initializer has no block to be compared with") {
+    val model = compile("Qualified" -> """
+      |package demo;
+      |
+      |public class Qualified {
+      |  private int y = 1;
+      |  private int x = this.y;
+      |}
+      |""".stripMargin)
+
+    assertEquals(lints(model, "redundant-this"), Vector.empty, model.lints.mkString("\n"))
+  }
+
+  test("a boxed value that a number is wanted of is unnecessary") {
+    val model = compile("Boxes" -> """
+      |package demo;
+      |
+      |public class Boxes {
+      |  static void take(int value) {}
+      |
+      |  int number;
+      |
+      |  int run(int x) {
+      |    number = Integer.valueOf(1);
+      |    int local = Integer.valueOf(2);
+      |    int sum = Integer.valueOf(3) + x;
+      |    take(Integer.valueOf(4));
+      |    return Integer.valueOf(5);
+      |  }
+      |}
+      |""".stripMargin)
+
+    val found = lints(model, "unnecessary-boxing")
+    assertEquals(found.size, 5, model.lints.mkString("\n"))
+  }
+
+  test("a boolean-to-string conditional is reported whichever way it branches") {
+    val model = compile("Texts" -> """
+      |package demo;
+      |
+      |public class Texts {
+      |  String forward(boolean flag) { return flag ? "true" : "false"; }
+      |  String backward(boolean flag) { return flag ? "false" : "true"; }
+      |  String other(boolean flag) { return flag ? "yes" : "no"; }
+      |}
+      |""".stripMargin)
+
+    assertEquals(
+      lints(model, "simplifiable-conditional").map(_.detail).sorted,
+      Vector(
+        "use Boolean.toString(!flag) instead of the conditional",
+        "use Boolean.toString(flag) instead of the conditional"
+      ).sorted,
+      model.lints.mkString("\n")
+    )
+  }
+
+  test("a trivial if returns the boolean of its condition") {
+    val model = compile("Trivial" -> """
+      |package demo;
+      |
+      |public class Trivial {
+      |  boolean both(int x) {
+      |    if (x > 0) return true; else return true;
+      |  }
+      |
+      |  boolean next(int x) {
+      |    if (x > 0) return true;
+      |    return false;
+      |  }
+      |
+      |  boolean other(int x) {
+      |    if (x > 0) return true;
+      |    return true;
+      |  }
+      |}
+      |""".stripMargin)
+
+    assertEquals(lints(model, "trivial-if").map(_.method), Vector("demo.Trivial.next"), model.lints.mkString("\n"))
+  }
+
+  test("a return is unnecessary only where the method returns nothing") {
+    val model = compile("Returns" -> """
+      |package demo;
+      |
+      |public class Returns {
+      |  int number() { return 1; }
+      |  String text() { return null; }
+      |  void nothing() { return; }
+      |  int lambda() { Runnable r = () -> { return; }; r.run(); return 1; }
+      |}
+      |""".stripMargin)
+
+    assertEquals(
+      lints(model, "unnecessary-return").map(_.method),
+      Vector("demo.Returns.nothing"),
+      model.lints.mkString("\n")
+    )
+  }
+
+  test("a null check that picks a default names the factory of the default") {
+    val model = compile("Defaults" -> """
+      |package demo;
+      |
+      |import java.util.ArrayList;
+      |import java.util.List;
+      |
+      |@org.jspecify.annotations.NullMarked
+      |public class Defaults {
+      |  static final String STATIC = "s";
+      |  String instance = "i";
+      |
+      |  String literal(String x) { return x != null ? x : "fallback"; }
+      |  List<String> created(List<String> x) { return x != null ? x : new ArrayList<>(); }
+      |  StringBuilder createdLang(StringBuilder x) { return x != null ? x : new StringBuilder(); }
+      |  String staticField(String x) { return x != null ? x : STATIC; }
+      |  String instanceField(String x) { return x != null ? x : instance; }
+      |  String qualified(String x) { return x != null ? x : this.instance; }
+      |  Class<?> klass(Class<?> x) { return x != null ? x : String.class; }
+      |  String required(String x) { return x != null ? x : java.util.Objects.requireNonNull(instance); }
+      |  String reversed(String x) { return null != x ? x : "fallback"; }
+      |  String guarded(String x) { if (x != null) return x; return "fallback"; }
+      |}
+      |""".stripMargin)
+
+    val details = lints(model, "null-default").map(_.detail)
+    assert(details.contains("""use Objects.requireNonNullElse(x, "fallback") instead of the null check"""), details)
+    assert(
+      details.contains("use Objects.requireNonNullElseGet(x, () -> new ArrayList<>()) instead of the null check"),
+      details
+    )
+    assert(
+      details.contains("use Objects.requireNonNullElseGet(x, () -> new StringBuilder()) instead of the null check"),
+      details
+    )
+    assert(details.contains("use Objects.requireNonNullElse(x, STATIC) instead of the null check"), details)
+    assert(details.contains("use Objects.requireNonNullElse(x, instance) instead of the null check"), details)
+    assert(
+      details.contains("use Objects.requireNonNullElseGet(x, () -> this.instance) instead of the null check"),
+      details
+    )
+    assert(details.contains("use Objects.requireNonNullElse(x, String.class) instead of the null check"), details)
+  }
+
+  test("a reflected member is checked through the arrays of class literals that name its signature") {
+    val model = compile("Reflected" -> """
+      |package demo;
+      |
+      |import java.lang.reflect.Field;
+      |import java.lang.reflect.Method;
+      |import java.util.Arrays;
+      |
+      |public class Reflected {
+      |  public int value;
+      |
+      |  public void target(int number, String text) {}
+      |  public void varargs(int number, String... texts) {}
+      |
+      |  Method literal() throws Exception {
+      |    return Reflected.class.getMethod("target", int.class, String.class);
+      |  }
+      |
+      |  Method primitives() throws Exception {
+      |    return Reflected.class.getMethod("target", Integer.class, String.class);
+      |  }
+      |
+      |  Method wrong() throws Exception {
+      |    return Reflected.class.getMethod("target", String.class, int.class);
+      |  }
+      |
+      |  Method arrayed() throws Exception {
+      |    Class<?>[] types = new Class<?>[] { int.class, String.class };
+      |    return Reflected.class.getMethod("target", types);
+      |  }
+      |
+      |  Method copied() throws Exception {
+      |    Class<?>[] types = new Class<?>[] { int.class, String.class };
+      |    return Reflected.class.getMethod("target", Arrays.copyOf(types, 2));
+      |  }
+      |
+      |  Method sized() throws Exception {
+      |    Class<?>[] types = new Class<?>[2];
+      |    types[0] = int.class;
+      |    types[1] = String.class;
+      |    return Reflected.class.getMethod("target", types);
+      |  }
+      |
+      |  Method helper() throws Exception {
+      |    return Reflected.class.getMethod("target", signature());
+      |  }
+      |
+      |  Method broken() throws Exception {
+      |    return Reflected.class.getMethod("target", wrongSignature());
+      |  }
+      |
+      |  Method parenthesized() throws Exception {
+      |    Class<?>[] types = new Class<?>[] { int.class, String.class };
+      |    return Reflected.class.getMethod("target", (types));
+      |  }
+      |
+      |  Method counted() throws Exception {
+      |    return Reflected.class.getMethod("target", countedSignature());
+      |  }
+      |
+      |  Method fromUnsupported() throws Exception {
+      |    return Reflected.class.getMethod("target", unsupported(1));
+      |  }
+      |
+      |  Method fromAssignment() throws Exception {
+      |    return Reflected.class.getMethod("target", reassigned(1));
+      |  }
+      |
+      |  Method fromIncrement() throws Exception {
+      |    return Reflected.class.getMethod("target", incremented(1));
+      |  }
+      |
+      |  Method fromBranch() throws Exception {
+      |    return Reflected.class.getMethod("target", branched(1));
+      |  }
+      |
+      |  Method fromOutOfBounds() throws Exception {
+      |    return Reflected.class.getMethod("target", outOfBounds());
+      |  }
+      |
+      |  Method fromCast() throws Exception {
+      |    return Reflected.class.getMethod("target", castSignature((Class<?>) null));
+      |  }
+      |
+      |  Method fromGrid() throws Exception {
+      |    Class<?>[][] grid = new Class<?>[1][2];
+      |    return Reflected.class.getMethod("target", grid[0]);
+      |  }
+      |
+      |  Method fromRead() throws Exception {
+      |    return Reflected.class.getMethod("target", read());
+      |  }
+      |
+      |  static Class<?>[] read() {
+      |    Class<?>[] types = new Class<?>[] { int.class, String.class };
+      |    Class<?> first = types[0];
+      |    Class<?> missing = types[3];
+      |    return types;
+      |  }
+      |
+      |  static Class<?>[] signature() {
+      |    Class<?>[] types = new Class<?>[2];
+      |    types[0] = int.class;
+      |    types[1] = String.class;
+      |    return types;
+      |  }
+      |
+      |  static Class<?>[] countedSignature() {
+      |    Class<?>[] types = new Class<?>[1 + 1];
+      |    types[0] = int.class;
+      |    types[1] = String.class;
+      |    return types;
+      |  }
+      |
+      |  static Class<?>[] wrongSignature() {
+      |    Class<?>[] source = new Class<?>[] { int.class };
+      |    Class<?>[] target = new Class<?>[2];
+      |    System.arraycopy(source, 0, target, 0, 5);
+      |    return target;
+      |  }
+      |
+      |  static Class<?>[] outOfBounds() {
+      |    Class<?>[] target = new Class<?>[1];
+      |    target[5] = int.class;
+      |    return target;
+      |  }
+      |
+      |  static Class<?>[] unsupported(int depth) {
+      |    Class<?>[] types = new Class<?>[1];
+      |    types[0] = (Class<?>) null;
+      |    return types;
+      |  }
+      |
+      |  static Class<?>[] reassigned(int depth) {
+      |    Class<?>[] types = new Class<?>[1];
+      |    int count = depth;
+      |    count = 2;
+      |    return types;
+      |  }
+      |
+      |  static Class<?>[] incremented(int depth) {
+      |    Class<?>[] types = new Class<?>[1];
+      |    int count = depth;
+      |    count++;
+      |    return types;
+      |  }
+      |
+      |  static Class<?>[] branched(int depth) {
+      |    Class<?>[] types = new Class<?>[1];
+      |    if (depth > 0) { types[0] = int.class; }
+      |    return types;
+      |  }
+      |
+      |  static Class<?>[] castSignature(Class<?> type) {
+      |    Class<?>[] types = new Class<?>[1];
+      |    types[0] = type;
+      |    return types;
+      |  }
+      |
+      |  Method varargsCall() throws Exception {
+      |    Method method = Reflected.class.getMethod("varargs", int.class, String[].class);
+      |    method.invoke(this, 1, "a", "b");
+      |    return method;
+      |  }
+      |
+      |  Field field() throws Exception {
+      |    return Reflected.class.getField("value");
+      |  }
+      |
+      |  Field missingField(String name) throws Exception {
+      |    return Reflected.class.getField(name);
+      |  }
+      |
+      |  Method missingName(String name) throws Exception {
+      |    return Reflected.class.getMethod(name, int.class);
+      |  }
+      |
+      |  Method nullType() throws Exception {
+      |    return Reflected.class.getMethod("target", null);
+      |  }
+      |
+      |  void invoking(Reflected other) throws Exception {
+      |    Method method = Reflected.class.getMethod("target", int.class, String.class);
+      |    method.invoke(other, 1, "x");
+      |    method.invoke(other, "x", 1);
+      |    method.invoke(other, null, null);
+      |    method.invoke(other, Integer.valueOf(1), "x");
+      |  }
+      |
+      |  public Reflected(int value) { this.value = value; }
+      |
+      |  public void boxed(Integer number) {}
+      |
+      |  Method declared() throws Exception {
+      |    return Reflected.class.getDeclaredMethod("target", int.class, String.class);
+      |  }
+      |
+      |  Object constructed() throws Exception {
+      |    java.lang.reflect.Constructor<?> constructor = Reflected.class.getConstructor(int.class);
+      |    return constructor.newInstance("x");
+      |  }
+      |
+      |  void boxedArgument(Method method) throws Exception {
+      |    Method boxed = Reflected.class.getMethod("boxed", Integer.class);
+      |    boxed.invoke(this, 1);
+      |  }
+      |
+      |  void wrapped(Method base) throws Exception {
+      |    Method method = (Method) ((Object) base);
+      |    method.invoke(this, 1, "x");
+      |  }
+      |
+      |  Method selected(boolean flag) throws Exception {
+      |    Method first = Reflected.class.getMethod("target", int.class, String.class);
+      |    Method second = Reflected.class.getMethod("target", int.class, String.class);
+      |    Method chosen = flag ? first : second;
+      |    return chosen;
+      |  }
+      |
+      |  Method arrayedParameter() throws Exception {
+      |    return Reflected.class.getMethod("target", int.class, String[].class);
+      |  }
+      |
+      |  Object magic(java.awt.Component component) {
+      |    return new java.awt.event.KeyEvent(component, 0, 0L, 4, 0);
+      |  }
+      |}
+      |""".stripMargin)
+
+    assertEquals(
+      lints(model, "reflection-member").map(_.detail),
+      Vector.fill(2)("the reflected member getMethod does not name a member of demo.Reflected"),
+      model.lints.mkString("\n")
+    )
+    assert(
+      lints(model, "reflection-invocation").map(_.detail).contains(
+        "the reflective call passes java.lang.String where target requires int"
+      ),
+      model.lints.mkString("\n")
+    )
+    assertEquals(lints(model, "magic-constant").size, 1, model.lints.mkString("\n"))
+  }
+
+  test("a field assigned once by every constructor can be final, whatever the constructor branches on") {
+    val model = compile("Built" -> """
+      |package demo;
+      |
+      |import java.util.List;
+      |
+      |public class Built {
+      |  private int value;
+      |  private String text;
+      |
+      |  static final boolean T = true;
+      |  static final boolean F = false;
+      |  static final int A = 1;
+      |  static final int B = 2;
+      |  static final long L = 3L;
+      |  static final short S = 4;
+      |  static final byte Y = 5;
+      |  static final char C = 'a';
+      |  static final String TEXT = "t";
+      |
+      |  static boolean flagLess(int value) { return value < 0; }
+      |  static boolean check() { return true; }
+      |
+      |  public Built(int value, boolean flag, List<String> texts, AutoCloseable closeable) throws Exception {
+      |    this.value = value;
+      |    this.text = "";
+      |    if (T && F) { this.text = "both"; }
+      |    if (T || F) { this.text = "either"; }
+      |    if (T ^ F) { this.text = "one"; }
+      |    if (T == F) { this.text = "same"; }
+      |    if (T != F) { this.text = "different"; }
+      |    if (A == B) { this.text = "equal"; }
+      |    if (A != B) { this.text = "unequal"; }
+      |    if (A <= B) { this.text = "less"; }
+      |    if (A >= B) { this.text = "greater"; }
+      |    if ((A << B) != 0) { this.text = "shifted"; }
+      |    if (L == 1) { this.text = "wide"; }
+      |    if (S == 1) { this.text = "small"; }
+      |    if (Y == 1) { this.text = "tiny"; }
+      |    if (C == 1) { this.text = "letter"; }
+      |    if (TEXT == "x") { this.text = "constant"; }
+      |    if (Built.class != null) { this.text = "class"; }
+      |    if (!flagLess(value)) { this.text = "negated"; }
+      |    if (value > 0 && T) { this.text = "and"; }
+      |    if (value > 0 || F) { this.text = "or"; }
+      |    if (T ? flagLess(value) : F) { this.text = "choice"; }
+      |    if (A < B) { this.text = "lt"; }
+      |    if (A > B) { this.text = "gt"; }
+      |    if (check()) { this.text = "call"; }
+      |    if (T && F) { this.value = 3; }
+      |    this.text = switch (value) {
+      |      case 1 -> "one";
+      |      default -> { yield "many"; }
+      |    };
+      |    this.text = switch (value) {
+      |      case 1: yield "one";
+      |      default: yield "many";
+      |    };
+      |    this.value = flag ? 1 : 2;
+      |    this.value = !flag ? 1 : 2;
+      |    this.value = -value;
+      |    this.value = (int) 1L;
+      |    int blank;
+      |    int local = value;
+      |    while (flag) { this.text = "loop"; break; }
+      |    do { this.text = "do"; continue; } while (flag);
+      |    for (int i = 0; i < 2; i++) { this.text = "for"; }
+      |    labelled: { this.text = "label"; break labelled; }
+      |    synchronized (this) { this.text = "sync"; }
+      |    if (flag) { this.text = "no else"; }
+      |    try (closeable) { this.text = "opened"; }
+      |    for (String t : texts) {
+      |      if (t == null) return;
+      |      if (t.isEmpty()) break;
+      |      Runnable r = () -> {};
+      |      class Nested { int f() { return 1; } }
+      |      int y = switch (t) {
+      |        default -> { yield 1; }
+      |      };
+      |      outer: for (String u : texts) { if (u == null) continue outer; }
+      |      inner: for (String u : texts) { if (u == null) break inner; }
+      |      this.text = t;
+      |    }
+      |  }
+      |
+      |  static class Simple {
+      |    private int count;
+      |    Simple(int count) { this.count = count; }
+      |  }
+      |
+      |  static class Twice {
+      |    private int count;
+      |    Twice(int count) { this.count = count; this.count = count + 1; }
+      |  }
+      |
+      |  static class Throws {
+      |    private int count;
+      |    Throws(int count) {
+      |      this.count = count;
+      |      try { this.count = count; } finally { throw new IllegalStateException(); }
+      |    }
+      |  }
+      |}
+      |""".stripMargin)
+
+    val details = lints(model, "can-be-final").map(_.detail)
+    assert(details.contains("the field count can be final"), details)
+    assert(!details.exists(_.contains("text")), details)
+    assert(!details.exists(_.contains("Twice")), details)
+  }
+
+  test("the construction of a type is the guard of its constructor, and the factory that validates it") {
+    val model = compile("Guarded" -> """
+      |package demo;
+      |
+      |import java.util.Objects;
+      |import java.util.Optional;
+      |
+      |public final class Guarded {
+      |  private final String name;
+      |  private final int size;
+      |
+      |  public Guarded(String name, int size) {
+      |    if (name == null || size < 0) throw new IllegalArgumentException();
+      |    this.name = Objects.requireNonNull(name);
+      |    this.size = size;
+      |  }
+      |
+      |  private Guarded() {
+      |    this("x", 1);
+      |  }
+      |
+      |  public static Optional<Guarded> of(String name, int size) {
+      |    return Optional.of(new Guarded(name, size));
+      |  }
+      |
+      |  public static Optional<String> label() {
+      |    return Optional.of("label");
+      |  }
+      |
+      |  public static int positive(int value) {
+      |    if (value <= 0) throw new IllegalArgumentException();
+      |    return value;
+      |  }
+      |
+      |  public static String text(Optional<?> value) {
+      |    Objects.requireNonNull(value);
+      |    return value.toString();
+      |  }
+      |}
+      |""".stripMargin)
+
+    val construction = model.constructions.find(_.owner == "demo.Guarded")
+    assert(construction.isDefined, model.constructions)
+    assert(construction.get.guard != Model.Guard.Known(true), construction)
+    assert(construction.get.factories.contains("Guarded.of"), construction)
+
+    val methods = model.preconditions.map(_.method)
+    assert(methods.exists(_.contains("positive")), methods)
+    assert(model.preconditions.forall(_.guard != Model.Guard.Unknown), model.preconditions)
+  }
+
+  test("nullness flows through every kind of statement to the checks that read it") {
+    val model = compile("Sink" -> """
+      |package demo;
+      |
+      |import java.util.ArrayList;
+      |import java.util.List;
+      |import java.util.Objects;
+      |import java.util.Optional;
+      |
+      |@org.jspecify.annotations.NullMarked
+      |public class Sink {
+      |  private int count;
+      |  private String name = "sink";
+      |  private static final int LIMIT = 10;
+      |  private final List<String> items = new ArrayList<>();
+      |
+      |  static { System.out.println("static"); }
+      |  { count = 0; }
+      |
+      |  public Sink() {}
+      |  public Sink(int count) { this.count = count; }
+      |
+      |  public int run(int[] values, List<String> texts) throws Exception {
+      |    int sum = 0;
+      |    for (int i = 0; i < values.length; i++) { sum += values[i]; }
+      |    for (int value : values) { if (value > 0) continue; sum -= value; }
+      |    while (sum > LIMIT) { sum--; }
+      |    do { sum++; } while (sum < 0);
+      |    try { sum += Integer.parseInt(name); }
+      |    catch (NumberFormatException failure) { sum = -1; }
+      |    finally { count++; }
+      |    switch (sum) {
+      |      case 1: sum = 2; break;
+      |      default: sum = 0;
+      |    }
+      |    switch (sum) {
+      |      case 2 -> sum = 3;
+      |      default -> sum = 4;
+      |    }
+      |    int chosen = switch (sum) {
+      |      case 1 -> 10;
+      |      case 2 -> { yield 20; }
+      |      default -> 0;
+      |    };
+      |    final int shown = sum;
+      |    Runnable task = () -> System.out.println(shown);
+      |    task.run();
+      |    texts.forEach(text -> items.add(text));
+      |    String joined = String.join(",", items);
+      |    sum += joined.length() + chosen;
+      |    Object any = values;
+      |    if (any instanceof int[] numbers && numbers.length > 0) { sum += numbers[0]; }
+      |    Integer boxed = sum;
+      |    int unboxed = boxed;
+      |    sum = unboxed + (boxed == null ? 0 : 1);
+      |    sum += Objects.requireNonNullElse(name, "none").length();
+      |    sum += Objects.isNull(texts) ? 0 : 1;
+      |    sum += Objects.nonNull(name) ? 1 : 0;
+      |    int[][] grid = new int[2][3];
+      |    grid[1][2] = sum;
+      |    int[] copy = new int[] { sum, 1 };
+      |    int[][] nested = { { sum }, { 2, 3 } };
+      |    sum += grid[1][2] + copy[0] + nested[0][0];
+      |    String text = sum > 0 ? "positive" : "negative";
+      |    sum += text.length();
+      |    sum += (int) (long) sum;
+      |    char letter = 'a';
+      |    float ratio = 1.5f;
+      |    double precise = 2.5;
+      |    boolean isText = any instanceof String;
+      |    sum += letter + (int) ratio + (int) precise + (isText ? 1 : 0);
+      |    if (null == texts) { sum = 1; }
+      |    synchronized (this) { sum++; }
+      |    assert sum >= 0 : "negative";
+      |    outer:
+      |    for (int i = 0; i < 3; i++) {
+      |      for (int j = 0; j < 3; j++) {
+      |        if (j == i) continue outer;
+      |        if (j > i) break outer;
+      |      }
+      |    }
+      |    try (java.io.StringReader reader = new java.io.StringReader(text)) {
+      |      sum += reader.read();
+      |    } catch (java.io.IOException | IllegalStateException failure) {
+      |      sum = -2;
+      |    }
+      |    java.util.function.Function<String, Integer> parse = Integer::parseInt;
+      |    sum += parse.apply("1");
+      |    java.util.function.IntUnaryOperator twice = v -> { return v * 2; };
+      |    sum = twice.applyAsInt(sum);
+      |    int[] stored = new int[2];
+      |    stored[0] = sum;
+      |    sum = Math.max(sum, stored[0]);
+      |    this.count = sum;
+      |    this.count += sum;
+      |    this.count++;
+      |    String maybe = sum > 0 ? name : null;
+      |    if (maybe == null) { sum = 0; }
+      |    while (true) { if (sum < 0) break; sum--; }
+      |    for (;;) { break; }
+      |    java.util.Queue<String> queue = new java.util.ArrayDeque<>();
+      |    String head = queue.peek();
+      |    sum += Optional.of(name).orElse("x").length() + (head == null ? 0 : 1);
+      |    sum += items.stream().map(String::trim).collect(java.util.stream.Collectors.joining(",")).length();
+      |    @org.jspecify.annotations.Nullable String local = null;
+      |    @org.jspecify.annotations.Nullable String unknown = System.getProperty("x");
+      |    sum += (local == null ? 0 : 1) + (unknown == null ? 0 : 1);
+      |    int flipped = ~sum;
+      |    int plus = +sum;
+      |    int negated = -sum;
+      |    int anded = 1 & 3;
+      |    sum += flipped + plus + negated + anded;
+      |    return sum;
+      |  }
+      |
+      |  static <T> T pick(T[] values) { return values[0]; }
+      |  static <T> T choose(List<? extends T> values) { return values.get(0); }
+      |  static <T> T pair(List<T> values) { return values.get(0); }
+      |  static <T> T identity(T value) { return value; }
+      |
+      |  String usePick(String[] values) { return pick(values); }
+      |  String useChoose(List<String> values) { return choose(values); }
+      |  Object usePair(List<?> values) { return pair(values); }
+      |  String useIdentity(String value) { return identity(value); }
+      |  String useMember() { return identity(this.name); }
+      |  int useSum(int value) { return identity(value + 1); }
+      |
+      |  static class QueueReader extends java.util.ArrayDeque<String> {
+      |    String head() { return peek(); }
+      |  }
+      |
+      |  public void compound(int delta) {
+      |    count += delta;
+      |    count -= 1;
+      |    count *= 2;
+      |    count %= 7;
+      |    count <<= 1;
+      |    count >>= 1;
+      |    count >>>= 1;
+      |    count &= 3;
+      |    count |= 4;
+      |    count ^= 5;
+      |    count++;
+      |    --count;
+      |  }
+      |
+      |  public String chained(List<String> texts) {
+      |    return texts.stream().filter(t -> !t.isEmpty()).map(String::trim).sorted().findFirst().orElse("none");
+      |  }
+      |
+      |  public int constants() {
+      |    int a = 1 + 2;
+      |    int b = 5 - 2;
+      |    int c = 2 * 3;
+      |    int d = 6 / 2;
+      |    int e = 7 % 2;
+      |    boolean f = 1 < 2;
+      |    boolean g = 1 <= 2;
+      |    boolean h = 1 > 2;
+      |    boolean i = 1 >= 2;
+      |    boolean j = 1 == 2;
+      |    boolean k = 1 != 2;
+      |    return a + b + c + d + e + (f ? 1 : 0) + (g ? 1 : 0) + (h ? 1 : 0) + (i ? 1 : 0) + (j ? 1 : 0) + (k ? 1 : 0);
+      |  }
+      |}
+      |""".stripMargin)
+
+    assertEquals(
+      lints(model, "constant-value").map(lint => lint.method -> lint.detail).sorted,
+      Vector(
+        "demo.Sink.run" -> "requireNonNullElse returns name, as the value is not nullable",
+        "demo.Sink.run" -> "the condition is always true, as the value is null"
+      ),
+      model.lints.mkString("\n")
+    )
+    assertEquals(
+      Vector("nullable-return", "nullable-use").flatMap(id => lints(model, id).map(_.method)),
+      Vector("demo.Sink.QueueReader.head", "demo.Sink.QueueReader.head"),
+      model.lints.mkString("\n")
+    )
+  }
+
+  test("an optional checked in each kind of branch is reported with the getter it calls") {
+    val model = compile("Optionals" -> """
+      |package demo;
+      |
+      |import java.util.Optional;
+      |
+      |public class Optionals {
+      |  int conditional(Optional<String> value) {
+      |    return value.isPresent() ? value.get().length() : 0;
+      |  }
+      |
+      |  int inverted(Optional<String> value) {
+      |    if (value.isEmpty()) { return 0; } else { return value.get().length(); }
+      |  }
+      |
+      |  int guardedElse(Optional<String> value) {
+      |    if (value.isPresent()) { return 1; } else { return value.get().length(); }
+      |  }
+      |
+      |  int disjunction(Optional<String> value) {
+      |    return value.isPresent() || value.get().isEmpty() ? 1 : 0;
+      |  }
+      |
+      |  int otherMethod(Optional<String> value) {
+      |    if (value.isPresent()) { value.orElse("x"); }
+      |    return value.get().length();
+      |  }
+      |
+      |  int earlyExit(Optional<String> value, boolean flag) {
+      |    if (!value.isPresent()) {
+      |      if (flag) { return 0; } else { return 1; }
+      |    }
+      |    return value.get().length();
+      |  }
+      |}
+      |""".stripMargin)
+
+    val found = lints(model, "optional-is-present")
+    assertEquals(found.size, 2, model.lints.mkString("\n"))
+    assert(lints(model, "optional-get").nonEmpty, model.lints.mkString("\n"))
+  }
+
+  test("a resource that the code opens and never closes is reported, one it closes or hands on is not") {
+    val model = compile("Resources" -> """
+      |package demo;
+      |
+      |import java.util.concurrent.Executors;
+      |
+      |public class Resources {
+      |  static class Res implements AutoCloseable {
+      |    public void close() {}
+      |  }
+      |
+      |  private Res held = new Res();
+      |
+      |  static Res open() { return new Res(); }
+      |
+      |  void consume(AutoCloseable resource) {}
+      |
+      |  void run(boolean flag) throws Exception {
+      |    Res escaped = open();
+      |    consume(escaped);
+      |    Res closed = open();
+      |    closed.close();
+      |    Res conditional = flag ? open() : open();
+      |    Res qualified = open();
+      |    this.held = qualified;
+      |    Res member = this.held;
+      |    member.close();
+      |    Res later = open();
+      |    try (later) {}
+      |    Res indexed = open();
+      |    AutoCloseable[] all = new AutoCloseable[] { indexed };
+      |    AutoCloseable executor = Executors.newSingleThreadExecutor();
+      |    executor.close();
+      |  }
+      |}
+      |""".stripMargin)
+
+    assertEquals(lints(model, "auto-closeable-resource").size, 1, model.lints.mkString("\n"))
+  }
+
+  test("the turns of a loop are read for the work they repeat") {
+    val model = compile("Loops" -> """
+      |package demo;
+      |
+      |import java.util.ArrayList;
+      |import java.util.List;
+      |
+      |public class Loops {
+      |  void text(List<String> values) {
+      |    String built = "";
+      |    for (String value : values) {
+      |      built += value;
+      |      built = built + value;
+      |    }
+      |  }
+      |
+      |  void sizes(List<String> values, String[] array) {
+      |    for (String value : values) {
+      |      values.size();
+      |      int length = array.length;
+      |    }
+      |    int i = 0;
+      |    while (values.size() > 0) {
+      |      values.size();
+      |      values.remove(0);
+      |    }
+      |    for (int j = 0; j < values.size() && j < 10; j++) {
+      |      values.get(j);
+      |    }
+      |    while (i < values.iterator().hashCode()) {
+      |      i++;
+      |    }
+      |  }
+      |
+      |  void nested(List<String> values) {
+      |    for (String value : values) {
+      |      for (String other : values) {
+      |        value.length();
+      |      }
+      |    }
+      |    for (String value : values) {
+      |      int i = 0;
+      |      while (i < values.size()) { i++; }
+      |    }
+      |    for (String value : values) {
+      |      do { value.length(); } while (value.isEmpty());
+      |    }
+      |    for (String value : (values)) {
+      |      value.length();
+      |    }
+      |  }
+      |
+      |  int search(List<String> values, String wanted) {
+      |    for (String value : values) {
+      |      if (value.equals(wanted)) return 1;
+      |    }
+      |    while (values.size() > 0) { values.contains(wanted); values.remove(0); }
+      |    return -1;
+      |  }
+      |
+      |  <T extends List<String>> void searchable(T values, String wanted) {
+      |    for (String value : values) {
+      |      values.contains(wanted);
+      |    }
+      |  }
+      |
+      |  static class Counted extends ArrayList<String> {
+      |    int count() {
+      |      int total = 0;
+      |      while (!isEmpty()) {
+      |        total += size();
+      |        remove(0);
+      |      }
+      |      return total;
+      |    }
+      |  }
+      |}
+      |""".stripMargin)
+
+    val found = lints(model, "list-search-in-loop")
+    assertEquals(found.size, 1, model.lints.mkString("\n"))
+    assertEquals(lints(model, "nested-loop-over-same-collection").size, 2, model.lints.mkString("\n"))
+    assert(lints(model, "string-concatenation-in-loop").nonEmpty, model.lints.mkString("\n"))
+    assert(lints(model, "collection-size-in-loop").nonEmpty, model.lints.mkString("\n"))
+  }
+
+  test("a doc comment scanner reads a text block and a line comment at the end of the file") {
+    val source =
+      "package demo;\n" +
+        "\n" +
+        "/** The type. */\n" +
+        "public class Docs {\n" +
+        "  String text = \"\"\"\n" +
+        "    a \\\\ backslash and /** not a doc comment */\n" +
+        "    \"\"\";\n" +
+        "}\n" +
+        "// no newline after this comment"
+    val model = compile("Docs" -> source)
+
+    assertEquals(lints(model, "dangling-doc-comment"), Vector.empty, model.lints.mkString("\n"))
   }
 }
