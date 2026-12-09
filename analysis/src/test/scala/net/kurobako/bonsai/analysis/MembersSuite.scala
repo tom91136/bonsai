@@ -1098,11 +1098,12 @@ class MembersSuite extends AnalysisSuite {
       "Worker.scala" -> "class Worker { def run: Int = Tools.helper + Tools.plain; def make: Int = 7 }"
     ))
     val nested = Structures.nestedTypes(result.structures, result.graph)
-    val hosts = (Structures.satellites(result.structures, result.graph, Map.empty, nested) ++
-      Members.placement(result.members, result.graph, result.reach))
-      .flatMap(_.move)
-      .collect { case Moves.Move.Nest(node, host, _) => node -> host }
-      .toMap
+    val hosts  =
+      (Structures.satellites(result.structures, result.graph, Map.empty, nested) ++
+        Members.placement(result.members, result.graph, result.reach))
+        .flatMap(_.move)
+        .collect { case Moves.Move.Nest(node, host, _) => node -> host }
+        .toMap
     def cyclic(start: String): Boolean = {
       @annotation.tailrec
       def go(at: String, seen: Set[String]): Boolean =

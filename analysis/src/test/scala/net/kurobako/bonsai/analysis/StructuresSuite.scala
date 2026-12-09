@@ -1343,6 +1343,14 @@ class StructuresSuite extends AnalysisSuite {
     )
   }
 
+  test("on a loop of moves the largest type yields, whatever the length of the loop") {
+    val size = Map("A" -> 3, "B" -> 5, "C" -> 4, "D" -> 1, "E" -> 2)
+    val rank = (node: String) => (size(node), node)
+    assertEquals(Structures.looping(Map("A" -> "B", "B" -> "C", "C" -> "A", "D" -> "A"), rank), Set("B"))
+    assertEquals(Structures.looping(Map("D" -> "E", "E" -> "D"), rank), Set("E"))
+    assertEquals(Structures.looping(Map("D" -> "E", "E" -> "A"), rank), Set.empty[String])
+  }
+
   test("a satellite exposed by a member move is reported with the move it follows") {
     val found = placed(Seq(
       "Tools.scala" ->

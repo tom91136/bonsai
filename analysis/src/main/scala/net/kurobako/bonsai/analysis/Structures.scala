@@ -486,13 +486,9 @@ object Structures {
     // A hint for a type with two users is where it belongs too, so a move that would undo it is resolved like a pair.
     def homed(move: Candidate): Option[String] =
       move.host.orElse(Option.when(move.safe.size == 1 && hostable(nodes(move.node))(move.safe.head))(move.safe.head))
-    val hostOf  = moves.map(move => move.node -> homed(move)).toMap
-    val offered = moves.filterNot(move =>
-      homed(move).exists(host =>
-        hostOf.get(host).contains(Some(move.node)) &&
-          Ordering[(Int, String)].gt((model.extents(move.node), move.node), (model.extents(host), host))
-      )
-    )
+    val yielding =
+      looping(moves.flatMap(move => homed(move).map(move.node -> _)).toMap, node => (model.extents(node), node))
+    val offered = moves.filterNot(move => yielding(move.node))
     // A host that moves keeps its own finding: the two-user hint names where a type belongs without owning the round.
     val moved   = offered.collect { case Candidate(_, _, Some(host), false, _) => host }.toSet
     val staying = offered.filter(candidate => candidate.entry || !moved(candidate.node))
@@ -529,6 +525,15 @@ object Structures {
       else finding.map(found => Moves.Offered(found, placed.map(host => Moves.Move.Nest(move.node, host))))
     }
   }
+
+  // The types whose move would close a loop of the moves of one round, `homes` mapping each type to its host: on each
+  // loop the largest by `rank` yields.
+  private[analysis] def looping(homes: Map[String, String], rank: String => (Int, String)): Set[String] =
+    homes.keySet.filter { node =>
+      val path = Iterator.iterate(homes.get(node))(_.flatMap(host => homes.get(host))).take(homes.size).flatten.toVector
+      path.contains(node) &&
+      path.takeWhile(_ != node).forall(other => Ordering[(Int, String)].gt(rank(node), rank(other)))
+    }
 
   // The types each type already holds that only its file uses and that are no case of a sealed type declared in it,
   // which leave room for fewer satellites.
