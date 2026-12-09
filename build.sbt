@@ -173,6 +173,8 @@ lazy val coverageSettings = Seq(
   // sbt 2 restores only the class directory of a cached compile, so the measurements must live inside it
   coverageDataDir := (Compile / classDirectory).value / "scoverage",
   Compile / packageBin / mappings ~= (_.filterNot(_._2.startsWith("scoverage/"))),
+  coverageMinimumStmtTotal := 95,
+  coverageFailOnMinimum    := true,
   scalacOptions += "-Wconf:msg=Skipping coverage instrumentation:i"
 )
 
