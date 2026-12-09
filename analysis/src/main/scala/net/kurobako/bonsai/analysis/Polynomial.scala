@@ -1,7 +1,7 @@
 package net.kurobako.bonsai.analysis
 
 import java.nio.charset.StandardCharsets.UTF_8
-import java.security.MessageDigest
+import net.kurobako.bonsai.collections.*
 import scala.annotation.targetName
 
 /** Exponential polynomials with natural coefficients over uninterpreted atoms, kept in a canonical form.
@@ -62,7 +62,7 @@ object Polynomial {
   private def opaque(identity: String): Polynomial = atom(s"<${digest(identity)}>")
 
   private def digest(text: String): String =
-    java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(UTF_8)))
+    Recorded.digest(text.getBytes(UTF_8))
 
   private def keyed(factor: Factor): String = factor match {
     case Factor.Named(_, name)        => name

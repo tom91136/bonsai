@@ -1,7 +1,7 @@
 package net.kurobako.bonsai.analysis
 
 import java.nio.charset.StandardCharsets.UTF_8
-import java.security.MessageDigest
+import net.kurobako.bonsai.collections.*
 import net.kurobako.bonsai.java.*
 import scala.annotation.tailrec
 import scala.collection.mutable
@@ -26,7 +26,7 @@ object Finding {
     scan(0)
     out.toString
   }
-  private val IdBytes = 5
+  private val IdDigits = 10
 
   object Rule {
     private val declared = mutable.ArrayBuffer.empty[Rule]
@@ -252,8 +252,7 @@ case class Finding(
   lazy val id: String = {
     val words = Finding.numberless(detail)
     val text  = s"${rule.id}\t${node.name}\t${node.source}\t$words"
-    MessageDigest.getInstance("SHA-256").digest(text.getBytes(UTF_8)).take(Finding.IdBytes)
-      .map(byte => f"$byte%02x").mkString
+    Recorded.digest(text.getBytes(UTF_8)).take(Finding.IdDigits)
   }
 
   /** Records the finding in a baseline, which matches it by `Finding.positionless`. */

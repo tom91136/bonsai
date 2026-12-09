@@ -2,10 +2,10 @@ package net.kurobako.bonsai.analysis
 
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import net.kurobako.bonsai.collections.*
 import scala.util.Using
 
 object CLI {
@@ -416,6 +416,6 @@ object CLI {
       Node(name, module, scope, source, line = 1, generated = false, exported = false, outer = None)
 
     private def digest(source: Output): String =
-      MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(source.path)).map("%02x".format(_)).mkString
+      Recorded.digest(Files.readAllBytes(source.path))
   }
 }
