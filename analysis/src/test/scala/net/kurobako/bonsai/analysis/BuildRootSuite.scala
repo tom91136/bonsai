@@ -6,7 +6,7 @@ import java.nio.file.Files
 import net.kurobako.bonsai.testing.*
 
 class BuildRootSuite extends AnalysisSuite {
-  override def munitTimeout: scala.concurrent.duration.Duration = scala.concurrent.duration.Duration(2, "min")
+  override def munitTimeout: scala.concurrent.duration.Duration = Timeout(scala.concurrent.duration.Duration(2, "min"))
 
   private def source(owner: String): String =
     s"""object $owner {

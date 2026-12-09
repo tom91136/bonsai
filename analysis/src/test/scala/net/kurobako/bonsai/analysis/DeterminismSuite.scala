@@ -5,7 +5,7 @@ import java.nio.file.Path
 import net.kurobako.bonsai.testing.*
 
 class DeterminismSuite extends AnalysisSuite {
-  override def munitTimeout: scala.concurrent.duration.Duration = scala.concurrent.duration.Duration(2, "min")
+  override def munitTimeout: scala.concurrent.duration.Duration = Timeout(scala.concurrent.duration.Duration(2, "min"))
 
   private def record(kind: String, fields: String*): String = (kind +: fields).mkString("\t")
 

@@ -1,12 +1,13 @@
 package net.kurobako.bonsai.analysis
 
 import net.kurobako.bonsai.collections.*
+import net.kurobako.bonsai.testing.*
 import scala.concurrent.duration.*
 
 /** Equivalent Scala and Java code has the same cost, and so is a copy in both languages or in neither. */
 class CloneScaleSuite extends AnalysisSuite {
 
-  override val munitTimeout: Duration = 3.minutes
+  override val munitTimeout: Duration = Timeout(3.minutes)
 
   private case class Equivalent(name: String, scala: String, java: String, cost: Int)
 

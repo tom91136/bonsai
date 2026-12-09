@@ -11,7 +11,7 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 class ReuseSuite extends AnalysisSuite {
-  override def munitTimeout: scala.concurrent.duration.Duration = scala.concurrent.duration.Duration(2, "min")
+  override def munitTimeout: scala.concurrent.duration.Duration = Timeout(scala.concurrent.duration.Duration(2, "min"))
 
   private val Marker = "bonsai: inputs unchanged, report reused"
 

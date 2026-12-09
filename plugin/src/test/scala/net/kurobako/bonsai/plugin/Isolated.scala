@@ -28,8 +28,15 @@ object Isolated {
       }
       .map(_.toUri.toURL)
 
+  // The coverage runtime keeps state for each thread, which would hold a compiler's loader that defined it.
+  private val coverage = new ClassLoader(ClassLoader.getPlatformClassLoader) {
+    override def findClass(name: String): Class[?] =
+      if (name.startsWith("scala.runtime.coverage.")) classOf[Isolated].getClassLoader.loadClass(name)
+      else super.findClass(name)
+  }
+
   def apply(): Isolated = {
-    val loader = URLClassLoader(entries, ClassLoader.getPlatformClassLoader)
+    val loader = URLClassLoader(entries, coverage)
     require(
       Try(loader.loadClass("net.kurobako.bonsai.plugin.BonsaiPlugin")).isFailure,
       "the compiler's loader must not reach the plugin"

@@ -1,6 +1,7 @@
 addSbtPlugin("ch.epfl.scala"      % "sbt-scalafix"  % Versions.scalafix)
 addSbtPlugin("org.scalameta"      % "sbt-scalafmt"  % "2.6.2")
 addSbtPlugin("io.stryker-mutator" % "sbt-stryker4s" % "1.1.1")
+addSbtPlugin("org.scoverage"      % "sbt-scoverage" % "2.4.4")
 
 // The build reads .bonsai.conf, writes its manifest and keeps cached semanticdb writable through the sources of the
 // sbt plugin and of the reader it shares.

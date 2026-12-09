@@ -9,7 +9,7 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 class ProblemsSuite extends AnalysisSuite {
-  override def munitTimeout: scala.concurrent.duration.Duration = scala.concurrent.duration.Duration(2, "min")
+  override def munitTimeout: scala.concurrent.duration.Duration = Timeout(scala.concurrent.duration.Duration(2, "min"))
 
   private case class Ran(status: Int, out: String, err: String) {
     def problems: Vector[String] = err.linesIterator.filter(_.startsWith("problem: ")).toVector

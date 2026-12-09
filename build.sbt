@@ -147,6 +147,28 @@ lazy val commonSettings = Seq(
   scalafmtDetailedError := true
 )
 
+lazy val coverageReset = taskKey[Unit]("Delete the coverage measurements of earlier runs.")
+
+/** Measures the tests with scoverage in a forked JVM, so each run's measurements stay out of sbt's own. */
+lazy val coverageSettings = Seq(
+  coverageReset := Def.uncached {
+    IO.delete((coverageDataDir.value / "scoverage-data" * "scoverage.measurements.*").get())
+  },
+  Test / fork := (Test / fork).value || coverageEnabled.value,
+  Test / javaOptions ++= (if (coverageEnabled.value) Seq("-Dbonsai.coverage=true") else Nil),
+  // sbt 2 restores only the class directory of a cached compile, so the measurements must live inside it
+  coverageDataDir := (Compile / classDirectory).value / "scoverage",
+  Compile / packageBin / mappings ~= (_.filterNot(_._2.startsWith("scoverage/"))),
+  scalacOptions += "-Wconf:msg=Skipping coverage instrumentation:i"
+)
+
+// A cached compile restores its class directory as it was, with the measurements of earlier runs, which count
+// statements of other code; they are deleted once the build is compiled and before the tests measure it afresh.
+addCommandAlias(
+  "cover",
+  "; coverage ; Test/compile ; coverageReset ; testFull ; coverageReport ; coverageOff"
+)
+
 /** The algebra of collection chains, and the marks of generated code: the laws, costs and generated markers the
   * compiler plugins and the analysis share. The plugin builds on it, so it does not lint it; the whole-build analysis
   * does.
@@ -192,7 +214,8 @@ lazy val testSupport = linted(project.in(file("test-support")))
     commonSettings,
     name               := "bonsai-test-support",
     crossScalaVersions := scala3Versions,
-    publish / skip     := true
+    publish / skip     := true,
+    coverageEnabled    := false
   )
 
 /** Lifts typed Scala 3 trees into the chains of the algebra, for the compiler plugin, which bundles it, and the
@@ -215,6 +238,7 @@ lazy val lifting = linted(project.in(file("lifting")))
 
 lazy val rules = project.in(file("scalafix/rules"))
   .settings(
+    coverageSettings,
     name               := "bonsai-scalafix",
     scalaVersion       := scalafixScalaVersion,
     crossScalaVersions := scala3Versions,
@@ -248,8 +272,9 @@ lazy val rules = project.in(file("scalafix/rules"))
   )
 
 lazy val fixtureSettings = Seq(
-  scalaVersion   := scalafixScalaVersion,
-  publish / skip := true,
+  scalaVersion    := scalafixScalaVersion,
+  publish / skip  := true,
+  coverageEnabled := false,
   scalacOptions ++= Seq("-deprecation", "-feature", "-release:17"),
   libraryDependencies += "org.scalameta" %% "munit" % munitVersion
 )
@@ -354,6 +379,7 @@ def withoutOnScala212(key: TaskKey[Classpath]): Setting[Task[Classpath]] = key :
   */
 def linted(module: Project): Project =
   module.dependsOn(rules % ScalafixConfig).settings(
+    coverageSettings,
     allowMismatchScala := true,
     withoutOnScala212(ScalafixConfig / internalDependencyClasspath),
     withoutOnScala212(ScalafixConfig / externalDependencyClasspath),
