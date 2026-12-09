@@ -79,6 +79,7 @@ object Finding {
     val FoldedNone: Rule              = rule("folded-none")
     val RepeatedPredicate: Rule       = rule("repeated-predicate")
     val RepeatedConstruction: Rule    = rule("repeated-construction")
+    val RepeatedExpression: Rule      = rule("repeated-expression")
     val ComplementCount: Rule         = rule("complement-count")
     val WeakerAccess: Rule            = rule("weaker-access")
     val VarCouldBeVal: Rule           = rule("var-could-be-val", fatal = true)
