@@ -289,7 +289,7 @@ private[analysis] class Symbols(
   final def node(symbol: Symbol)(using Context): Symbol =
     if (!symbol.exists || symbol.is(Flags.Package) || symbol.isTopLevelDefinitionsObject) NoSymbol
     else if (symbol.owner.isTopLevelDefinitionsObject)
-      if (symbol.is(Flags.Synthetic) || symbol.isConstructor) NoSymbol else symbol
+      if (symbol.is(Flags.Synthetic) || symbol.isConstructor || symbol.isLocalDummy) NoSymbol else symbol
     else if (symbol.is(Flags.Module) && symbol.isTerm) node(symbol.moduleClass)
     else if (symbol.isClass && !symbol.isAnonymousClass && !symbol.isRefinementClass) {
       val companion = symbol.companionClass
