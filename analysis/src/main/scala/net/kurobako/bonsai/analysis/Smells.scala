@@ -557,10 +557,9 @@ object Smells {
         else if (known(values) && values.distinct.size == 1)
           // the constant of an abstract method with several implementations picks a layout they share
           Option.when(!method.shared) {
-            val plural = if (calls.size == 1) "call" else "calls"
             (
               Finding.Rule.ConstantArgument,
-              s"${method.short}.${field.name} is always ${values.head.shown} across ${calls.size} $plural",
+              s"${method.short}.${field.name} is always ${values.head.shown} across ${Finding.counted(calls.size, "call")}",
               Some(field.name),
               Finding.Level.Warning
             )
@@ -696,13 +695,12 @@ object Smells {
       )
     distinctGroups(frequent).map { (items, methods) =>
       val owners  = methods.map(_.owner).size
-      val types   = if (owners == 1) "type" else "types"
       val product = shapes.collectFirst { case (product, fields) if items.subsetOf(fields) => product }
         .fold("")(product => s"; already the fields of ${Finding.simple(product.name)}")
       val first = methods.minBy(method => (method.name, method.node))
       (
         first.node,
-        s"(${items.toVector.sorted.mkString(", ")}) recur in ${methods.size} methods across $owners $types: " +
+        s"(${items.toVector.sorted.mkString(", ")}) recur in ${methods.size} methods across ${Finding.counted(owners, "type")}: " +
           Finding.listed(methods.toVector.map(_.short).sorted, Shown) + product,
         first.line
       )

@@ -128,8 +128,8 @@ object Designs {
         nodes,
         alias.node,
         Finding.Rule.AliasWithOperations,
-        s"type ${Finding.simple(alias.name)} = ${alias.target} has ${alias.operations} " +
-          s"${if (alias.operations == 1) "operation" else "operations"} in an object of its name; " +
+        s"type ${Finding.simple(alias.name)} = ${alias.target} has ${Finding.counted(alias.operations, "operation")} " +
+          "in an object of its name; " +
           s"make it a class or an opaque type that holds them$element"
       )
     }.toVector

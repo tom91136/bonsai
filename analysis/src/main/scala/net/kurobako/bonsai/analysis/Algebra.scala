@@ -455,13 +455,12 @@ object Algebra {
   private def derivedFields(product: Product, sites: Vector[Site]): Vector[String] = {
     val production = sites.filterNot(_.test)
     val name       = Finding.simple(product.name)
-    val plural     = if (production.sizeIs == 1) "construction" else "constructions"
     production.flatMap(_.derivations).groupMap(_._1)(_._2).toVector.sortBy(_._1).collect {
       case (index, found) if found.sizeIs == production.size && found.distinct.sizeIs == 1 =>
         val derivation = found.head
         val formula    =
           Placeholder.replaceAllIn(derivation.template, matched => product.fields(matched.group(1).toInt).name)
-        s"$name.${product.fields(index).name} is always $formula across ${production.size} $plural; " +
+        s"$name.${product.fields(index).name} is always $formula across ${Finding.counted(production.size, "construction")}; " +
           s"it follows from ${derivation.sources.map(product.fields(_).name).mkString(", ")} and need not be stored"
     }
   }
