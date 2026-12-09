@@ -24,9 +24,9 @@ object Lifter {
       // beside a dot.
       private def selectable(text: String): Boolean = {
         val flat = Source.outline(text)
-        val bare = flat.zipWithIndex.forall { (c, at) =>
-          !c.isWhitespace || flat.take(at).reverse.dropWhile(_.isWhitespace).headOption.contains('.') ||
-          flat.drop(at).dropWhile(_.isWhitespace).headOption.contains('.')
+        val bare = flat.indices.forall { at =>
+          !flat(at).isWhitespace || flat.lift(flat.lastIndexWhere(c => !c.isWhitespace, at)).contains('.') ||
+          flat.lift(flat.indexWhere(c => !c.isWhitespace, at)).contains('.')
         }
         bare && !flat.headOption.exists("!-+~".contains(_)) && !flat.startsWith("new ")
       }

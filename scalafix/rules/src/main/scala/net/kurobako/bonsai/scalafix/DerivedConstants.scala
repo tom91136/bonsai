@@ -28,7 +28,8 @@ class DerivedConstants extends SyntacticRule("DerivedConstants") {
       case _ => None
     }
     constants.foldLeft((Map.empty[String, Long], Patch.empty)) { case ((known, patches), (name, definition)) =>
-      val found = Option.when(literal(definition.rhs))(evaluate(definition.rhs, known)).flatten.filter(_ >= Smallest)
+      val evaluated = evaluate(definition.rhs, known)
+      val found     = evaluated.filter(value => literal(definition.rhs) && value >= Smallest)
         .flatMap(derivation(name, _, known, definition.rhs.isInstanceOf[Lit.Long])).map(expression =>
           lint(
             "derived-constant",
@@ -36,7 +37,7 @@ class DerivedConstants extends SyntacticRule("DerivedConstants") {
             definition.pos
           )
         )
-      (evaluate(definition.rhs, known).fold(known)(known.updated(name, _)), patches + found.getOrElse(Patch.empty))
+      (evaluated.fold(known)(known.updated(name, _)), patches + found.getOrElse(Patch.empty))
     }._2
   }
 
