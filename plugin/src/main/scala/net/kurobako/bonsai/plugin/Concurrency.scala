@@ -79,7 +79,7 @@ private class Concurrency(checks: Checks)(using Context) extends tpd.TreeTravers
   private val Waits    = Set("await", "join")
 
   override def traverse(tree: tpd.Tree)(using Context): Unit = tree match {
-    case definition: tpd.DefDef if definition.symbol.is(Flags.Synthetic) && !definition.symbol.isAnonymousFunction =>
+    case definition: tpd.DefDef if Trees.synthesised(definition) =>
       ()
     case definition: tpd.DefDef =>
       orphans(definition)

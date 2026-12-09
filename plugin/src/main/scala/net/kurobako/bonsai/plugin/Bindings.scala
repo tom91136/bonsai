@@ -39,7 +39,7 @@ private class Bindings(checks: Checks)(using Context) {
     symbol.exists && !symbol.isOneOf(
       Flags.Mutable | Flags.Lazy | Flags.Synthetic | Flags.Param | Flags.Given | Flags.Implicit | Flags.Inline |
         Flags.Private
-    ) && symbol.annotations.isEmpty && definition.span.exists && definition.source == ctx.compilationUnit.source &&
+    ) && symbol.annotations.isEmpty && Trees.real(definition) &&
     Trees.text(definition).startsWith("val ") && computes(definition.rhs) && Pures(definition.rhs)
   }
 

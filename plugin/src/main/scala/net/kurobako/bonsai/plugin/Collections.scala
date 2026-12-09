@@ -28,7 +28,7 @@ private class Collections(checks: Checks)(using Context) {
 
   private class Walker extends tpd.TreeTraverser {
     override def traverse(tree: tpd.Tree)(using Context): Unit = tree match {
-      case definition: tpd.DefDef if definition.symbol.is(Flags.Synthetic) && !definition.symbol.isAnonymousFunction =>
+      case definition: tpd.DefDef if Trees.synthesised(definition) =>
         ()
       case block: tpd.Block =>
         checkParallel(block)

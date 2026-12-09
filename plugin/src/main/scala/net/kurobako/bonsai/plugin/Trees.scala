@@ -106,6 +106,10 @@ private object Trees {
     case _ => false
   }
 
+  /** Whether the compiler wrote `definition` as a method of its own, which checks skip, though not a lambda's body. */
+  def synthesised(definition: tpd.DefDef)(using Context): Boolean =
+    definition.symbol.is(Flags.Synthetic) && !definition.symbol.isAnonymousFunction
+
   /** Whether `tree` is written in the source being compiled, not generated or inlined from another. */
   def real(tree: tpd.Tree)(using Context): Boolean =
     tree.span.exists && tree.span.start < tree.span.end && tree.source == ctx.compilationUnit.source

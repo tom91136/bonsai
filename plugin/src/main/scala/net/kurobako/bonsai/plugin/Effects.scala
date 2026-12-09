@@ -169,7 +169,7 @@ private class Effects(checks: Checks)(using Context) {
 
   private class Discarded extends tpd.TreeTraverser {
     override def traverse(tree: tpd.Tree)(using Context): Unit = tree match {
-      case definition: tpd.DefDef if definition.symbol.is(Flags.Synthetic) && !definition.symbol.isAnonymousFunction =>
+      case definition: tpd.DefDef if Trees.synthesised(definition) =>
         ()
       case application @ tpd.Apply(function, arguments)
           if Trees.real(application) && !function.tpe.widen.isImplicitMethod =>

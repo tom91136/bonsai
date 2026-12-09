@@ -5,7 +5,6 @@ import dotty.tools.dotc.ast.tpd.TreeOps
 import dotty.tools.dotc.core.Constants.Constant
 import dotty.tools.dotc.core.Constants.NullTag
 import dotty.tools.dotc.core.Contexts.Context
-import dotty.tools.dotc.core.Contexts.ctx
 import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Types.ExprType
@@ -56,7 +55,7 @@ private class Lazies(checks: Checks)(using Context) {
     symbol.exists && symbol.owner.isClass && symbol.info.isInstanceOf[ExprType] &&
     !symbol.isOneOf(Flags.Override | Flags.Deferred | Flags.Synthetic | Flags.Inline | Flags.Implicit | Flags.Given) &&
     symbol.annotations.isEmpty && !symbol.allOverriddenSymbols.hasNext && symbol.isEffectivelyFinal &&
-    method.source == ctx.compilationUnit.source && method.span.exists
+    Trees.real(method)
   }
 
   private def reference(tree: tpd.Tree): Option[Symbol] = Calls.peelInlined(tree) match {

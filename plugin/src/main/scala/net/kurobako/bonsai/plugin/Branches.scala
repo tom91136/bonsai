@@ -107,7 +107,7 @@ private class Branches(checks: Checks)(using Context) {
     private val chained = mutable.Set.empty[tpd.Tree]
 
     def traverse(tree: tpd.Tree)(using Context): Unit = tree match {
-      case definition: tpd.DefDef if definition.symbol.is(Flags.Synthetic) && !definition.symbol.isAnonymousFunction =>
+      case definition: tpd.DefDef if Trees.synthesised(definition) =>
         ()
       case branch: tpd.If =>
         if (!branch.isInline && !chained(branch) && Trees.real(branch)) conditional(branch, chained)
