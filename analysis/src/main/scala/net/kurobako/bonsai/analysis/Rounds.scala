@@ -22,7 +22,6 @@ private[analysis] object Rounds {
         state: State,
         taken: Map[String, Int],
         causes: Map[String, Moves.Move],
-        latest: Option[Moves.Move],
         seen: Set[(Finding.Rule, String, String)]
     ): Vector[Finding] =
       if (index > Rounds) Vector.empty
@@ -37,11 +36,7 @@ private[analysis] object Rounds {
         val shown = fresh.flatMap { found =>
           if (index == 0) Some(found.finding)
           else
-            found.move.map { move =>
-              val cause =
-                move.touched.toVector.flatMap(node => causes.get(node)).headOption.orElse(latest).getOrElse(move)
-              found.finding.copy(detail = s"${found.finding.detail}; ${cause.follows}")
-            }
+            found.move.map(move => found.finding.copy(detail = s"${found.finding.detail}; ${follows(move, causes)}"))
         }
         if (moves.isEmpty) shown
         else {
@@ -65,14 +60,19 @@ private[analysis] object Rounds {
             next,
             nextTaken,
             nextCauses,
-            Some(moves.last),
             seen ++ fresh.map(found => (found.finding.rule, found.finding.node.name, found.finding.detail))
           )
         }
       }
-    round(0, State(structures, members, graph), Map.empty, Map.empty, None, Set.empty)
+    round(0, State(structures, members, graph), Map.empty, Map.empty, Set.empty)
 
   }
+
+  // What a later finding follows from: the earlier move that changed a type its own move touches.
+  private[analysis] def follows(move: Moves.Move, causes: Map[String, Moves.Move]): String =
+    move.touched.toVector.flatMap(node => causes.get(node)).headOption.fold(Earlier)(_.follows)
+
+  private val Earlier = "this follows once the findings before it are followed"
 
   // Applies a set of moves to the model and graph, the one function both placement rules follow their findings with.
   private def apply(moves: Vector[Moves.Move], state: State): State =

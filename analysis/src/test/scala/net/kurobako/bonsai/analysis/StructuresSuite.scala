@@ -1351,6 +1351,16 @@ class StructuresSuite extends AnalysisSuite {
     assertEquals(Structures.looping(Map("D" -> "E", "E" -> "A"), rank), Set.empty[String])
   }
 
+  test("a later finding names the earlier move only when that move touched its own types") {
+    val earlier = Moves.Move.Nest("a.Inner", "a.Host")
+    val later   = Moves.Move.Nest("a.Host", "a.Main")
+    assertEquals(Rounds.follows(later, Map("a.Host" -> earlier)), "this follows once Inner is nested in Host")
+    assertEquals(
+      Rounds.follows(Moves.Move.Nest("a.Other", "a.Main"), Map("a.Host" -> earlier)),
+      "this follows once the findings before it are followed"
+    )
+  }
+
   test("a satellite exposed by a member move is reported with the move it follows") {
     val found = placed(Seq(
       "Tools.scala" ->
