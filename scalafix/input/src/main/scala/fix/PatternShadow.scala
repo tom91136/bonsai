@@ -91,6 +91,27 @@ object PatternShadow {
     }
   }
 
+  def computed(shape: Shape, tag: Int): Int = shape.toString.length match {
+    case tag => tag // assert: PatternShadow.pattern-shadow
+  }
+
+  def looped(shapes: List[Shape]): Unit = for {
+    case Single(size) <- shapes
+    width = size * 2
+    if width > 0
+  } shapes.head match {
+    case Single(width) => println(width) // assert: PatternShadow.pattern-shadow
+    case _             => ()
+  }
+
+  def yielded(shapes: List[Shape]): List[Int] = for {
+    shape <- shapes
+    if shape.isInstanceOf[Single]
+  } yield shape match {
+    case Single(shape) => shape // assert: PatternShadow.pattern-shadow
+    case _             => 0
+  }
+
   class Quiet {
     private def total(xs: List[Int]): Int = xs.sum
 
