@@ -154,7 +154,6 @@ object Structures {
     stutters(model.stutters, nodes) ++ stale(model.mentions, nodes) ++ families(model.applied, nodes) ++
       packages(graph) ++ bases(model.concretes, nodes) ++ disjoint(model.members, Objects, nodes) ++
       disjoint(model.classMembers, Classes, nodes) ++
-      satellites(model, graph, Map.empty, nestedTypes(model, graph)).map(_.finding) ++
       dispatches(model.dispatches, nodes) ++
       Counterparts.findings(model.counterparts, nodes) ++ Wrappers.findings(model.bypasses, nodes)
   }
@@ -495,13 +494,8 @@ object Structures {
     val moved   = offered.collect { case Candidate(_, _, Some(host), false, _) => host }.toSet
     val staying = offered.filter(candidate => candidate.entry || !moved(candidate.node))
     // The types each host already holds leave room for fewer of the ones offered, the smaller first and then by name.
-    val hosts = staying.flatMap(move =>
-      move.host.orElse(Option.when(move.safe.size == 1 && hostable(nodes(move.node))(move.safe.head))(move.safe.head))
-    ).distinct
-    val room = hosts.map(host =>
-      host -> math.max(0, Takes - nested.getOrElse(host, 0) - taken.getOrElse(host, 0))
-    ).toMap
-    val (assigned, _) = staying.view
+    def room(host: String) = Takes - nested.getOrElse(host, 0) - taken.getOrElse(host, 0)
+    val (assigned, _)      = staying.view
       .filterNot(_.entry)
       .flatMap(move =>
         move.host
@@ -510,10 +504,9 @@ object Structures {
       )
       .toVector
       .sorted
-      .foldLeft((Map.empty[String, String], room)) { case ((found, remaining), (host, _, node)) =>
-        if (remaining.getOrElse(host, 0) > 0)
-          (found.updated(node, host), remaining.updated(host, remaining.getOrElse(host, 0) - 1))
-        else (found, remaining)
+      .foldLeft((Map.empty[String, String], Map.empty[String, Int])) { case ((found, counts), (host, _, node)) =>
+        val count = counts.getOrElse(host, 0)
+        if (count < room(host)) (found.updated(node, host), counts.updated(host, count + 1)) else (found, counts)
       }
     staying.flatMap { move =>
       val host    = if (move.entry) move.host else assigned.get(move.node)
@@ -537,19 +530,18 @@ object Structures {
   // The types each type already holds that only its file uses and that are no case of a sealed type declared in it,
   // which leave room for fewer satellites.
   private[analysis] def nestedTypes(model: Model, graph: Graph): Map[String, Int] = {
-    val nodes = graph.nodes
-    val reads = graph.edges.toVector
-    nodes.values.toVector.filter(_.outer.nonEmpty).groupMap(_.outer.get)(identity).view.mapValues { inners =>
-      inners.count { inner =>
-        val host   = inner.outer.get
-        val inFile = reads.forall((from, targets) =>
-          !targets(inner.name) || nodes.get(from).exists(_.source == nodes(host).source)
-        )
-        val declaredCase =
-          model.cases.getOrElse(inner.name, Set.empty).exists(parent => Node.within(nodes, parent, host))
-        inFile && !declaredCase
-      }
-    }.toMap
+    val nodes  = graph.nodes
+    val inners = nodes.values.toVector.flatMap(inner => inner.outer.map(_ -> inner))
+    val nested = inners.map(_._2.name).toSet
+    val users  =
+      graph.edges.toVector.flatMap((from, targets) => targets.filter(nested).map(_ -> from)).groupMap(_._1)(_._2)
+    inners.collect {
+      case (host, inner)
+          if users.getOrElse(inner.name, Vector.empty).forall(from =>
+            nodes.get(from).exists(_.source == nodes(host).source)
+          ) && !model.cases.getOrElse(inner.name, Set.empty).exists(parent => Node.within(nodes, parent, host)) =>
+        host
+    }.groupMapReduce(identity)(_ => 1)(_ + _)
   }
 
   // A match naming fewer than half of the cases leaves the rest to a default, which is not a dispatch.

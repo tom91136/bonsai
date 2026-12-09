@@ -68,8 +68,7 @@ object Report {
       result.reach,
       Liveness.testSupport(result.graph, result.reach),
       result.graph.edges,
-      result.structures.texts,
-      result.graph.bodies
+      result.structures.texts
     )
     lazy val unread =
       members.collect { case finding if finding.rule == Finding.Rule.UnreadField => finding.node.name }.toSet
@@ -83,12 +82,12 @@ object Report {
       () => Smells.findings(result.smells, result.algebra.products, nodes, result.hot, result.graph.edges),
       () => Throwers.findings(result.smells.throwers, nodes, result.members.calls.keySet),
       () => Designs.findings(result.designs, nodes, result.graph.edges),
-      () => Structures.findings(result.structures, result.graph).filterNot(_.rule == Finding.Rule.SatelliteType),
+      () => Structures.findings(result.structures, result.graph),
       () => Downstream.findings(result.structures, result.members, result.graph),
       () => Equality.findings(result.equality, nodes),
       () => Clones.findings(result.clones, nodes, intended, result.graph.edges),
       () => Repetitions.findings(result.repetitions, nodes),
-      () => members.filterNot(_.rule == Finding.Rule.MisplacedMember),
+      () => members,
       () => Rounds.findings(result.structures, result.members, result.graph, result.reach),
       () => Bytecode.findings(result.bytecode, nodes, result.hot),
       () => Complexity.findings(result.complexities, nodes, result.hot),

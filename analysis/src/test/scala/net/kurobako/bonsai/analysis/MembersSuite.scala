@@ -12,9 +12,9 @@ class MembersSuite extends AnalysisSuite {
       result.graph.nodes,
       result.reach,
       edges = result.graph.edges,
-      texts = result.structures.texts,
-      bodies = result.graph.bodies
-    )
+      texts = result.structures.texts
+    ) ++ Rounds.findings(result.structures, result.members, result.graph, result.reach)
+      .filter(_.rule == Finding.Rule.MisplacedMember)
   }
 
   private def entry(body: String) = "Main.scala" -> s"object Main { def main(args: Array[String]): Unit = { $body } }"

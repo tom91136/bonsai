@@ -124,15 +124,13 @@ object Members {
       reach: Reach,
       support: Set[String] = Set.empty,
       edges: Map[String, Set[String]] = Map.empty,
-      texts: Vector[(String, String)] = Vector.empty,
-      bodies: Map[Use, Set[String]] = Map.empty
+      texts: Vector[(String, String)] = Vector.empty
   ): Vector[Finding] = {
     val (derived, plain) = prepared(model, reach)
     val live             = reach.live(_)
     anonymous(model.givens, nodes, live) ++ hidden(model.nested, nodes, live) ++
       grouped(visibility(plain, nodes, reach, support)) ++ unselected(derived, nodes, live, support, edges, texts) ++
-      misplaced(plain, nodes, live, edges, bodies).map(_.finding) ++ drifted(plain, nodes, live) ++
-      hiding(plain, nodes, reach)
+      drifted(plain, nodes, live) ++ hiding(plain, nodes, reach)
   }
 
   // The members of a run as its uses and reach leave them, split into the fields of derived shapes and the rest.

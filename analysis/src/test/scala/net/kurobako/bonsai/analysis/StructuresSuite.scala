@@ -9,7 +9,9 @@ class StructuresSuite extends AnalysisSuite {
       libraries: Set[String] = Set.empty
   ): Vector[Finding] = {
     val result = extract(main, test, twins = twins, generated = generated, libraries = libraries)
-    Structures.findings(result.structures, result.graph)
+    Structures.findings(result.structures, result.graph) ++
+      Rounds.findings(result.structures, result.members, result.graph, result.reach)
+        .filter(_.rule == Finding.Rule.SatelliteType)
   }
 
   private def of(found: Vector[Finding], rule: Finding.Rule): Vector[String] =
