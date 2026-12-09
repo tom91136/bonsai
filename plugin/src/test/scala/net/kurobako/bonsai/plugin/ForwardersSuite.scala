@@ -474,6 +474,19 @@ class ForwardersSuite extends FunSuite {
     assert(first eq second)
   }
 
+  test("an index another compilation cached while this one read the library is the one both use") {
+    val identity = Forwarders.Identity("library.jar", 1, 1)
+    val theirs   = Forwarders.Index(Map.empty)
+    Forwarders.Cache.set(None)
+    val used = Forwarders.cached(identity) {
+      Forwarders.Cache.set(Some((identity, theirs)))
+      Forwarders.Index(Map.empty)
+    }
+    assert(used eq theirs)
+    assert(Forwarders.Cache.get().exists { case (_, index) => index eq theirs })
+    Forwarders.Cache.set(None)
+  }
+
   test("the cache holds the index and its identity, nothing of the compiler") {
     val source = """object Lints {
                    |  def check(value: Double): Boolean = java.lang.Double.isFinite(value)

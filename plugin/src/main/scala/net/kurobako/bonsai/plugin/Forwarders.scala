@@ -346,7 +346,8 @@ private object Forwarders {
   val Checks: Set[Check] = Set(Check.ForwardedStatic)
 
   // The index of the library of the compilation, and the identity of what it was read from, kept for the next
-  // compilation in this JVM. A different library replaces it, and compilations running in parallel share it safely.
+  // compilation in this JVM. A different library replaces it, and of compilations running in parallel the first to
+  // cache an index for a library gives it to all.
   val Cache: AtomicReference[Option[(Identity, Index)]] = AtomicReference[Option[(Identity, Index)]](None)
 
   case class Identity(path: String, size: Long, lastModified: Long)
@@ -356,8 +357,10 @@ private object Forwarders {
       case Some((known, index)) if known == identity => index
       case _                                         =>
         val index = build
-        Cache.set(Some((identity, index)))
-        index
+        Cache.updateAndGet {
+          case kept @ Some((known, _)) if known == identity => kept
+          case _                                            => Some((identity, index))
+        }.fold(index)((_, kept) => kept)
     }
 
   // The index of the library the compilation uses, read from the classpath entry that holds scala.Predef on first use.
