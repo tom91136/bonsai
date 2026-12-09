@@ -4184,6 +4184,71 @@ class LintSuite extends FunSuite {
     assert(circeRaw.forall(_.contains("derives Codec")), circeRaw.mkString("\n"))
   }
 
+  test("a JSON document literal is recognised by its grammar") {
+    val source =
+      """object Documents {
+        |  val objectArray: String = "{\"a\": [1]}"
+        |  val stringValue: String = "{\"a\": \"b\"}"
+        |  val falseValue: String = "{\"a\": false}"
+        |  val words: String = "{\"a\": true, \"b\": null}"
+        |  val exponentPlus: String = "{\"a\": -1.5e+3}"
+        |  val exponentMinus: String = "{\"a\": 1E-2}"
+        |  val exponent: String = "{\"a\": 1e5}"
+        |  val nestedEmpty: String = "{\"a\": {\"b\": {}}}"
+        |  val emptyArray: String = "{\"a\": []}"
+        |  val objectInArray: String = "[{\"a\": 1}]"
+        |  val objectsInArray: String = "[{\"a\": 1}, {\"b\": 2}]"
+        |  val zero: String = "{\"a\": 0}"
+        |  val digits: String = "{\"a\": 123}"
+        |  val unicode: String = "{\"a\": \"b\\u0041\"}"
+        |  val escapedNewline: String = "{\"a\": \"b\\n\"}"
+        |  val escapedSlash: String = "{\"a\": \"b/\"}"
+        |  val spaced: String = " { \"a\" : [ 1 , 2 ] } "
+        |  val exponentSigned: String = "{\"a\": 1e+2}"
+        |  val mixedArray: String = "[ {\"a\": 1} , 2 ]"
+        |  val objectInArrayValue: String = "{\"a\": [{\"b\": 2}]}"
+        |  val unicodeOnly: String = "{\"a\": \"\\u0041\"}"
+        |  val truncatedValue: String = "{\"a\":"
+        |  val badValue: String = "{\"a\": @}"
+        |  val truncatedObject: String = "{\"a\": {"
+        |  val truncatedKey: String = "{\"a"
+        |  val missingColon: String = "{\"a\" 1}"
+        |  val missingValue: String = "{\"a\": }"
+        |  val missingClose: String = "{\"a\": 1"
+        |  val junkAfterValue: String = "{\"a\": 1 x}"
+        |  val truncatedArray: String = "["
+        |  val commaAtEnd: String = "[1,"
+        |  val badElement: String = "[x]"
+        |  val openArray: String = "[1"
+        |  val openString: String = "{\"a\": \"b"
+        |  val controlInString: String = "{\"a\": \"b\nc\"}"
+        |  val trailingBackslash: String = "{\"a\": \"b\\"
+        |  val shortUnicode: String = "{\"a\": \"\\u004\"}"
+        |  val fractionEmpty: String = "{\"a\": 1.}"
+        |  val signOnly: String = "{\"a\": -}"
+        |  val badNumberStart: String = "{\"a\": x}"
+        |  val emptyExponent: String = "{\"a\": 1e}"
+        |  val badWord: String = "{\"a\": tru}"
+        |  val badEscape: String = "{\"a\": \"b\\q\"}"
+        |  val emptyArrayTop: String = "[]"
+        |  val emptyObjectTop: String = "{}"
+        |  val arrayOfEmptyArray: String = "[[]]"
+        |  val trailingComma: String = "{\"a\": [1,]}"
+        |  val openInnerArray: String = "{\"a\": [1, 2"
+        |  val twoDots: String = "{\"a\": 1.2.3}"
+        |  val stringInArray: String = "[\"a\"]"
+        |  val badArrayElement: String = "{\"a\": [x]}"
+        |  val signThenBad: String = "{\"a\": -x}"
+        |  val leadingZero: String = "{\"a\": 01}"
+        |  val dotNoExponent: String = "{\"a\": 1.e5}"
+        |  val exponentNoDigits: String = "{\"a\": 1e+}"
+        |  val margined: String = "\n    |<!doctype html>\n    |<html></html>\n  "
+        |}""".stripMargin
+    val jsonLines = spanned(source).filter(_._1.contains("untyped-json")).map(_._2)
+    assertEquals(jsonLines.sorted, (1 to 21).toList)
+    assertEquals(tagged(warningsAt("src/main/scala/Documents.scala", source), "embedded-document").size, 1)
+  }
+
   test("untyped-json skips applications whose selection has no symbol") {
     val source =
       """package io.circe { trait Codec[A] }
