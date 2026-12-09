@@ -33,18 +33,26 @@ private[analysis] object Rounds {
         val moves = offered.flatMap(_.move)
         val fresh =
           offered.filterNot(found => seen((found.finding.rule, found.finding.node.name, found.finding.detail)))
-        val shown = fresh.map { found =>
-          if (index == 0) found.finding
+        // Only a later finding with a remedy of its own is a layer: one that names no move adds nothing to follow.
+        val shown = fresh.flatMap { found =>
+          if (index == 0) Some(found.finding)
           else
-            found.move
-              .flatMap(move => move.touched.toVector.flatMap(node => causes.get(node)).headOption)
-              .orElse(latest)
-              .fold(found.finding)(cause => found.finding.copy(detail = s"${found.finding.detail}; ${cause.follows}"))
+            found.move.map { move =>
+              val cause =
+                move.touched.toVector.flatMap(node => causes.get(node)).headOption.orElse(latest).getOrElse(move)
+              found.finding.copy(detail = s"${found.finding.detail}; ${cause.follows}")
+            }
         }
         if (moves.isEmpty) shown
         else {
+          // A type nested in a host explains a member's move there, which is applied but adds no cause of its own.
+          val hosts    = moves.collect { case Moves.Move.Nest(node, host, _) => node -> host }.toMap
+          val explains = moves.filterNot {
+            case Moves.Move.Relocate(_, owner, _, to) => hosts.get(owner).contains(to)
+            case _                                    => false
+          }
           val next       = apply(moves, state)
-          val nextCauses = moves.foldLeft(causes)((found, move) =>
+          val nextCauses = explains.foldLeft(causes)((found, move) =>
             move.touched.foldLeft(found)((at, node) => at.updated(node, move))
           )
           val nextTaken = moves.foldLeft(taken) {
