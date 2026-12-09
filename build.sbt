@@ -461,10 +461,13 @@ lazy val analysis = analysed(project.in(file("analysis")))
     // repeat that work.
     strykerConcurrency := (sys.runtime.availableProcessors / 2).max(1),
     // Stryker compiles mutated copies of the sources, whose mutation switching makes cases unreachable and trips the
-    // compiler lints this build makes errors; it lifts -Werror itself, but not errors chosen by -Wconf.
+    // compiler lints this build makes errors; it lifts -Werror itself, but not errors chosen by -Wconf. It also takes
+    // every warning of a failed compile for an error it must trace to a mutant, and gives up on any it cannot.
     scalacOptions := {
       val mutating = (Compile / unmanagedSourceDirectories).value.exists(_.getPath.contains("stryker4s-"))
-      scalacOptions.value.filterNot(option => mutating && option.startsWith("-Wconf:") && option.endsWith(":error"))
+      if (mutating)
+        scalacOptions.value.filterNot(option => option.startsWith("-Wconf:") && option.endsWith(":error")) :+ "-nowarn"
+      else scalacOptions.value
     },
     Test / javaOptions +=
       "-Dbonsai.analysis.classpath=" + classpathOf((Test / fullClasspath).value, fileConverter.value),
