@@ -37,6 +37,8 @@ object ManifestLines {
   /** The lines naming the modules whose resources the build lists, however few register entry points. */
   def resourced(projects: Seq[String]): Seq[String] = projects.distinct.map(project => s"resourced\t$project")
 
+  def platforms(projects: Set[String]): Seq[String] = projects.toSeq.sorted.map(project => s"platform\t$project")
+
   private def registers(name: String): Boolean =
     name.startsWith("META-INF/services/") || name == "plugin.properties" || name == "sbt/sbt.autoplugins"
 

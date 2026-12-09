@@ -724,7 +724,7 @@ object BonsaiPlugin extends AutoPlugin {
           jars ++ versions.headOption.map(interfaces).getOrElse(Vector.empty)
         )
       }
-      val platform        = platforms.toSeq.sorted.map(id => s"platform\t$id")
+      val platform        = ManifestLines.platforms(platforms)
       val compilerOptions = Def.task {
         val id    = thisProject.value.id
         val flags = (compile / scalacOptions).value
