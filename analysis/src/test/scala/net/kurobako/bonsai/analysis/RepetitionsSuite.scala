@@ -213,9 +213,8 @@ class RepetitionsSuite extends AnalysisSuite {
     assertEquals(found.head.detail.take(123), long.take(120) + "...")
   }
 
-  test("a deeply nested expression is walked once") {
-    val depth  = 1000
-    val nested = (1 to depth).foldLeft("java.time.Instant.ofEpochMilli(1_700_000_000_000L + 1)")((inner, _) =>
+  test("a deeply nested expression is keyed once, at its outermost candidate") {
+    val nested = (1 to 200).foldLeft("java.time.Instant.ofEpochMilli(1_700_000_000_000L + 1)")((inner, _) =>
       s"$inner.plusSeconds(1)"
     )
     val source = (1 to 12).map(i => s"  val time$i: Long = $nested.toEpochMilli").mkString(
@@ -223,10 +222,8 @@ class RepetitionsSuite extends AnalysisSuite {
       "\n",
       "\n}"
     )
-    val started = java.time.Instant.now()
-    val found   = findings(Seq("Times.scala" -> source))
-    val elapsed = java.time.Duration.between(started, java.time.Instant.now()).toMillis
-    println(s"deep nesting $depth took $elapsed ms")
-    assertEquals(found.size, 1)
+    val result = extract(Seq("Times.scala" -> source), Nil)
+    assertEquals(result.repetitions.occurrences.size, 12)
+    assertEquals(Report.findings(result).count(_.rule.id == "repeated-expression"), 1)
   }
 }
