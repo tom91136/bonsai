@@ -147,14 +147,28 @@ lazy val commonSettings = Seq(
   scalafmtDetailedError := true
 )
 
-lazy val coverageReset = taskKey[Unit]("Delete the coverage measurements of earlier runs.")
+lazy val coverageReset    = taskKey[Unit]("Delete the coverage measurements and reports of earlier runs.")
+lazy val coverageWritable = taskKey[Unit]("Replace the links a cached compile restored among the coverage files.")
 
 /** Measures the tests with scoverage in a forked JVM, so each run's measurements stay out of sbt's own. */
 lazy val coverageSettings = Seq(
   coverageReset := Def.uncached {
-    IO.delete((coverageDataDir.value / "scoverage-data" * "scoverage.measurements.*").get())
+    val data = coverageDataDir.value
+    IO.delete((data * "*").get().filterNot(_.name == "scoverage-data") ++
+      (data / "scoverage-data" * "scoverage.measurements.*").get())
   },
-  Test / fork := (Test / fork).value || coverageEnabled.value,
+  // a cached compile restores its outputs as links to read-only files, and the compiler writes the statements of the
+  // code it instruments through the link it finds
+  coverageWritable := Def.uncached {
+    (coverageDataDir.value ** "*").get().filter(file => java.nio.file.Files.isSymbolicLink(file.toPath)).foreach {
+      link =>
+        val content = IO.readBytes(link)
+        IO.delete(link)
+        IO.write(link, content)
+    }
+  },
+  Compile / compile := Def.uncached((Compile / compile).dependsOn(coverageWritable).value),
+  Test / fork       := (Test / fork).value || coverageEnabled.value,
   Test / javaOptions ++= (if (coverageEnabled.value) Seq("-Dbonsai.coverage=true") else Nil),
   // sbt 2 restores only the class directory of a cached compile, so the measurements must live inside it
   coverageDataDir := (Compile / classDirectory).value / "scoverage",
@@ -162,11 +176,28 @@ lazy val coverageSettings = Seq(
   scalacOptions += "-Wconf:msg=Skipping coverage instrumentation:i"
 )
 
+// The scripted tests run the plugins in sbt processes of their own, which record into the class directories of this
+// build as well. They build with the compiler plugins of every line, so those are published first, and everything is
+// published under a version of its own, so that no other build picks up instrumented code.
+lazy val coverageVersion = "set ThisBuild / version := (ThisBuild / version).value + \"-coverage\""
+
 // A cached compile restores its class directory as it was, with the measurements of earlier runs, which count
-// statements of other code; they are deleted once the build is compiled and before the tests measure it afresh.
+// statements of other code, and their reports, read-only; both are deleted once the build is compiled and before the
+// tests measure it afresh.
 addCommandAlias(
   "cover",
-  "; coverage ; Test/compile ; coverageReset ; testFull ; coverageReport ; coverageOff"
+  ((coverageVersion +: publishLocalSteps.init) ++ Seq(
+    "reload",
+    coverageVersion,
+    "coverage",
+    "Test/compile",
+    "coverageReset",
+    "testFull",
+    "sbtBonsai/scripted",
+    "coverageReport",
+    "coverageOff",
+    "reload"
+  )).mkString("; ")
 )
 
 /** The algebra of collection chains, and the marks of generated code: the laws, costs and generated markers the
