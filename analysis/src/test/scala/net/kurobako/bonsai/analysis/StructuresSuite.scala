@@ -1027,7 +1027,9 @@ class StructuresSuite extends AnalysisSuite {
       satellites(found),
       Vector(
         "AviTidy is 14 lines in a file of its own, tied to Tidy by its signatures; nest it in the companion of Tidy",
-        "StripPrefix is 13 lines in a file of its own, tied to Tidy by its signatures; nest it in the companion of Tidy"
+        "StripPrefix is 13 lines in a file of its own, tied to Tidy by its signatures; nest it in the companion of Tidy",
+        "Tidy is 42 lines in a file of its own, used only by Commands; nest it in the companion of Commands; " +
+          "this follows once StripPrefix is nested in Tidy"
       )
     )
   }
@@ -1269,7 +1271,10 @@ class StructuresSuite extends AnalysisSuite {
     )
     assertEquals(
       satellites(found).filter(finding => finding.startsWith("Tool") || finding.startsWith("Pair")),
-      Vector.empty
+      Vector(
+        "Pair is an entry point of 9 lines that only runs Commands; nest it in the companion of Commands; " +
+          "this follows once Other is nested in Pair"
+      )
     )
   }
 
