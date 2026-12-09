@@ -74,19 +74,21 @@ private[analysis] class Symbols(
 
   def root(name: String): Unit = mainRoots += name
 
-  def graph(entryPoints: Set[Root]): Graph =
+  def graph(entryPoints: Set[Root]): Graph = {
+    val frozen = recorded
     Graph(
       known.toMap,
-      edges.view.mapValues(_.toSet).toMap,
+      frozen.edges,
       mainRoots.map(Root(_, Root.Kind.Main)).toSet ++ entryPoints ++ known.values.view.collect {
         case node if node.exported =>
           Root(node.name, if (reflected(node.name)) Root.Kind.Reflective else Root.Kind.Exported)
       },
-      bodies.view.mapValues(_.toSet).toMap,
-      inlines.view.mapValues(_.toSet).toMap,
-      splices.view.mapValues(_.toSet).toMap,
-      arguments.view.mapValues(_.toSet).toMap
+      frozen.bodies,
+      frozen.inlines,
+      frozen.splices,
+      frozen.arguments
     )
+  }
 
   /** The nodes with an edge to each node. */
   def incoming: Map[String, Vector[String]] =
