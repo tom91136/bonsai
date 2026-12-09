@@ -600,7 +600,9 @@ class LivenessSuite extends AnalysisSuite {
       generated = GeneratedSources
     )
     val found = Report.Liveness.findings(result.graph, result.reach) ++
-      Members.findings(result.members, result.graph.nodes, result.reach)
+      Members.findings(result.members, result.graph.nodes, result.reach) ++
+      Rounds.findings(result.structures, result.members, result.graph, result.reach)
+        .filter(_.rule == Finding.Rule.MisplacedMember)
     assertEquals(
       found.filter(_.node.generated).map(finding => finding.rule.id -> finding.node.name).toSet,
       Set("unused" -> "Table", "unused-member" -> "Keys", "misplaced-member" -> "Keys")
