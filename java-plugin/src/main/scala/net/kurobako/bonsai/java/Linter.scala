@@ -27,17 +27,17 @@ object Linter {
     else line(trees, unit, finding.at)
 
   // The line the code of a tree is on.
-  private def line(trees: Trees, unit: CompilationUnitTree, tree: Tree): Int = {
+  private def line(trees: Trees, unit: CompilationUnitTree, tree: Tree): Int =
     // a method is placed on the line of its result type, which is where its name is, as its annotations and modifiers
     // may be on lines above it
-    val positions = trees.getSourcePositions
-    val offset    = tree match {
-      case method: MethodTree if method.returnType.isDefined =>
-        positions.getStartPosition(unit, method.getReturnType)
-      case _ => positions.getStartPosition(unit, tree)
-    }
-    if (offset < 0) 0 else unit.getLineMap.getLineNumber(offset).toInt
-  }
+    Collector.line(
+      trees,
+      unit,
+      tree match {
+        case method: MethodTree if method.returnType.isDefined => method.getReturnType
+        case _                                                 => tree
+      }
+    )
 
   // The release the build names among the lints it enables, as `release=11`.
   private def release(enabled: Set[String]): Option[Int] =

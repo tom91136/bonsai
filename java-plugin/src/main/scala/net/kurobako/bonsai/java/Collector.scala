@@ -471,7 +471,7 @@ object Collector {
   private val sources = java.util.Collections.synchronizedMap(java.util.WeakHashMap[CompilationUnitTree, String]())
 
   // The line the node is defined on.
-  private def line(trees: Trees, compilation: CompilationUnitTree, node: Tree): Int = {
+  private[java] def line(trees: Trees, compilation: CompilationUnitTree, node: Tree): Int = {
     val position = trees.getSourcePositions.getStartPosition(compilation, node)
     if (position < 0) 0 else compilation.getLineMap.getLineNumber(position).toInt
   }

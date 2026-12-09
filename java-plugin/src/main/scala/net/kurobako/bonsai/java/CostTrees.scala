@@ -212,10 +212,7 @@ object CostTrees {
 
     def result: Vector[Node] = frames.top.nodes.toVector
 
-    def line(tree: Tree): Int = {
-      val position = trees.getSourcePositions.getStartPosition(compilation, tree)
-      if (position < 0) 0 else compilation.getLineMap.getLineNumber(position).toInt
-    }
+    def line(tree: Tree): Int = Collector.line(trees, compilation, tree)
 
     private def emit(node: Node): Unit = frames.top.nodes += node: Unit
 
