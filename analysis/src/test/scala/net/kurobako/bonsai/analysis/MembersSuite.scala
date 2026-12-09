@@ -1090,6 +1090,33 @@ class MembersSuite extends AnalysisSuite {
     assertFinding(found, "misplaced-member", "Tools.plain is used only by Worker")
   }
 
+  test("a round does not offer to nest a type in a host that ends up inside it") {
+    val result = extract(Seq(
+      entry("println(Worker().run)"),
+      "Tools.scala"  -> "object Tools { def helper: Int = Broker.value; def plain: Int = 1 }",
+      "Broker.scala" -> "object Broker { def value: Int = Worker().make }",
+      "Worker.scala" -> "class Worker { def run: Int = Tools.helper + Tools.plain; def make: Int = 7 }"
+    ))
+    val nested = Structures.nestedTypes(result.structures, result.graph)
+    val hosts = (Structures.satellites(result.structures, result.graph, Map.empty, nested) ++
+      Members.placement(result.members, result.graph, result.reach))
+      .flatMap(_.move)
+      .collect { case Moves.Move.Nest(node, host, _) => node -> host }
+      .toMap
+    def cyclic(start: String): Boolean = {
+      @annotation.tailrec
+      def go(at: String, seen: Set[String]): Boolean =
+        if (seen(at)) true
+        else
+          hosts.get(at) match {
+            case Some(next) => go(next, seen + at)
+            case None       => false
+          }
+      go(start, Set.empty)
+    }
+    assertEquals(hosts.keys.filter(node => cyclic(node)).toVector, Vector.empty)
+  }
+
   test("members sharing a name are told apart by their parameter types") {
     val found = findings(Seq(
       entry("val bound: Tools.>[Int, 0] = Tools.twice(1); println(bound)"),

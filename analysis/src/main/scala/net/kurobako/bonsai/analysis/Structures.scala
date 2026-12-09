@@ -483,9 +483,12 @@ object Structures {
         moved
       }
     }
-    val hostOf  = moves.map(move => move.node -> move.host).toMap
+    // A hint for a type with two users is where it belongs too, so a move that would undo it is resolved like a pair.
+    def homed(move: Candidate): Option[String] =
+      move.host.orElse(Option.when(move.safe.size == 1 && hostable(nodes(move.node))(move.safe.head))(move.safe.head))
+    val hostOf  = moves.map(move => move.node -> homed(move)).toMap
     val offered = moves.filterNot(move =>
-      move.host.exists(host =>
+      homed(move).exists(host =>
         hostOf.get(host).contains(Some(move.node)) &&
           Ordering[(Int, String)].gt((model.extents(move.node), move.node), (model.extents(host), host))
       )
