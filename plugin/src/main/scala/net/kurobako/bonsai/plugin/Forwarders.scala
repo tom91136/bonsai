@@ -25,6 +25,7 @@ import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.jdk.StreamConverters.*
+import scala.reflect.Selectable.reflectiveSelectable
 import scala.util.Using
 
 // The standard library methods that only forward to a static method elsewhere, and the target at the end of each chain.
@@ -376,7 +377,7 @@ private object Forwarders {
   // The classpath entry, a jar or a directory, that holds the standard library: the first entry of the compiler's
   // classpath that contains the class file of scala.Predef.
   private def library(using Context): Option[Path] = {
-    val urls = ctx.platform.classPath.asURLs
+    val urls = classPathURLs
     val key  = urls.map(_.toString)
     Located.get() match {
       case Some((known, entry)) if known == key => entry
@@ -386,6 +387,13 @@ private object Forwarders {
         Located.set(Some((key, entry)))
         entry
     }
+  }
+
+  // a patch release may change the declared result type of asURLs (Seq in 3.10.0, Iterable in 3.10.1), so it is called
+  // by name, which links on every patch release of the line the plugin was built for
+  private def classPathURLs(using Context): Seq[URL] = {
+    val classPath: { def asURLs: Iterable[URL] } = ctx.platform.classPath
+    classPath.asURLs.toSeq
   }
 
   private val Located = AtomicReference[Option[(Seq[String], Option[Path])]](None)
