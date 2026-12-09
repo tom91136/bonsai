@@ -103,6 +103,22 @@ jobs:
       - uses: ./.github/actions/setup-build
       - run: sbt --batch scriptedAll
 
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build
+      - run: sbt --batch cover
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-reports
+          path: target/out/jvm/*/*/classes/scoverage/*-report
+          if-no-files-found: ignore
+
   maven:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
