@@ -33,7 +33,8 @@ checkLoggedLevel := {
   val Seq(level, word) = Def.spaceDelimited().parsed
   val file             = state.value.globalLogging.backing.file
   // The debug log echoes the commands themselves, which name the word without being its output.
-  val lines            = IO.read(file).split('\n').toList.filter(_.contains(word)).filterNot(_.contains("[debug]"))
+  val plain            = IO.read(file).replaceAll("\\x1B\\[[0-9;]*m", "")
+  val lines            = plain.split('\n').toList.filter(_.contains(word)).filterNot(_.contains("[debug]"))
   assert(lines.nonEmpty, s"the log does not hold $word")
   lines.foreach { line =>
     val label = """\[([a-z]+)\]""".r.findFirstMatchIn(line).map(_.group(1))
