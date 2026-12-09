@@ -1,7 +1,7 @@
 # what a build generates, in its managed source directory or elsewhere, is generated code, which is checked like any other
 -> compile
 # the project disables rules over generated code by id, so the managed source compiles in strict mode
-> set ThisBuild / bonsaiGeneratedDisabled := Set("broad-catch", "partial-in-try")
+> set ThisBuild / bonsaiGeneratedDisabled := Set("broad-catch", "forwarded-static", "partial-in-try")
 > compile
 # the analysis still reports the generated code under the rules left on
 -> bonsaiAnalyse
