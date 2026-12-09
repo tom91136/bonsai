@@ -1313,7 +1313,9 @@ class MembersSuite extends AnalysisSuite {
     )
     def rules(twins: Seq[Seq[(String, String)]]) = {
       val result = extract(sources, twins = twins)
-      Members.findings(result.members, result.graph.nodes, result.reach).map(_.rule)
+      Rounds.findings(result.structures, result.members, result.graph, result.reach)
+        .filter(_.rule == Finding.Rule.MisplacedMember)
+        .map(_.rule)
     }
     assertEquals(rules(Nil), Vector(Finding.Rule.MisplacedMember))
     assertEquals(rules(Seq(Seq("Tools.scala" -> "object Tools { def helper: Int = 2 }"))), Vector.empty)
