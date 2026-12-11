@@ -50,6 +50,35 @@ class SpecialisedTwinSuite extends FunSuite {
     assertEquals(found(source), Nil)
   }
 
+  test("a given that a macro of the same run expands is found without expanding it") {
+    val sources = Seq(
+      "Show.scala" ->
+        """import scala.quoted.*
+          |trait Show[A]
+          |object Show {
+          |  transparent inline given derived[A]: Show[A] = ${ impl[A] }
+          |  def impl[A: Type](using Quotes): Expr[Show[A]] = '{ new Show[A] {} }
+          |}""".stripMargin,
+      "Lints.scala" ->
+        """object Lints {
+          |  def render[A](value: A): String = value.toString
+          |  def general[A: Show](value: A): String = render(value)
+          |  def twin(value: String): String = render(value)
+          |  def role(a: Boolean, b: Boolean, name: String): Option[String] =
+          |    if (a) Some(name) else if (b) Some(name) else None
+          |}""".stripMargin
+    )
+    val (errors, warnings) = Compilations.run(sources, Nil)((result, _) =>
+      (result.allErrors.map(_.message).toList, result.allWarnings.map(_.message).toList)
+    )
+    assertEquals(errors, Nil)
+    assertEquals(
+      Warnings.tagged(warnings, "specialised-twin"),
+      List("twin has the body of general with A fixed to String")
+    )
+    assertEquals(Warnings.tagged(warnings, "identical-branches").size, 1, warnings.mkString("\n"))
+  }
+
   test("a context bound the fixed type cannot satisfy drops the pair") {
     val source = """object Lints {
                    |  trait Show[A]

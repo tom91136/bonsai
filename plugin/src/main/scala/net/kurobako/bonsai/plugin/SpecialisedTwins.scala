@@ -4,6 +4,7 @@ import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.ast.tpd.TreeOps
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
+import dotty.tools.dotc.core.Mode
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Types.AppliedType
 import dotty.tools.dotc.core.Types.Type
@@ -105,7 +106,7 @@ private class SpecialisedTwins(checks: Checks)(using Context) {
 
   private def summoned(tpe: Type, position: SrcPos)(using context: Context): Option[Symbol] =
     try {
-      given Context = context.withPhase(context.base.typerPhase)
+      given Context = context.withPhase(context.base.typerPhase).addMode(Mode.NoInline)
       val argument  = context.typer.inferImplicitArg(tpe, position.span)
       Option.unless(argument.isEmpty || argument.tpe.isInstanceOf[Implicits.SearchFailureType])(argument.symbol)
     } catch case _: Throwable => None
