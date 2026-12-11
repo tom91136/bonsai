@@ -74,7 +74,7 @@ def quietly(args: String*): Unit =
   } catch { case _: java.io.IOException => () }
 
 @main def run(args: String*): Unit = {
-  val here           = Path.of(sys.props("scala.sources")).toAbsolutePath.getParent
+  val here           = scriptDirectory
   val engine         = sys.env.get("CONTAINER_ENGINE").filter(_.nonEmpty).getOrElse("podman")
   var image          = "localhost/bonsai-community:latest"
   var out            = "community-out"

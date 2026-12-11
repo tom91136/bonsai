@@ -23,7 +23,7 @@ def flaky(status: String): Boolean = Set("clone-failed", "sbt-download-failed", 
     )
     sys.exit(1)
   }
-  val here       = Path.of(sys.props("scala.sources")).toAbsolutePath.getParent
+  val here       = scriptDirectory
   val list       = args(0)
   val shard      = args(1).toInt
   val of         = args(2).toInt
