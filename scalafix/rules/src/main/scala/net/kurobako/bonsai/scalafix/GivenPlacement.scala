@@ -39,8 +39,8 @@ class GivenPlacement extends SemanticRule("GivenPlacement") {
       case _                       => Nil
     }
     val parameters = tree match {
-      case alias: Defn.GivenAlias => alias.tparams
-      case instance: Defn.Given   => instance.tparams
+      case alias: Defn.GivenAlias => alias.paramClauseGroups.flatMap(_.tparamClause.values)
+      case instance: Defn.Given   => instance.paramClauseGroups.flatMap(_.tparamClause.values)
       case _                      => Nil
     }
     val companions = (constructor :: arguments).flatMap(scope(_, parameters))
