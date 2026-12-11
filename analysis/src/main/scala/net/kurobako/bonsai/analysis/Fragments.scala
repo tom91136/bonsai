@@ -506,7 +506,7 @@ class Fragments(lines: Lines)(using Context) {
         (s"$key.$name", s"$shown.$name")
       case tpd.This(_) => ("this", "this")
       case other       =>
-        val symbol = other.symbol
+        val symbol = other.denot.alternatives.head.symbol
         // A field of a class is the copy's own, as a local is, where the references of two copies are compared.
         val external =
           !symbol.owner.isTerm && !(references && symbol.owner.isClass && !symbol.owner.is(Flags.Module))

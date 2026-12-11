@@ -694,6 +694,32 @@ class ClonesSuite extends AnalysisSuite {
     assertEquals(found.size, 1, found.mkString("\n"))
   }
 
+  test("near duplicates that select through a name of several parameterless members are still compared") {
+    val attributes =
+      """final case class Attr(name: String)
+        |final case class Named(name: String)
+        |final class AttributeName(name: String) { def :=(value: Boolean): Attr = Attr(name) }
+        |trait Attributes {
+        |  def selected: Named = Named("selected")
+        |  @annotation.targetName("selectedBoolean") val selected: AttributeName = AttributeName("selected")
+        |  def selected(value: Boolean): Attr = Attr("selected")
+        |}
+        |object Html extends Attributes""".stripMargin
+    def selecting(owner: String, kind: String) =
+      "import Html.*\n" + parallelRelated(owner, kind)
+        .replace(
+          ".map(items => items.take(limit))",
+          ".map(items => (selected := items.isEmpty).name.length).map(_ => Vector.empty[Long])"
+        )
+    val found = findings(Seq(
+      "Shape.scala"      -> ParallelCrawl,
+      "Attributes.scala" -> attributes,
+      "Works.scala"      -> selecting("CrawlWorks", "works"),
+      "Novels.scala"     -> selecting("CrawlNovels", "novels")
+    ))
+    assertFinding(found, "near-duplicate-code", "2 copies of", "Works.scala", "Novels.scala")
+  }
+
   private def parallelRelatedSeven(owner: String, kind: String) =
     s"""class $owner(archive: Archive) {
        |  def related(id: Long, limit: Int): IO[Vector[Long]] =
