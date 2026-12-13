@@ -36,6 +36,9 @@ jobs:
           persist-credentials: false
       - id: build
         uses: ./.github/actions/setup-build
+      - name: Check that Maven Central serves this runner
+        if: steps.build.outputs.hit != 'true'
+        run: curl -fsS --retry 3 -o /dev/null https://repo1.maven.org/maven2/org/scala-lang/scala3-library_3/maven-metadata.xml
       - if: steps.build.outputs.hit != 'true'
         run: sbt --batch resolveAll
       - if: steps.build.outputs.hit != 'true'
