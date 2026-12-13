@@ -1,5 +1,12 @@
 name: setup-build
-description: JDK 25 and sbt, with the coursier and sbt caches restored
+description: JDK 25 and sbt, with the dependencies that the ci workflow resolved restored
+outputs:
+  key:
+    description: The key to save the dependencies under
+    value: ${{ steps.dependencies.outputs.cache-primary-key }}
+  hit:
+    description: Whether the dependencies of this very build were restored, and not those of an earlier one
+    value: ${{ steps.dependencies.outputs.cache-hit }}
 runs:
   using: composite
   steps:
@@ -7,5 +14,10 @@ runs:
       with:
         distribution: temurin
         java-version: '25'
-        cache: sbt
     - uses: sbt/setup-sbt@v1
+    - id: dependencies
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/coursier
+        key: dependencies-${{ hashFiles('build.sbt', 'project/*', '.scalafmt.conf') }}
+        restore-keys: dependencies-

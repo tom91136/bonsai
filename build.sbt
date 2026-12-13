@@ -36,6 +36,15 @@ lazy val publishLocalSteps =
 
 addCommandAlias("publishLocalAll", publishLocalSteps.mkString("; "))
 
+// `update` leaves out the compiler bridge of Scala 2.12, the formatter and scalafix, which are downloaded when they first
+// run.
+addCommandAlias(
+  "resolveAll",
+  (scala3Versions.flatMap(version => Seq(s"++$version", "update")) ++
+    Seq(s"++$sbt1ScalaVersion", "update", "bonsaiConfig/compile", "reload", "scalafmtSbt", "scalafixAll --help"))
+    .mkString("; ")
+)
+
 commands ++= InstallLocal.commands(publishLocalSteps)
 
 // The scripted tests build with older lines too, so their compiler plugins are published first. The sbt plugin is then

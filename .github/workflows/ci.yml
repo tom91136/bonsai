@@ -27,7 +27,25 @@ jobs:
           jq -e 'length > 0 and all(test("^[0-9]+(\\.[0-9]+)+$"))' <<< "$versions" > /dev/null
           echo "scala=$versions" >> "$GITHUB_OUTPUT"
 
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: build
+        uses: ./.github/actions/setup-build
+      - if: steps.build.outputs.hit != 'true'
+        run: sbt --batch resolveAll
+      - if: steps.build.outputs.hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/coursier
+          key: ${{ steps.build.outputs.key }}
+
   format:
+    needs: dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -38,6 +56,7 @@ jobs:
       - run: sbt --batch scalafmtCheckAll scalafmtSbtCheck
 
   test:
+    needs: dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -56,6 +75,7 @@ jobs:
           fi
 
   scalafix:
+    needs: dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -66,6 +86,7 @@ jobs:
       - run: sbt --batch 'scalafixAll --check'
 
   analyse:
+    needs: dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -76,7 +97,7 @@ jobs:
       - run: sbt --batch analyse
 
   cross:
-    needs: scala-versions
+    needs: [scala-versions, dependencies]
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +115,7 @@ jobs:
         run: sbt --batch "++$SCALA" lifting/testFull plugin/testFull
 
   scripted:
+    needs: dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -101,9 +123,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-build
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/coursier
+          key: scripted-${{ hashFiles('build.sbt', 'project/*', 'sbt-plugin/src/sbt-test*/**') }}
+          restore-keys: scripted-
       - run: sbt --batch scriptedAll
 
   coverage:
+    needs: dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -111,6 +139,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-build
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/coursier
+          key: scripted-${{ hashFiles('build.sbt', 'project/*', 'sbt-plugin/src/sbt-test*/**') }}
+          restore-keys: scripted-
       - run: sbt --batch cover
       - uses: actions/upload-artifact@v7
         if: always()
@@ -120,6 +153,7 @@ jobs:
           if-no-files-found: ignore
 
   maven:
+    needs: dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -127,6 +161,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-build
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('build.sbt', 'project/*', 'maven-plugin/**/pom.xml') }}
+          restore-keys: maven-
       - name: install maven
         run: |
           version=$(sed -nE 's|.*<maven.version>([^<]+)</maven.version>.*|\1|p' maven-plugin/pom.xml)
@@ -136,7 +175,9 @@ jobs:
           tar -xzf "$RUNNER_TEMP/maven.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/apache-maven-$version/bin" >> "$GITHUB_PATH"
       - name: publish to ivy local and maven local
-        run: sbt --batch installLocal
+        run: |
+          rm -rf ~/.m2/repository/net/kurobako
+          sbt --batch installLocal
       - name: verify maven plugin
         working-directory: maven-plugin
         run: mvn -B verify
