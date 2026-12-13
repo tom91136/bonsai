@@ -229,6 +229,8 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
+      - name: Check that Maven Central serves this runner
+        run: curl -fsS --retry 3 -o /dev/null https://repo1.maven.org/maven2/org/scala-lang/scala3-library_3/maven-metadata.xml
       - name: Enable zram
         if: matrix.swap != ''
         run: |
