@@ -87,6 +87,12 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
     ) resultShape(method.info.finalResultType).foreach { shape =>
       key(method).foreach { node =>
         val fields = fieldsOf(method)
+        val builds = shape match {
+          case Tuples.Fields(_, _, _) =>
+            definition.rhs.isEmpty ||
+            resultFields(method.info.finalResultType).exists((_, cls) => constructs(definition.rhs, cls))
+          case _ => true
+        }
         declared += Tuples.Method(
           key = methodKey(method, fields),
           node = node,
@@ -94,27 +100,32 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
           shape = shape,
           exported = exported(method),
           line = lineOf(method),
-          suppressed = suppressions(method)
+          suppressed = suppressions(method),
+          builds = builds
         ): Unit
       }
     }
   }
 
+  // The case class a result type is, with the wrapper around it, where the build declares the class.
+  private def resultFields(tpe: Type)(using Context): Option[(Option[String], Symbol)] =
+    Tuples.unwrapped(tpe).flatMap { (wrapper, inner) =>
+      val cls = inner.classSymbol
+      Option.when(cls.exists && output(cls).isDefined && cls.is(Flags.CaseClass) && !cls.is(Flags.ModuleClass))(
+        (wrapper, cls)
+      )
+    }
+
   // The tuple or case-class result of a method, where the case class is one the build declares.
   private def resultShape(tpe: Type)(using Context): Option[Tuples.Shape] =
-    Tuples.shape(tpe).orElse(Tuples.unwrapped(tpe).flatMap { (wrapper, inner) =>
-      val cls = inner.classSymbol
-      Option.when(
-        cls.exists && output(cls).isDefined && cls.is(Flags.CaseClass) && !cls.is(Flags.ModuleClass)
-      ) {
-        val byName = cls.info.decls.filter(_.is(Flags.ParamAccessor)).toVector.map(accessor =>
-          accessor.name.toString -> accessor
-        ).toMap
-        val fields = fieldsOf(cls).map(field =>
-          Tuples.Field(field.name, byName.get(field.name).flatMap(accessor => key(accessor)))
-        )
-        Tuples.Fields(wrapper, qualifiedName(cls), fields)
-      }
+    Tuples.shape(tpe).orElse(resultFields(tpe).map { (wrapper, cls) =>
+      val byName = cls.info.decls.filter(_.is(Flags.ParamAccessor)).toVector.map(accessor =>
+        accessor.name.toString -> accessor
+      ).toMap
+      val fields = fieldsOf(cls).map(field =>
+        Tuples.Field(field.name, byName.get(field.name).flatMap(accessor => key(accessor)))
+      )
+      Tuples.Fields(wrapper, qualifiedName(cls), fields)
     })
 
   private def shapeOf(method: Symbol)(using Context): Option[Tuples.Shape] = shapes.getOrElseUpdate(
@@ -381,6 +392,11 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
           callee.is(Flags.Synthetic) && callee.name == nme.apply && callee.owner == cls.companionModule.moduleClass
       )
     case _ => false
+  }
+
+  private def constructs(body: tpd.Tree, cls: Symbol)(using Context): Boolean = body.existsSubTree {
+    case select: tpd.Select if select.name == nme.copy => select.symbol.owner == cls
+    case tree                                          => construction(tree, cls)
   }
 
   // A case class a pattern match examines is not a wrapper whose field every use reads.

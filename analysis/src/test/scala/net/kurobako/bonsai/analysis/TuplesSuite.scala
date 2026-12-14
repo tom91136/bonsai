@@ -357,6 +357,39 @@ class TuplesSuite extends AnalysisSuite {
     assertFinding(found, "partly-read-result", "Query.row()", "name, kept", "Row", "dropped")
   }
 
+  test("partly-read-result: a method that only returns an existing value is left alone") {
+    val found = partly(
+      Seq(
+        "Loops.scala" ->
+          """object Loops {
+            |  case class Loop(head: Int, exit: Int, cont: Int)
+            |  def innermost(loops: List[Loop]): Loop =
+            |    loops.headOption.getOrElse(throw IllegalStateException("none"))
+            |  def other(value: Loop): Int = value.exit + value.cont
+            |  def first: Int = innermost(List(Loop(1, 2, 3))).head
+            |}
+            |object Main { def main(args: Array[String]): Unit = { Loops.first; Loops.other(Loops.Loop(0, 0, 0)) } }""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("partly-read-result: a method that copies its result is still reported") {
+    val found = partly(
+      Seq(
+        "Loops.scala" ->
+          """object Loops {
+            |  case class Loop(head: Int, exit: Int, cont: Int)
+            |  def innermost(loops: List[Loop]): Loop = loops.head.copy(exit = 1)
+            |  def other(value: Loop): Int = value.exit + value.cont
+            |  def first: Int = innermost(List(Loop(1, 2, 3))).head
+            |}
+            |object Main { def main(args: Array[String]): Unit = { Loops.first; Loops.other(Loops.Loop(0, 0, 0)) } }""".stripMargin
+      )
+    )
+    assertFinding(found, "partly-read-result", "Loops.innermost(loops)", "Loop", "exit, cont")
+  }
+
   private def wrapped(main: Seq[(String, String)], test: Seq[(String, String)] = Nil): Vector[Finding] =
     Report.findings(extract(main, test)).filter(_.rule.id == "single-field-wrapper")
 

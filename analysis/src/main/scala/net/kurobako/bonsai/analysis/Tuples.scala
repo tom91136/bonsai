@@ -51,7 +51,9 @@ object Tuples {
 
   private def arity(tpe: Type)(using Context): Int = tpe.tupleElementTypes.getOrElse(Nil).size
 
-  /** A method whose result is a tuple, with the line it is declared at, or 0 when unknown. */
+  /** A method whose result is a tuple, with the line it is declared at, or 0 when unknown, and whether its own body
+    * builds the case-class result rather than only returning an existing value.
+    */
   case class Method(
       key: String,
       node: String,
@@ -59,7 +61,8 @@ object Tuples {
       shape: Shape,
       exported: Boolean,
       line: Int,
-      suppressed: Set[String]
+      suppressed: Set[String],
+      builds: Boolean = true
   )
 
   /** The elements of the tuple a call site reads; `None` when it passes the tuple on whole, or where the analysis
@@ -170,7 +173,7 @@ object Tuples {
               .filterNot(read)
               .filterNot(index => fields(index).key.exists(unread))
               .map(fields(_).name)
-            if (kept.isEmpty || unreadFields.isEmpty) Vector.empty
+            if (!method.builds || kept.isEmpty || unreadFields.isEmpty) Vector.empty
             else {
               val typeName = Finding.simple(owner)
               Finding.at(
