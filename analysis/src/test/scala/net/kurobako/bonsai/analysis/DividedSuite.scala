@@ -271,6 +271,20 @@ class DividedSuite extends AnalysisSuite {
     )(result => assertEquals(result.purity.discards, Vector.empty))
   }
 
+  test("what a benchmark on one side of a clash measures is used") {
+    eachSide(
+      base("object Measured { def value: Double = 0.0 }\nobject Spare") :+
+        ("Annotations.scala" ->
+          "package org.openjdk.jmh.annotations\nclass Benchmark extends scala.annotation.StaticAnnotation"),
+      "def one: Int = 1",
+      "def two: Int = 2",
+      "class Streams { @org.openjdk.jmh.annotations.Benchmark def stream: Double = base.Measured.value }"
+    ) { result =>
+      val unused = Report.Liveness.findings(result.graph, result.reach).map(_.node.name).toSet
+      assertEquals(unused.intersect(Set("a.b.Streams", "base.Measured", "base.Spare")), Set("base.Spare"))
+    }
+  }
+
   test("a bound that a member on one side of a clash matches is used") {
     eachSide(
       base("object Util { def one: Int = 1 }"),

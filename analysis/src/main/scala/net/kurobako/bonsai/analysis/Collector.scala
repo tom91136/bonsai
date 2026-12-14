@@ -1183,7 +1183,7 @@ private[analysis] class Collector(
       !symbol.isOneOf(aliases) &&
       !symbol.isConstructor && !symbol.isSetter && !symbol.name.is(DefaultGetterName) &&
       !symbol.isAllOf(Flags.EnumValue) &&
-      !ctx.platform.isMainMethod(symbol) && !commandLine(symbol) && !exported(symbol)
+      !ctx.platform.isMainMethod(symbol) && !commandLine(symbol) && !symbols.framework(symbol) && !exported(symbol)
     )
       nodeOf(symbol).foreach { info =>
         val public = !field && !symbol.is(Flags.Protected) && !symbol.privateWithin.exists

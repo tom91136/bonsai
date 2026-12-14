@@ -171,6 +171,10 @@ private[analysis] class References(components: Components, fragments: Fragments)
       val node      = symbols.key(symbol).orElse(enclosing)
       if (symbol.isClass && ctx.platform.hasMainMethod(symbol) || symbol.hasAnnotation(defn.MainAnnot))
         node.foreach(symbols.root(_))
+      if (symbols.framework(symbol)) node.foreach { holder =>
+        symbols.root(holder)
+        if (symbol.is(Flags.Method)) caller(symbol).foreach(symbols.enter(holder, _))
+      }
       if (node != enclosing) imports.foreach(symbols.link(node, _))
       dictionaries.declare(symbol)
       recorder.instance(symbol)

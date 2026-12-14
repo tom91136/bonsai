@@ -76,7 +76,7 @@ object Reach {
       val roots   = CallGraph.roots(
         graph.copy(roots = entered ++ twinned(graph, manifest.platforms, Output.Scope.Main)),
         world
-      )
+      ) ++ CallGraph.named(graph.framework.filter(use => graph.nodes.get(use.node).isProduction), world)
       val testRoots = tests ++
         CallGraph.roots(graph.copy(roots = twinned(graph, manifest.platforms, Output.Scope.Test)), world)
       val walk = tested.fork()

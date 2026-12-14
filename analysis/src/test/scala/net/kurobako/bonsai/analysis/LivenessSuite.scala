@@ -7,13 +7,32 @@ class LivenessSuite extends AnalysisSuite {
       resources: Seq[(String, String)] = Nil,
       resourced: Seq[(String, String)] = Nil,
       unlisted: Seq[(String, String)] = Nil,
-      marked: Boolean = false
+      marked: Boolean = false,
+      dependencies: Seq[(String, String)] = Nil
   ): Set[(String, String)] = {
-    val result = extract(main, test, resources, resourced = resourced, unlisted = unlisted, marked = marked)
+    val result =
+      extract(
+        main,
+        test,
+        resources,
+        resourced = resourced,
+        unlisted = unlisted,
+        marked = marked,
+        dependencies = dependencies
+      )
     Report.Liveness.findings(result.graph, result.reach).map(finding => finding.rule.id -> finding.node.name).toSet
   }
 
   private val entry = "src/main/scala/Main.scala" -> "object Main { def main(args: Array[String]): Unit = Used.run() }"
+
+  private val Benchmarks = Seq(
+    "Annotations.scala" ->
+      """package org.openjdk.jmh.annotations
+        |class State extends scala.annotation.StaticAnnotation
+        |class Benchmark extends scala.annotation.StaticAnnotation
+        |class Setup extends scala.annotation.StaticAnnotation
+        |class TearDown extends scala.annotation.StaticAnnotation""".stripMargin
+  )
 
   test("a Java type the build names only in a string is an entry point") {
     val result = javaFactsReflective(
@@ -63,6 +82,70 @@ class LivenessSuite extends AnalysisSuite {
         "src/main/scala/Dead.scala" -> "class Dead"
       )),
       Set("unused" -> "Dead")
+    )
+  }
+
+  test("a type and a method a benchmark harness enters through its annotations are used") {
+    assertEquals(
+      findings(
+        Seq(
+          entry,
+          "src/main/scala/Used.scala"  -> "object Used { def run(): Unit = () }",
+          "src/main/scala/Bench.scala" ->
+            """import org.openjdk.jmh.annotations.*
+              |@State class StreamData
+              |class Streams {
+              |  @Benchmark def streamJVM(data: StreamData): Double = 0.0
+              |  @Setup def prepare(): Unit = ()
+              |  @TearDown def cleanup(): Unit = ()
+              |}""".stripMargin
+        ),
+        dependencies = Benchmarks
+      ),
+      Set.empty[(String, String)]
+    )
+  }
+
+  test("a framework-entered method keeps what it uses, while a helper beside it stays unused") {
+    assertEquals(
+      findings(
+        Seq(
+          entry,
+          "src/main/scala/Used.scala"  -> "object Used { def run(): Unit = () }",
+          "src/main/scala/Bench.scala" ->
+            """import org.openjdk.jmh.annotations.*
+              |class PlainData
+              |class Plain { def plain(data: PlainData): Double = 0.0 }
+              |@State class StreamData
+              |class Streams {
+              |  @Benchmark def streamJVM(data: StreamData): Double = Measured.value
+              |  def helper: Spare = new Spare
+              |}
+              |object Measured { def value: Double = 0.0 }
+              |class Spare""".stripMargin
+        ),
+        dependencies = Benchmarks
+      ),
+      Set("unused" -> "Plain", "unused" -> "PlainData", "unused" -> "Spare")
+    )
+  }
+
+  test("what a benchmark among the tests measures is test-only") {
+    assertEquals(
+      findings(
+        Seq(
+          entry,
+          "src/main/scala/Used.scala"     -> "object Used { def run(): Unit = () }",
+          "src/main/scala/Measured.scala" -> "object Measured { def value: Double = 0.0 }"
+        ),
+        Seq(
+          "src/test/scala/Bench.scala" ->
+            """import org.openjdk.jmh.annotations.*
+              |class Streams { @Benchmark def stream: Double = Measured.value }""".stripMargin
+        ),
+        dependencies = Benchmarks
+      ),
+      Set("test-only" -> "Measured")
     )
   }
 

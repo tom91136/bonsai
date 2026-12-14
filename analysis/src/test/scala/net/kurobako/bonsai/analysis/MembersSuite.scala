@@ -5,8 +5,12 @@ import net.kurobako.bonsai.java.Model as JavaModel
 import net.kurobako.bonsai.testing.*
 
 class MembersSuite extends AnalysisSuite {
-  private def findings(main: Seq[(String, String)], test: Seq[(String, String)] = Nil): Vector[Finding] = {
-    val result = extract(main, test)
+  private def findings(
+      main: Seq[(String, String)],
+      test: Seq[(String, String)] = Nil,
+      dependencies: Seq[(String, String)] = Nil
+  ): Vector[Finding] = {
+    val result = extract(main, test, dependencies = dependencies)
     Members.findings(
       result.members,
       result.graph.nodes,
@@ -18,6 +22,15 @@ class MembersSuite extends AnalysisSuite {
   }
 
   private def entry(body: String) = "Main.scala" -> s"object Main { def main(args: Array[String]): Unit = { $body } }"
+
+  private val Benchmarks = Seq(
+    "Annotations.scala" ->
+      """package org.openjdk.jmh.annotations
+        |class State extends scala.annotation.StaticAnnotation
+        |class Benchmark extends scala.annotation.StaticAnnotation
+        |class Setup extends scala.annotation.StaticAnnotation
+        |class TearDown extends scala.annotation.StaticAnnotation""".stripMargin
+  )
 
   test("a member only unreachable code refers to is referenced, by code nothing reaches") {
     val found = findings(
@@ -43,6 +56,48 @@ class MembersSuite extends AnalysisSuite {
     assertEquals(
       found.collect { case finding if finding.rule == Finding.Rule.UnusedMember => finding.detail },
       Vector("Tool.unrelated is never referenced")
+    )
+  }
+
+  test("a method a benchmark harness calls through its annotations needs no caller") {
+    val found = findings(
+      Seq(
+        entry("println(Bench.used)"),
+        "Bench.scala" ->
+          """import org.openjdk.jmh.annotations.*
+            |class Bench {
+            |  @Benchmark def measured: Double = 0.0
+            |  @Setup def prepare(): Unit = ()
+            |  @TearDown def cleanup(): Unit = ()
+            |}
+            |object Bench { def used = 1 }""".stripMargin
+      ),
+      dependencies = Benchmarks
+    )
+    assertEquals(
+      found.collect { case finding if finding.rule == Finding.Rule.UnusedMember => finding.detail }.sorted,
+      Vector.empty
+    )
+  }
+
+  test("a method beside a benchmark without an annotation is still unreferenced") {
+    val found = findings(
+      Seq(
+        entry("println(Bench.used)"),
+        "Bench.scala" ->
+          """import org.openjdk.jmh.annotations.*
+            |class Bench {
+            |  @Benchmark def measured: Double = 0.0
+            |  def plain: Int = 0
+            |  def helper: Int = 1
+            |}
+            |object Bench { def used = 1 }""".stripMargin
+      ),
+      dependencies = Benchmarks
+    )
+    assertEquals(
+      found.collect { case finding if finding.rule == Finding.Rule.UnusedMember => finding.detail }.sorted,
+      Vector("Bench.helper is never referenced", "Bench.plain is never referenced")
     )
   }
 

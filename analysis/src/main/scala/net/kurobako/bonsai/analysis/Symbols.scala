@@ -25,7 +25,8 @@ private[analysis] object Symbols {
       bodies: Map[Use, Set[String]],
       inlines: Map[String, Set[Use]],
       splices: Map[String, Set[Use]],
-      arguments: Map[String, Set[(Use, String)]]
+      arguments: Map[String, Set[(Use, String)]],
+      framework: Set[Use]
   )
 
   // A Scala.js facade describes a JavaScript API, which Scala does not implement; the library may be off the classpath.
@@ -62,6 +63,7 @@ private[analysis] class Symbols(
   private val splices    = mutable.Map.empty[String, mutable.Set[Use]]
   private val arguments  = mutable.Map.empty[String, mutable.Set[(Use, String)]]
   private val mainRoots  = mutable.Set.empty[String]
+  private val entered    = mutable.Set.empty[Use]
   private val registered = mutable.Map.empty[Symbol, Option[String]]
   private val keys       = java.util.HashMap[Symbol, Option[String]]()
   private val parameters = mutable.Map.empty[Symbol, Vector[Algebra.Field]]
@@ -73,6 +75,9 @@ private[analysis] class Symbols(
   def described(node: String): Option[Node] = known.get(node)
 
   def root(name: String): Unit = mainRoots += name
+
+  /** Records that a framework outside the build calls `method` of the type `node`. */
+  def enter(node: String, method: String): Unit = entered += Use(node, Some(method))
 
   def graph(entryPoints: Set[Root]): Graph = {
     val frozen = recorded
@@ -86,7 +91,8 @@ private[analysis] class Symbols(
       frozen.bodies,
       frozen.inlines,
       frozen.splices,
-      frozen.arguments
+      frozen.arguments,
+      frozen.framework
     )
   }
 
@@ -100,7 +106,8 @@ private[analysis] class Symbols(
     bodies.view.mapValues(_.toSet).toMap,
     inlines.view.mapValues(_.toSet).toMap,
     splices.view.mapValues(_.toSet).toMap,
-    arguments.view.mapValues(_.toSet).toMap
+    arguments.view.mapValues(_.toSet).toMap,
+    entered.toSet
   )
 
   /** Adds the edges another registry recorded. */
@@ -110,6 +117,7 @@ private[analysis] class Symbols(
     other.inlines.foreach((key, callers) => inlines.getOrElseUpdate(key, mutable.Set.empty) ++= callers)
     other.splices.foreach((key, targets) => splices.getOrElseUpdate(key, mutable.Set.empty) ++= targets)
     other.arguments.foreach((key, named) => arguments.getOrElseUpdate(key, mutable.Set.empty) ++= named)
+    entered ++= other.framework
   }
 
   /** Marks the node `prefix` names, and the nodes inside it, as reached by name from strings and as exported. */
@@ -186,6 +194,23 @@ private[analysis] class Symbols(
   def exported(symbol: Symbol)(using Context): Boolean =
     nodeOf(symbol).exists(node =>
       node.exported && !symbol.is(Flags.Private) && (reflected(node.name) || !symbol.privateWithin.exists)
+    )
+
+  // What a benchmark harness calls through its annotations, with no caller in the build.
+  private val Benchmarked = Set(
+    "org.openjdk.jmh.annotations.Benchmark",
+    "org.openjdk.jmh.annotations.Setup",
+    "org.openjdk.jmh.annotations.TearDown"
+  )
+  private val Stateful = "org.openjdk.jmh.annotations.State"
+
+  /** Whether a framework outside the build enters `symbol` through one of its annotations, as a benchmark harness
+    * instantiates its state and calls the lifecycle methods it marks.
+    */
+  def framework(symbol: Symbol)(using Context): Boolean =
+    symbol.annotations.exists(annotation =>
+      if (symbol.isClass) annotation.symbol.fullName.toString == Stateful
+      else Benchmarked(annotation.symbol.fullName.toString)
     )
 
   private val UnusedRules =

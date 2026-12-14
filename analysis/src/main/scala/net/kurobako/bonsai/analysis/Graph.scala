@@ -33,7 +33,8 @@ object Graph {
   * `inlines` holds the uses that expand each inline method, by its key, and `splices` the methods the splices of each
   * inline method call. An inline method is live when a live use expands it, and then its splices are roots. `arguments`
   * holds the types of the build that the type arguments of each such expansion name, with the use that expands it;
-  * those types are read by reflection when the method expands a splice.
+  * those types are read by reflection when the method expands a splice. `framework` holds the methods a framework
+  * outside the build calls because of their annotations.
   */
 case class Graph(
     nodes: Map[String, Node],
@@ -42,7 +43,8 @@ case class Graph(
     bodies: Map[Use, Set[String]] = Map.empty,
     inlines: Map[String, Set[Use]] = Map.empty,
     splices: Map[String, Set[Use]] = Map.empty,
-    arguments: Map[String, Set[(Use, String)]] = Map.empty
+    arguments: Map[String, Set[(Use, String)]] = Map.empty,
+    framework: Set[Use] = Set.empty
 ) {
 
   /** The inline methods that expand a splice, directly or through the inline methods they expand. */
