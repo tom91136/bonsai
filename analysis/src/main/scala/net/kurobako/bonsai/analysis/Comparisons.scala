@@ -25,17 +25,18 @@ private[analysis] object Comparisons {
 
   private val MutableLibraries = Set("ujson.Value", "ujson.Obj", "ujson.Arr")
 
-  // Types whose equality is that of the values they hold.
-  private val Containers = Vector(
+  // The types that declare the operations which compare elements by equality.
+  private val Collections = Vector(
     "scala.collection.IterableOnce",
     "scala.collection.ArrayOps",
     "scala.Option",
     "scala.util.Either",
-    "scala.util.Try",
-    "scala.Product",
     "java.util.Collection",
     "java.util.Map"
   )
+
+  // Types whose equality is that of the values they hold.
+  private val Containers = Collections ++ Vector("scala.util.Try", "scala.Product")
 
   // Collection operations that compare elements by equality.
   private val Elementwise = Set(
@@ -59,13 +60,13 @@ private[analysis] object Comparisons {
   // The operations of `Elementwise` that search for one element.
   private val Searching = Set("contains", "indexOf", "lastIndexOf")
 
-  // An elementwise operation with its receiver and arguments, however its type arguments are applied.
+  // A selection with the arguments it is applied to, however its type arguments are. `distinct` may take none.
   private object Searched {
-    def unapply(tree: tpd.Tree): Option[(tpd.Tree, String, List[tpd.Tree])] = tree match {
-      case tpd.Apply(tpd.TypeApply(tpd.Select(receiver, name), _), arguments) =>
-        Some((receiver, name.toString, arguments))
-      case tpd.Apply(tpd.Select(receiver, name), arguments) => Some((receiver, name.toString, arguments))
-      case _                                                => None
+    def unapply(tree: tpd.Tree): Option[(tpd.Select, List[tpd.Tree])] = tree match {
+      case tpd.Apply(tpd.TypeApply(select: tpd.Select, _), arguments) => Some((select, arguments))
+      case tpd.Apply(select: tpd.Select, arguments)                   => Some((select, arguments))
+      case select: tpd.Select if select.name.toString == "distinct"   => Some((select, Nil))
+      case _                                                          => None
     }
   }
 
@@ -111,12 +112,10 @@ private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Sy
     case select @ tpd.Select(receiver, name)
         if Hashing(name.toString) && universal(select.symbol) && !delegated(receiver) =>
       record(List(receiver), s"by $name", tree, from)
-    case Searched(receiver, name, arguments)
-        if Elementwise(name) && container(receiver.tpe) &&
-          !(Searching(name) && arguments.exists(singular(_))) =>
-      store(searched(receiver.tpe) ++ arguments.flatMap(argument => elements(argument.tpe)), s"by $name", tree, from)
-    case select @ tpd.Select(receiver, name) if name.toString == "distinct" && container(receiver.tpe) =>
-      store(searched(receiver.tpe), s"by $name", select, from)
+    case Searched(select, arguments)
+        if elementwise(select) && !(Searching(select.name.toString) && singular(arguments*)) =>
+      val compared = searched(select.qualifier.tpe) ++ arguments.flatMap(argument => elements(argument.tpe))
+      store(compared, s"by ${select.name}", tree, from)
     case application: tpd.Apply
         if application.symbol.exists && Assertions(application.symbol.name.toString) &&
           !singular(application.args*) =>
@@ -185,6 +184,10 @@ private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Sy
     tree.symbol.exists && tree.symbol.isTerm && tree.symbol.isOneOf(Flags.Module | Flags.Enum) &&
       !tree.symbol.is(Flags.Method)
   )
+
+  private def elementwise(select: tpd.Select)(using Context): Boolean =
+    Elementwise(select.name.toString) && container(select.qualifier.tpe) &&
+      Classes.derives(select.symbol.maybeOwner.typeRef, Collections*)
 
   private def container(tpe: Type)(using Context): Boolean = Classes.derives(tpe.widenDealias, Containers*)
 

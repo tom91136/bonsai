@@ -86,6 +86,22 @@ class EqualitySuite extends AnalysisSuite {
     assertEquals(reported(found), Vector.empty)
   }
 
+  test("a method of another library named like a search compares nothing") {
+    val found = findings(source(
+      """case class Order[A](compare: (A, A) => Int)
+        |case class Query(convert: Int => Int)
+        |case class Listed[A](values: List[A]) {
+        |  def distinct[B >: A](implicit order: Order[B]): Listed[A] = this
+        |  def contains[B](other: B): Boolean                       = false
+        |}
+        |object Use {
+        |  def distinct(all: Listed[Int])(implicit order: Order[Int]): Listed[Int] = all.distinct
+        |  def contains(all: Listed[Int], query: Query): Boolean                   = all.contains(query)
+        |}""".stripMargin
+    ))
+    assertEquals(reported(found), Vector.empty)
+  }
+
   test("an assertion that a value is a case without fields compares nothing") {
     val found = findings(source(
       """enum Parameter {
