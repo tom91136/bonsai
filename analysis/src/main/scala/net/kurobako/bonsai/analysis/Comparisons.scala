@@ -56,6 +56,19 @@ private[analysis] object Comparisons {
     "retainAll"
   )
 
+  // The operations of `Elementwise` that search for one element.
+  private val Searching = Set("contains", "indexOf", "lastIndexOf")
+
+  // An elementwise operation with its receiver and arguments, however its type arguments are applied.
+  private object Searched {
+    def unapply(tree: tpd.Tree): Option[(tpd.Tree, String, List[tpd.Tree])] = tree match {
+      case tpd.Apply(tpd.TypeApply(tpd.Select(receiver, name), _), arguments) =>
+        Some((receiver, name.toString, arguments))
+      case tpd.Apply(tpd.Select(receiver, name), arguments) => Some((receiver, name.toString, arguments))
+      case _                                                => None
+    }
+  }
+
   private val Assertions = Set(
     "assertEquals",
     "assertNotEquals",
@@ -98,12 +111,15 @@ private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Sy
     case select @ tpd.Select(receiver, name)
         if Hashing(name.toString) && universal(select.symbol) && !delegated(receiver) =>
       record(List(receiver), s"by $name", tree, from)
-    case tpd.Apply(tpd.Select(receiver, name), arguments)
-        if Elementwise(name.toString) && container(receiver.tpe) =>
+    case Searched(receiver, name, arguments)
+        if Elementwise(name) && container(receiver.tpe) &&
+          !(Searching(name) && arguments.exists(singular(_))) =>
       store(searched(receiver.tpe) ++ arguments.flatMap(argument => elements(argument.tpe)), s"by $name", tree, from)
-    case select @ tpd.Select(receiver, name) if Elementwise(name.toString) && container(receiver.tpe) =>
+    case select @ tpd.Select(receiver, name) if name.toString == "distinct" && container(receiver.tpe) =>
       store(searched(receiver.tpe), s"by $name", select, from)
-    case application: tpd.Apply if application.symbol.exists && Assertions(application.symbol.name.toString) =>
+    case application: tpd.Apply
+        if application.symbol.exists && Assertions(application.symbol.name.toString) &&
+          !singular(application.args*) =>
       val receiver = application.fun match {
         case tpd.Select(receiver, _) => List(receiver)
         case _                       => Nil

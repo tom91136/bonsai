@@ -67,6 +67,63 @@ class EqualitySuite extends AnalysisSuite {
     assertEquals(reported(found), Vector.empty)
   }
 
+  test("a search for one element compares nothing when that element is a case without fields") {
+    val found = findings(source(
+      """enum Parameter {
+        |  case Context
+        |  case Full(values: Array[Int])
+        |}
+        |sealed trait Mode
+        |case object Idle extends Mode
+        |case class Busy(values: Array[Int]) extends Mode
+        |object Use {
+        |  def context(one: Option[Parameter]): Boolean = one.contains(Parameter.Context)
+        |  def idle(one: Option[Mode]): Boolean         = one.contains(Idle)
+        |  def first(all: Vector[Parameter]): Int       = all.indexOf(Parameter.Context)
+        |  def last(all: Vector[Parameter]): Int        = all.lastIndexOf(Parameter.Context)
+        |}""".stripMargin
+    ))
+    assertEquals(reported(found), Vector.empty)
+  }
+
+  test("an assertion that a value is a case without fields compares nothing") {
+    val found = findings(source(
+      """enum Parameter {
+        |  case Context
+        |  case Full(values: Array[Int])
+        |}
+        |enum Mode {
+        |  case Idle
+        |  case Busy(values: Array[Int])
+        |}
+        |object Use {
+        |  def context(one: Parameter): Unit = munit.Assertions.assertEquals(one, Parameter.Context)
+        |  def same(one: Mode, two: Mode): Unit = munit.Assertions.assertEquals(one, two)
+        |}""".stripMargin
+    ))
+    assertEquals(reported(found), Vector("Mode"))
+  }
+
+  test("a search for one element still compares the cases that hold values") {
+    val found = findings(source(
+      """enum Parameter {
+        |  case Context
+        |  case Full(values: Array[Int])
+        |}
+        |sealed trait Mode
+        |case object Idle extends Mode
+        |case class Busy(values: Array[Int]) extends Mode
+        |object Use {
+        |  def full(one: Option[Parameter]): Boolean                     = one.contains(Parameter.Full(Array(1)))
+        |  def plain(one: Option[Parameter], other: Parameter): Boolean  = one.contains(other)
+        |  def busy(one: Option[Mode], other: Mode): Boolean             = one.contains(other)
+        |  def diff(a: Seq[Parameter], b: Seq[Parameter]): Seq[Parameter] = a.diff(b)
+        |  def same(a: Seq[Parameter], b: Seq[Parameter]): Boolean        = a.sameElements(b)
+        |}""".stripMargin
+    ))
+    assertEquals(reported(found), Vector("Busy", "Parameter"))
+  }
+
   test("the finding is at the declaration of the class") {
     val found = findings(source(
       """object Holder {
