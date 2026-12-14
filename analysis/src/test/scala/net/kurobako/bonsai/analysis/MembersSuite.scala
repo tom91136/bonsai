@@ -109,6 +109,56 @@ class MembersSuite extends AnalysisSuite {
     assert(found.exists(_.detail.startsWith("Bench.plain is never reassigned")), found.mkString("\n"))
   }
 
+  test("a class a benchmark harness instantiates runs what its benchmarks call on it") {
+    val found = findings(
+      Seq(
+        entry("println(States.used)"),
+        "States.scala" ->
+          """import org.openjdk.jmh.annotations.*
+            |object States {
+            |  def used = 1
+            |  val names: Array[String] = Array("a")
+            |  val spares: Array[String] = Array("b")
+            |  @State class Source {
+            |    def name: String = names(0)
+            |    def spare: String = spares(0)
+            |  }
+            |}
+            |class Bench { @Benchmark def measured(source: States.Source): String = source.name }""".stripMargin
+      ),
+      dependencies = Benchmarks
+    )
+    assertEquals(
+      found.collect { case finding if finding.rule == Finding.Rule.UnusedMember => finding.detail }.sorted,
+      Vector("Source.spare is never referenced", "States.spares is referenced only from code nothing reaches")
+    )
+  }
+
+  test("a benchmark harness runs the constructor of the class whose benchmarks it calls") {
+    val found = findings(
+      Seq(
+        entry("println(Tools.used)"),
+        "Tools.scala" ->
+          "object Tools { def used = 1; def check(size: Int): Int = limit(size); def limit(size: Int): Int = size }",
+        "Bench.scala" ->
+          """import org.openjdk.jmh.annotations.*
+            |@State class Bench(seed: Int) {
+            |  def this() = this(1)
+            |  val sizes: Vector[Int] = Vector(seed, 2)
+            |  def size: Int = sizes(0)
+            |  val samples: Vector[Int] = Vector.fill(3)(size)
+            |  Tools.check(samples.size)
+            |  @Benchmark def measured: Int = samples.sum
+            |}""".stripMargin
+      ),
+      dependencies = Benchmarks
+    )
+    assertEquals(
+      found.collect { case finding if finding.rule == Finding.Rule.UnusedMember => finding.detail }.sorted,
+      Vector.empty
+    )
+  }
+
   test("a method beside a benchmark without an annotation is still unreferenced") {
     val found = findings(
       Seq(

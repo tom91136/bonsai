@@ -179,7 +179,8 @@ private[analysis] class References(components: Components, fragments: Fragments)
         node.foreach(symbols.root(_))
       if (symbols.framework(symbol)) node.foreach { holder =>
         symbols.root(holder)
-        if (symbol.is(Flags.Method)) caller(symbol).foreach(symbols.enter(holder, _))
+        val entered = symbols.created(symbol) ++ Option.when(symbol.is(Flags.Method))(symbol)
+        entered.flatMap(caller(_)).foreach(symbols.enter(holder, _))
       }
       if (node != enclosing) imports.foreach(symbols.link(node, _))
       dictionaries.declare(symbol)

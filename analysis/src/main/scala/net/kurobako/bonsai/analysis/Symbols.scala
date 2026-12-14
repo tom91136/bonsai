@@ -6,6 +6,7 @@ import dotty.tools.dotc.core.Annotations.Annotation
 import dotty.tools.dotc.core.Constants
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
+import dotty.tools.dotc.core.StdNames.nme
 import dotty.tools.dotc.core.Symbols.NoSymbol
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.io.AbstractFile
@@ -213,6 +214,11 @@ private[analysis] class Symbols(
       if (symbol.isClass) annotation.symbol.fullName.toString == Stateful
       else Benchmarked(annotation.symbol.fullName.toString)
     )
+
+  /** The constructor a framework creates an instance with to enter `symbol`, a class or one of its members. */
+  def created(symbol: Symbol)(using Context): Option[Symbol] =
+    (if (symbol.isClass) symbol else symbol.owner).info.decl(nme.CONSTRUCTOR).alternatives.map(_.symbol)
+      .find(_.info.paramInfoss.flatten.isEmpty)
 
   private val UnusedRules =
     List(Finding.Rule.Unused, Finding.Rule.TestOnly, Finding.Rule.UnusedMember, Finding.Rule.TestOnlyMember).map(_.id)
