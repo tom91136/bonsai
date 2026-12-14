@@ -1,6 +1,7 @@
 package net.kurobako.bonsai.plugin
 
 import dotty.tools.dotc.ast.tpd
+import dotty.tools.dotc.ast.tpd.TreeOps
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.Symbols.Symbol
@@ -101,6 +102,8 @@ private class Repeats(checks: Checks)(using Context) {
     // scalafix:off DisableSyntax.var
     private var regions         = 0
     private var path: List[Int] = Nil
+    // What the pattern of a guard being visited binds: no val can hold a chain on it for the guard and the body.
+    private var guarded = Set.empty[Symbol]
     // scalafix:on DisableSyntax.var
 
     private def region(body: => Unit): Unit = {
@@ -110,6 +113,16 @@ private class Repeats(checks: Checks)(using Context) {
       try body
       finally path = before
     }
+
+    private def guard(clause: tpd.CaseDef)(using Context): Unit = {
+      val before = guarded
+      guarded = before ++ Trees.binders(clause.pat)
+      try traverse(clause.guard)
+      finally guarded = before
+    }
+
+    private def scope(tree: tpd.Tree)(using Context): String =
+      if (guarded.nonEmpty && tree.existsSubTree(part => guarded(part.symbol))) "guard " else ""
 
     def traverse(tree: tpd.Tree)(using Context): Unit = tree match {
       case nested: tpd.DefDef if nested.symbol.isAnonymousFunction => region(traverse(nested.rhs))
@@ -122,7 +135,7 @@ private class Repeats(checks: Checks)(using Context) {
         traverse(selector)
         cases.foreach(clause =>
           region {
-            traverse(clause.guard)
+            guard(clause)
             traverse(clause.body)
           }
         )
@@ -135,7 +148,9 @@ private class Repeats(checks: Checks)(using Context) {
         tree match {
           case _: (tpd.Apply | tpd.TypeApply | tpd.Select)
               if tree.span.exists && !tree.tpe.widen.isInstanceOf[MethodicType] =>
-            key(tree, Map.empty).filter(_._2 >= MinimumWork).foreach((text, _) => sites += text -> Site(tree, path))
+            key(tree, Map.empty).filter(_._2 >= MinimumWork).foreach((text, _) =>
+              sites += s"${scope(tree)}$text" -> Site(tree, path)
+            )
           case _ => ()
         }
         traverseChildren(tree)

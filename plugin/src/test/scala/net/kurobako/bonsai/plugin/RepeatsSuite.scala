@@ -38,6 +38,58 @@ class RepeatsSuite extends FunSuite {
     )
   }
 
+  test("a chain that reads a pattern's binding is not counted across a guard and its body") {
+    val found = repeated(
+      """object Lints {
+        |  def check(value: Option[String]): String = value match {
+        |    case Some(ref) if ref.trim.toLowerCase.startsWith("a") => sys.error(s"${ref.trim.toLowerCase} is bad")
+        |    case _ => "other"
+        |  }
+        |}""".stripMargin
+    )
+    assertEquals(found, Nil)
+  }
+
+  test("a chain that reads a pattern's binding is still counted twice in one region") {
+    val found = repeated(
+      """object Lints {
+        |  def guarded(value: Option[String]): Boolean = value match {
+        |    case Some(ref) if ref.trim.toLowerCase.length > 1 && ref.trim.toLowerCase.length > 2 => true
+        |    case _ => false
+        |  }
+        |  def bodied(value: Option[String]): Int = value match {
+        |    case Some(ref) => ref.trim.toLowerCase.length + ref.trim.toLowerCase.length
+        |    case _ => 0
+        |  }
+        |  def outer(value: Option[String], text: String): Int = value match {
+        |    case Some(_) if text.trim.toLowerCase.length > 1 => text.trim.toLowerCase.length
+        |    case _ => 0
+        |  }
+        |}""".stripMargin
+    )
+    assertEquals(
+      found,
+      List(
+        "ref.trim.toLowerCase.length is evaluated 2 times in guarded",
+        "ref.trim.toLowerCase.length is evaluated 2 times in bodied",
+        "text.trim.toLowerCase.length is evaluated 2 times in outer"
+      ).sorted
+    )
+  }
+
+  test("a chain in a guard does not hide the repetition in its body") {
+    val found = repeated(
+      """object Lints {
+        |  def check(value: Option[String]): Int = value match {
+        |    case Some(ref) if ref.trim.toLowerCase.length > 1 =>
+        |      ref.trim.toLowerCase.length + ref.trim.toLowerCase.length
+        |    case _ => 0
+        |  }
+        |}""".stripMargin
+    )
+    assertEquals(found, List("ref.trim.toLowerCase.length is evaluated 2 times in check"))
+  }
+
   test("a repetition inside lambdas that bind their own parameters is not the same chain") {
     val found = repeated(
       """case class Entry(name: String)
