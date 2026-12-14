@@ -431,17 +431,25 @@ private class Forwarders(checks: Checks)(using Context) extends tpd.TreeTraverse
 
   import Forwarders.*
 
-  private case class Form(name: String, text: String)
+  private case class Form(name: String, text: String, arguments: Int, owner: String)
 
   private lazy val forwarders = Forwarders.index
 
-  override def traverse(tree: tpd.Tree)(using Context): Unit = {
+  private var enclosing = List.empty[Symbol] // scalafix:ok DisableSyntax.var
+
+  override def traverse(tree: tpd.Tree)(using Context): Unit =
     tree match {
-      case application: tpd.Apply => check(application)
-      case _                      => ()
+      case definition: tpd.DefDef if !definition.symbol.isAnonymousFunction =>
+        enclosing = definition.symbol :: enclosing
+        try traverseChildren(tree)
+        finally enclosing = enclosing.tail
+      case _ =>
+        tree match {
+          case application: tpd.Apply => check(application)
+          case _                      => ()
+        }
+        traverseChildren(tree)
     }
-    traverseChildren(tree)
-  }
 
   private def check(application: tpd.Apply)(using Context): Unit = {
     val callee = application.fun.symbol
@@ -454,8 +462,8 @@ private class Forwarders(checks: Checks)(using Context) extends tpd.TreeTraverse
         val target = Target(staticOwner(callee), callee.name.toString, full)
         val found  = forwarders(target)
         if (found.nonEmpty) {
-          val form = receiverForms(application, target, found).sortBy(form => (form.name, form.text)).headOption
-            .orElse(functionForms(application, target, found).sortBy(form => (form.name, form.text)).headOption)
+          val form = chosen(receiverForms(application, target, found))
+            .orElse(chosen(functionForms(application, target, found)))
           form.foreach { accepted =>
             val message = s"${Calls.qualified(callee)} is all that ${accepted.name} of the standard library calls; " +
               s"write ${accepted.text}"
@@ -541,6 +549,7 @@ private class Forwarders(checks: Checks)(using Context) extends tpd.TreeTraverse
     val first     = Calls.unconverted(arguments.head)
     val expected  = firstParameter(target.descriptor)
     val spliced   = arguments.tail.map(untpd.TypedSplice(_))
+    val count     = spliced.size
     val texts     = arguments.tail.map(Trees.text(_))
     val suffix    = if (texts.isEmpty) "" else texts.mkString("(", ", ", ")")
     if (Trees.constant(first) || render(first.tpe) != expected) Nil
@@ -550,7 +559,9 @@ private class Forwarders(checks: Checks)(using Context) extends tpd.TreeTraverse
       found.toList.filter(method => firstParameter(method.descriptor) == expected).flatMap { method =>
         val name = baseName(method.name)
         typed(selection(first, name, spliced)).flatMap(result =>
-          Option.when(belongsToCompanion(result, method))(Form(name, s"$bare.$name$suffix"))
+          Option.when(belongsToCompanion(result, method))(
+            Form(name, s"$bare.$name$suffix", count, method.owner)
+          )
         )
       }
     }
@@ -558,6 +569,7 @@ private class Forwarders(checks: Checks)(using Context) extends tpd.TreeTraverse
 
   private def functionForms(application: tpd.Apply, target: Target, found: Set[Method])(using Context): List[Form] = {
     val spliced = application.args.map(untpd.TypedSplice(_))
+    val count   = spliced.size
     val suffix  = application.args.map(Trees.text(_)).mkString("(", ", ", ")")
     found.toList
       .filter(method =>
@@ -569,7 +581,7 @@ private class Forwarders(checks: Checks)(using Context) extends tpd.TreeTraverse
         val name = baseName(method.name)
         typed(function(path, name, spliced)).flatMap(result =>
           Option.when(resolvesTo(result, method))(
-            Form(name, path.mkString(".").stripPrefix("scala.") + "." + name + suffix)
+            Form(name, path.mkString(".").stripPrefix("scala.") + "." + name + suffix, count, method.owner)
           )
         )
       }
@@ -581,6 +593,19 @@ private class Forwarders(checks: Checks)(using Context) extends tpd.TreeTraverse
     }
 
   private def companion(owner: String): String = if (owner.endsWith("$")) owner.dropRight(1) else owner + "$"
+
+  private def chosen(forms: List[Form])(using Context): Option[Form] =
+    forms.filterNot(standsIn(_)).minByOption(form => (form.name, form.text))
+
+  // A class that stands in for the library's, which keeps the methods of Int in Int or in RichInt depending on its
+  // version: the form would call the method around it.
+  private def standsIn(form: Form)(using Context): Boolean = {
+    val library = form.owner.split('/').last.stripSuffix("$").stripPrefix("Rich")
+    enclosing.headOption.exists(method =>
+      method.name.toString == form.name && Calls.termClauses(method).map(_.size).sum == form.arguments &&
+        method.owner.name.toString.stripSuffix("$").stripPrefix("Rich") == library
+    )
+  }
 
   private def resolvesTo(result: tpd.Tree, method: Method)(using Context): Boolean =
     Calls.selected(result).map(_.symbol).exists { resolved =>

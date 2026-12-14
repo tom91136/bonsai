@@ -255,6 +255,44 @@ class ForwardersSuite extends FunSuite {
     assertEquals(found(result), Nil, result)
   }
 
+  test("a forwarder that stands in for the method around the call is not suggested") {
+    assertRewritten(
+      """class RichInt(val x: Int) {
+        |  def min(that: Int): Int = java.lang.Math.min(x, that)
+        |}""".stripMargin,
+      """class RichInt(val x: Int) {
+        |  def min(that: Int): Int = math.min(x, that)
+        |}""".stripMargin
+    )
+  }
+
+  test("a forwarder is still suggested where it does not stand in for the method around it") {
+    val source = """class RichInt(val x: Int) {
+                   |  def smaller(that: Int): Int = java.lang.Math.min(x, that)
+                   |}
+                   |object Unrelated {
+                   |  def min(a: Int, b: Int): Int = java.lang.Math.min(a, b)
+                   |}""".stripMargin
+    assertEquals(
+      found(source),
+      List(
+        "java.lang.Math.min is all that min of the standard library calls; write x.min(that)",
+        "java.lang.Math.min is all that min of the standard library calls; write a.min(b)"
+      ).sorted
+    )
+  }
+
+  test("a receiver form on a field of an unrelated class is still suggested") {
+    assertRewritten(
+      """class Wrapper(val x: Int) {
+        |  def min(that: Int): Int = java.lang.Math.min(x, that)
+        |}""".stripMargin,
+      """class Wrapper(val x: Int) {
+        |  def min(that: Int): Int = x.min(that)
+        |}""".stripMargin
+    )
+  }
+
   test("a static call with a receiver forwarder is reported and rewritten") {
     assertRewritten(
       """object Lints {
