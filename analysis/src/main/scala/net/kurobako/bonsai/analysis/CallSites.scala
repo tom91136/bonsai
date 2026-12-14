@@ -125,9 +125,11 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   private val arguments    = mutable.Map.empty[(Symbol, Int), mutable.Map[String, Int]]
   private val testUses     = mutable.Map.empty[(Symbol, Int), Int]
   private val varied       = mutable.Set.empty[(Symbol, Int)]
-  private val compared     = mutable.Map.empty[(String, String), mutable.Set[String]]
-  private var concluded    = Evidence.empty               // scalafix:ok DisableSyntax.var
-  private var repeated     = Vector.empty[Smells.Default] // scalafix:ok DisableSyntax.var
+  // The parameters of export forwarders, which the compiler writes, and the ones of the exported methods they stand for.
+  private val exports   = mutable.Map.empty[(Symbol, Int), (Symbol, Int)]
+  private val compared  = mutable.Map.empty[(String, String), mutable.Set[String]]
+  private var concluded = Evidence.empty               // scalafix:ok DisableSyntax.var
+  private var repeated  = Vector.empty[Smells.Default] // scalafix:ok DisableSyntax.var
 
   def recorded: Map[String, Vector[Algebra.Site]] = sites.toMap
 
@@ -259,7 +261,8 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
         val flags   = if (hasDefaults(call.callee)) call.arguments.map(omitted(_)).toVector else Vector.empty
         val onward  = forward(call).flatMap((helper, passed) => keyOf(helper).map(Forward(_, passed)))
         val fields  = fieldsOf(call.callee)
-        val values  = call.arguments.zipWithIndex.map((argument, index) => ordinary(classify(argument), fields.lift(index)))
+        val values  =
+          call.arguments.zipWithIndex.map((argument, index) => ordinary(classify(argument), fields.lift(index)))
         Call(site(call, values.toVector, derived), flags, onward)
       }.toVector).toMap
     val explicit = mutable.Map.empty[(String, Int, Valued), Vector[Algebra.Site]]
@@ -359,19 +362,29 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       )
     }
 
-  def instantiations: Vector[Smells.Instantiation] =
-    arguments.toVector.flatMap { case ((symbol, index), types) =>
-      generics.get(symbol).map((owner, node, parameters) =>
-        Smells.Instantiation(
-          owner,
-          node,
-          parameters(index),
-          types.toMap,
-          varied((symbol, index)),
-          testUses.getOrElse((symbol, index), 0)
+  def instantiations: Vector[Smells.Instantiation] = {
+    val open  = varied.map(forwarded(_))
+    val tests = testUses.toVector.groupMapReduce((slot, _) => forwarded(slot))(_._2)(_ + _)
+    arguments.toVector.groupMap((slot, _) => forwarded(slot))(_._2).toVector.flatMap {
+      case (slot @ (symbol, index), uses) =>
+        generics.get(symbol).map((owner, node, parameters) =>
+          Smells.Instantiation(
+            owner,
+            node,
+            parameters(index),
+            uses.flatten.groupMapReduce(_._1)(_._2)(_ + _),
+            open(slot),
+            tests.getOrElse(slot, 0)
+          )
         )
-      )
     }
+  }
+
+  @annotation.tailrec
+  private def forwarded(slot: (Symbol, Int)): (Symbol, Int) = exports.get(slot) match {
+    case Some(target) => forwarded(target)
+    case None         => slot
+  }
 
   private def defaulting(callees: collection.Map[Symbol, Callee])(using Context): Vector[Smells.Default] = {
     val byKey = callees.map((symbol, subject) => subject.key -> (symbol, subject)).toMap
@@ -508,12 +521,18 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
     case other                      => other.symbol
   }
 
-  /** Records the type arguments of a call or construction of a generic definition of the build. */
-  def instantiate(target: Symbol, types: List[Type], clause: Int, owner: Option[String])(using Context): Unit = {
-    val generic = Some(constructs(target)).filter(_.exists).getOrElse(target)
-    // Extension methods take a type clause of their own after the extension's, each filled by its own application.
-    val clauses =
-      if (generic.isClass) List(generic.typeParams) else generic.paramSymss.filter(_.headOption.exists(_.isType))
+  // Extension methods take a type clause of their own after the extension's, each filled by its own application.
+  private def typeClauses(generic: Symbol)(using Context): List[List[Symbol]] =
+    if (generic.isClass) List(generic.typeParams) else generic.paramSymss.filter(_.headOption.exists(_.isType))
+
+  /** Records the type arguments of a call or construction, written in the method `from`, of a generic definition of the
+    * build.
+    */
+  def instantiate(target: Symbol, types: List[Type], clause: Int, owner: Option[String], from: Option[Symbol])(using
+      Context
+  ): Unit = {
+    val generic    = Some(constructs(target)).filter(_.exists).getOrElse(target)
+    val clauses    = typeClauses(generic)
     val parameters = clauses.lift(clause).getOrElse(Nil)
     // The compiler, not the caller, chooses the type arguments of a given; default getters repeat those of their
     // method, which is reported instead; and other builds give their own to what a library exports.
@@ -522,12 +541,14 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       !generic.name.is(DefaultGetterName) && !exported(generic)
     )
       key(generic).filter(_ => output(generic).isDefined).foreach { node =>
-        generics.getOrElseUpdate(
-          generic,
-          (qualifiedName(generic), node, clauses.flatten.map(_.name.toString).toVector)
-        ): Unit
-        val test   = owner.flatMap(nodes.get(_)).isTest
-        val offset = clauses.take(clause).map(_.size).sum
+        if (!generic.is(Flags.Exported))
+          generics.getOrElseUpdate(
+            generic,
+            (qualifiedName(generic), node, clauses.flatten.map(_.name.toString).toVector)
+          ): Unit
+        val test      = owner.flatMap(nodes.get(_)).isTest
+        val offset    = clauses.take(clause).map(_.size).sum
+        val forwarder = from.filter(_.is(Flags.Exported))
         types.zipWithIndex.foreach { (argument, index) =>
           val slot = generic -> (offset + index)
           // A literal type such as the 16 of FloatingPoint[16] is an argument of its own, not its class.
@@ -535,7 +556,10 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
             case literal: ConstantType => literal
             case _                     => argument.widenDealias
           }
-          if (!bare.typeSymbol.isClass || bare.existsPart(_.typeSymbol.is(Flags.TypeParam))) varied += slot
+          val passed =
+            forwarder.map(method => method -> typeClauses(method).flatten.indexOf(bare.typeSymbol)).filter(_._2 >= 0)
+          if (passed.isDefined) passed.foreach(exports(_) = slot)
+          else if (!bare.typeSymbol.isClass || bare.existsPart(_.typeSymbol.is(Flags.TypeParam))) varied += slot
           else if (!bare.isRef(defn.NothingClass)) {
             val counts = arguments.getOrElseUpdate(slot, mutable.Map.empty)
             val shown  = bare.show

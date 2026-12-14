@@ -261,7 +261,13 @@ private[analysis] class References(components: Components, fragments: Fragments)
         case assignment: tpd.Assign                   => recorder.assign(assignment.lhs.symbol)
         case unapply: tpd.UnApply                     => recorder.matched(unapply, user)
         case generic: tpd.TypeApply if !synthetic.top =>
-          callSites.instantiate(generic.fun.symbol, generic.args.map(_.tpe), clause(generic.fun), owner)
+          callSites.instantiate(
+            generic.fun.symbol,
+            generic.args.map(_.tpe),
+            clause(generic.fun),
+            owner,
+            innermostMethod
+          )
         case closure: tpd.Closure if !closure.tpt.isEmpty =>
           owner.flatMap(symbols.described(_)).foreach(node =>
             dispatching.implement(

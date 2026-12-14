@@ -1002,7 +1002,7 @@ class SmellsSuite extends AnalysisSuite {
   test("a None passed where no Option is expected is an ordinary value, not a null argument") {
     val found = findings(
       "Maybe.scala" -> "object Maybe { def pure[A](a: A): A = a }",
-      "Main.scala" ->
+      "Main.scala"  ->
         """object Main {
           |  val a = Maybe.pure(None)
           |  val b = Maybe.pure(None)
@@ -1018,7 +1018,7 @@ class SmellsSuite extends AnalysisSuite {
   test("a reference parameter that three calls pass null is still mostly null") {
     val found = findings(
       "Label.scala" -> "object Label { def text(value: String): String = value }",
-      "Main.scala" ->
+      "Main.scala"  ->
         """object Main {
           |  val a = Label.text(null)
           |  val b = Label.text(null)
@@ -1298,6 +1298,76 @@ class SmellsSuite extends AnalysisSuite {
                           |  val first = summon[Ordering[List[Int]]]
                           |  val second = summon[Ordering[List[Int]]]
                           |}""".stripMargin
+    )
+    assertNoFinding(found)(_.rule == Finding.Rule.FixedTypeParameter)
+  }
+
+  test("a use through an export forwarder counts as a use of the method it forwards to") {
+    val found = findings(
+      "Lowering.scala" ->
+        """object Lowering {
+          |  def each[W, A](xs: List[A])(f: A => (W, Unit)): (W, Unit) = (f(xs.head)._1, ())
+          |}
+          |object Front { export Lowering.each }""".stripMargin,
+      "Main.scala" ->
+        """object Main {
+          |  val a = Front.each[String, Int](List(1))((i: Int) => ("a", ()))
+          |  val b = Front.each[String, Int](List(2))((i: Int) => ("b", ()))
+          |  val c = Lowering.each[String, String](List("x"))((s: String) => ("c", ()))
+          |}""".stripMargin
+    )
+    assertFinding(found, "fixed-type-parameter", "Lowering.each: type parameter W is always String across 3 uses")
+    assertNoFinding(found)(finding =>
+      finding.rule == Finding.Rule.FixedTypeParameter && finding.node.name == "Front"
+    )
+  }
+
+  test("a method used only through an export forwarder is still reported when every use gives one type") {
+    val found = findings(
+      "Lowering.scala" ->
+        """object Lowering {
+          |  def each[W, A](xs: List[A])(f: A => (W, Unit)): (W, Unit) = (f(xs.head)._1, ())
+          |}
+          |object Front { export Lowering.each }""".stripMargin,
+      "Main.scala" ->
+        """object Main {
+          |  val a = Front.each[String, Int](List(1))((i: Int) => ("a", ()))
+          |  val b = Front.each[String, String](List("x"))((s: String) => ("b", ()))
+          |}""".stripMargin
+    )
+    assertFinding(found, "fixed-type-parameter", "Lowering.each: type parameter W is always String across 2 uses")
+    assertNoFinding(found)(finding =>
+      finding.rule == Finding.Rule.FixedTypeParameter && finding.node.name == "Front"
+    )
+  }
+
+  test("a generic use through an export forwarder keeps the method's parameter open") {
+    val found = findings(
+      "Lowering.scala" ->
+        """object Lowering { def each[W, A](xs: List[A])(f: A => W): List[W] = xs.map(f) }
+          |object Front { export Lowering.each }""".stripMargin,
+      "Main.scala" ->
+        """object Main {
+          |  def generic[T](value: T): List[T] = Front.each[T, Int](List(1))((i: Int) => value)
+          |  val a = Lowering.each[String, Int](List(1))((i: Int) => "a")
+          |  val b = Lowering.each[String, String](List("x"))((s: String) => s)
+          |  val c = generic(1)
+          |}""".stripMargin
+    )
+    assertNoFinding(found)(finding =>
+      finding.rule == Finding.Rule.FixedTypeParameter && finding.detail.contains("each")
+    )
+  }
+
+  test("an export forwarder of a library's method is not reported") {
+    val found = findings(
+      "Front.scala" -> "object Front { export scala.collection.immutable.List.fill }",
+      "Main.scala"  ->
+        """object Main {
+          |  val a = Front.fill[String](1)("a")
+          |  val b = Front.fill[String](2)("b")
+          |  val c = Front.fill[String](3)("c")
+          |}""".stripMargin
     )
     assertNoFinding(found)(_.rule == Finding.Rule.FixedTypeParameter)
   }
