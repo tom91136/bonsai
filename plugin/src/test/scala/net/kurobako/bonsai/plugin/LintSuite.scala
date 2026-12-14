@@ -1905,6 +1905,45 @@ class LintSuite extends FunSuite {
     assert(!warnings(source).exists(_.contains("empty list")))
   }
 
+  test("argument reuse an inline method is annotated to intend is not reported at its calls") {
+    val harness =
+      """package lib
+        |object Harness {
+        |  @SuppressWarnings(Array("bonsai:inline-parameter-reuse"))
+        |  inline def same(inline value: Int): Boolean   = value == value
+        |  @SuppressWarnings(Array("bonsai:effect-in-lambda"))
+        |  inline def other(inline value: Int): Boolean  = value == value
+        |  inline def plain(inline value: Int): Boolean  = value == value
+        |  inline def passed(inline value: Int): Boolean = same(value)
+        |}
+        |@SuppressWarnings(Array("bonsai"))
+        |object Quiet { inline def same(inline value: Int): Boolean = value == value }""".stripMargin
+    val use =
+      """object Lints {
+        |  def run(values: List[Int]): List[Boolean] = List(
+        |    lib.Harness.same(values.size),
+        |    lib.Quiet.same(values.size),
+        |    lib.Harness.other(values.size),
+        |    lib.Harness.plain(values.size),
+        |    lib.Harness.passed(values.size)
+        |  )
+        |}""".stripMargin
+    val expected =
+      List("other", "passed", "plain").map(name =>
+        s"the expansion of $name evaluates this argument to value 2 times on some path"
+      )
+    def reuse(sources: Seq[(String, String)], options: Seq[String]): List[String] =
+      Compilations.run(sources, options)((reporter, _) =>
+        tagged(reporter.allWarnings.map(_.message).toList, "inline-parameter-reuse")
+      )
+    assertEquals(reuse(Seq("Harness.scala" -> harness, "Lints.scala" -> use), Nil), expected)
+    Compilations.run(Seq("Harness.scala" -> harness), Nil) { (compiled, directory) =>
+      assert(!compiled.hasErrors)
+      val classpath = s"${sys.props("bonsai.plugin.classpath")}:${directory.resolve("classes")}"
+      assertEquals(reuse(Seq("Lints.scala" -> use), Seq(s"-classpath:$classpath")), expected)
+    }
+  }
+
   test("argument reuse is reported only for inline methods whose source the build holds") {
     val library = "package lib\nobject Ops { inline def twice(inline value: Int): Int = value + value }"
     val use     = """object Lints {

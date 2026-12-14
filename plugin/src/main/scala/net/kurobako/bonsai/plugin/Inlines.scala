@@ -44,11 +44,13 @@ private class Inlines(checks: Checks)(using Context) {
       }
 
   /** Arguments the expansion of an inline method of the build evaluates more than once, or whose effects run only on
-    * some paths. A macro reads its arguments rather than running them, and a caller cannot change a library's method.
+    * some paths. A macro reads its arguments rather than running them, and a caller cannot change a library's method. A
+    * method that repeats its argument on purpose suppresses the check for its callers.
     */
   def call(application: tpd.Apply): Unit = {
     val method = application.fun.symbol
-    if (inBuild(method) && !reading(method)) body(method).foreach { body =>
+    val judged = inBuild(method) && !reading(method) && !checks.suppressed(Check.InlineParameterReuse, method)
+    if (judged) body(method).foreach { body =>
       bound(application).foreach { (parameter, argument) =>
         if (parameter.is(Flags.Inline) && !cheap(argument)) {
           val evaluations = Evaluations(parameter, Set(method -> parameter)).apply(Count.Zero, body)

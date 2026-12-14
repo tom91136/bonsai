@@ -7,6 +7,8 @@ import dotty.tools.dotc.core.Annotations.Annotation
 import dotty.tools.dotc.core.Constants.Constant
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Contexts.ctx
+import dotty.tools.dotc.core.Symbols.ClassSymbol
+import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Types.AnnotatedType
 import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.report
@@ -174,8 +176,15 @@ private class Checks(
       case _ => false
     }.map(_.span)
 
-  private def annotated(tree: tpd.Tree)(using Context): List[(Span, Set[String])] = {
-    val Suppress = Classes.required("java.lang.SuppressWarnings")
+  /** Whether the declaration of `symbol`, or one around it, suppresses `check`, for a finding at a use of it. */
+  def suppressed(check: Check, symbol: Symbol)(using Context): Boolean =
+    symbol.ownersIterator.flatMap(_.getAnnotation(suppressing)).map(ids(_)).exists(names =>
+      names("*") || names(check.id)
+    )
+
+  private def suppressing(using Context): ClassSymbol = Classes.required("java.lang.SuppressWarnings")
+
+  private def ids(suppression: Annotation)(using Context): Set[String] = {
     // The annotation takes one array of names, written `Array(...)`, whose second argument list is its ClassTag.
     @annotation.tailrec
     def elements(tree: tpd.Tree): List[tpd.Tree] = tree match {
@@ -186,24 +195,26 @@ private class Checks(
       case tpd.SeqLiteral(values, _)         => values
       case other                             => List(other)
     }
-    def ids(annotation: Annotation): Set[String] =
-      annotation.argument(0).toList.flatMap(elements(_)).collect {
-        case tpd.Literal(Constant("bonsai"))                                   => "*"
-        case tpd.Literal(Constant(text: String)) if text.startsWith("bonsai:") => text.stripPrefix("bonsai:")
-      }.toSet
+    suppression.argument(0).toList.flatMap(elements(_)).collect {
+      case tpd.Literal(Constant("bonsai"))                                   => "*"
+      case tpd.Literal(Constant(text: String)) if text.startsWith("bonsai:") => text.stripPrefix("bonsai:")
+    }.toSet
+  }
+
+  private def annotated(tree: tpd.Tree)(using Context): List[(Span, Set[String])] = {
     @annotation.tailrec
     def ascribed(tpe: Type, found: List[Annotation]): List[Annotation] = tpe match {
       case AnnotatedType(parent, annotation) =>
-        ascribed(parent, if (annotation.matches(Suppress)) annotation :: found else found)
+        ascribed(parent, if (annotation.matches(suppressing)) annotation :: found else found)
       case _ => found
     }
     tree.filterSubTrees {
-      case definition: tpd.MemberDef => definition.symbol.exists && definition.symbol.hasAnnotation(Suppress)
+      case definition: tpd.MemberDef => definition.symbol.exists && definition.symbol.hasAnnotation(suppressing)
       case tpd.Typed(_, tpt)         => ascribed(tpt.tpe, Nil).nonEmpty
       case _                         => false
     }.flatMap {
       case definition: tpd.MemberDef =>
-        definition.symbol.getAnnotation(Suppress).map(annotation => definition.span -> ids(annotation))
+        definition.symbol.getAnnotation(suppressing).map(annotation => definition.span -> ids(annotation))
       case typed @ tpd.Typed(_, tpt) => Some(typed.span -> ascribed(tpt.tpe, Nil).flatMap(ids(_)).toSet)
       case _                         => None
     }
