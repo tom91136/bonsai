@@ -10,6 +10,9 @@ private[analysis] object Maps {
       joined.updated(entry._1, joined.get(entry._1).fold(entry._2)(combine(_, entry._2)))
     )
 
+  /** The values of `left` with those that only `right` holds, where a value in both is one that both read. */
+  def union[A](left: Vector[A], right: Vector[A]): Vector[A] = left ++ right.filterNot(left.toSet)
+
   /** The entries with each group of values held as a `Vector`. */
   def frozen[K, V](entries: MapView[K, Iterable[V]]): Map[K, Vector[V]] = entries.mapValues(_.toVector).toMap
 }

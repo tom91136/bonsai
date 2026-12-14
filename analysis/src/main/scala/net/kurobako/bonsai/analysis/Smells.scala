@@ -146,7 +146,7 @@ object Smells {
 
     def joined(other: Model): Model = Model(
       methods ++ other.methods,
-      Maps.join(sites, other.sites)(_ ++ _),
+      Maps.join(sites, other.sites)(Maps.union(_, _)),
       usages ++ other.usages,
       abstractions ++ other.abstractions,
       instantiations ++ other.instantiations,

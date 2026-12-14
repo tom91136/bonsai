@@ -6,6 +6,7 @@ import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Contexts.ctx
 import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.NameKinds.DefaultGetterName
+import dotty.tools.dotc.core.NameKinds.InlineAccessorName
 import dotty.tools.dotc.core.StdNames.nme
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
@@ -169,6 +170,11 @@ private[analysis] class References(components: Components, fragments: Fragments)
       val symbol    = definition.symbol
       val enclosing = owner
       val node      = symbols.key(symbol).orElse(enclosing)
+      definition match {
+        case method: tpd.DefDef if symbol.name.is(InlineAccessorName) =>
+          Calls.selected(method.rhs).map(_.symbol).filter(_.is(Flags.Method)).foreach(callSites.access(symbol, _))
+        case _ => ()
+      }
       if (symbol.isClass && ctx.platform.hasMainMethod(symbol) || symbol.hasAnnotation(defn.MainAnnot))
         node.foreach(symbols.root(_))
       if (symbols.framework(symbol)) node.foreach { holder =>
@@ -237,7 +243,7 @@ private[analysis] class References(components: Components, fragments: Fragments)
     case block: tpd.Block =>
       if (!synthetic.top) feeds.observe(block)
       // Local definitions are statements too, but discard nothing.
-      if (!synthetic.top) block.stats.filterNot(_.isDef).foreach(callSites.discard(_))
+      if (!synthetic.top) block.stats.filterNot(_.isDef).foreach(callSites.discard(_, owner))
       pushing(imports, mutable.Set.empty[String])(traverseChildren(tree))
     case template: tpd.Template =>
       parents ++= template.parents

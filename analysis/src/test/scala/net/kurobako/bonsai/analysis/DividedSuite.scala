@@ -1643,4 +1643,125 @@ class DividedSuite extends AnalysisSuite {
     assertEquals(err.linesIterator.toSeq, Seq("beside"))
   }
   // scalafix:on ForbiddenAPIs.forbidden-api
+
+  // What the analysis reports of the calls in a build whose modules declare classes of the same names.
+  private def alike(directory: Path, modules: (String, Seq[(String, String)])*): Vector[String] = {
+    val outputs = modules.toVector.map((module, sources) =>
+      Output(module, Output.Scope.Main, compile(directory.resolve(module), sources, Vector.empty))
+    )
+    val whole =
+      Manifest(outputs, scoped(outputs.map(output => output.module -> classpath).toMap), Set.empty, jdk = targetJdk)
+    assertEquals(groups(whole), modules.size)
+    calls(reads(whole))
+  }
+
+  // The modules all compile `support`, as the projects of an sbt build share a source, each beside code of its own.
+  private def sharing(support: String, modules: (String, String)*): Vector[String] =
+    Scratch.using("bonsai-") { directory =>
+      val shared = directory.resolve("support/Support.scala").toString -> s"package shared\n$support"
+      alike(
+        directory,
+        modules.map((module, code) => module -> Seq(shared, s"$module.scala" -> s"package $module\n$code"))*
+      )
+    }
+
+  private def calls(result: Extraction.Result): Vector[String] =
+    smells(result).filterNot(_.rule == Finding.Rule.SingleImplementation)
+      .map(finding => s"${finding.rule.id}: ${finding.detail.takeWhile(_ != ';')}")
+
+  private val Fixtures =
+    """trait Fixtures {
+      |  protected def open(label: String, size: Int): Unit = println(label * size)
+      |  protected def again(size: Int): Unit = open("host", size)
+      |}""".stripMargin
+
+  test("a call in a source several modules compile is one call") {
+    assertEquals(
+      sharing(Fixtures, "one" -> "class A", "two" -> "class B", "three" -> "class C"),
+      Vector.empty
+    )
+    assertEquals(
+      sharing(
+        Fixtures,
+        "one"   -> "class A extends shared.Fixtures { def go(): Unit = open(\"host\", 1) }",
+        "two"   -> "class B extends shared.Fixtures { def go(): Unit = open(\"host\", 2) }",
+        "three" -> "class C"
+      ),
+      Vector("constant-argument: Fixtures.open(label, size).label is always \"host\" across 3 calls")
+    )
+  }
+
+  test("a call through an inline accessor beside a shared source is a call of its method") {
+    assertEquals(
+      sharing(
+        Fixtures,
+        "one" ->
+          """class A extends shared.Fixtures {
+            |  private inline def each(label: String): Unit = open(label, 1)
+            |  each("nvidia")
+            |}""".stripMargin,
+        "two" -> "class B extends shared.Fixtures { def go(): Unit = open(\"host\", 2) }"
+      ),
+      Vector.empty
+    )
+  }
+
+  test("a default that another module compiling the same source sets is not fixed") {
+    assertEquals(
+      sharing(
+        "object Util { def pad(text: String, width: Int = 8): String = text.take(width) }",
+        "one" -> "object A { def a = shared.Util.pad(\"a\") + shared.Util.pad(\"b\") }",
+        "two" -> "object B { def b = shared.Util.pad(\"a\", 3) + shared.Util.pad(\"b\", 4) }"
+      ),
+      Vector.empty
+    )
+  }
+
+  test("a result that another module compiling the same source uses is not ignored") {
+    assertEquals(
+      sharing(
+        "object Util { def compute(x: Int): Int = x + 1 }",
+        "one" -> "object A { def a(): Unit = { shared.Util.compute(1); shared.Util.compute(2); () } }",
+        "two" -> "object B { def b = shared.Util.compute(3) }"
+      ),
+      Vector.empty
+    )
+  }
+
+  test("a result dropped in a source several modules compile is dropped once") {
+    assertEquals(
+      sharing(
+        "object Util { def compute(x: Int): Int = x + 1\ndef drop(): Unit = { compute(1); compute(2); () } }",
+        "one" -> "object A",
+        "two" -> "object B"
+      ),
+      Vector("ignored-result: Util.compute(x): its Int result is discarded at all 2 calls")
+    )
+  }
+
+  test("the calls of two methods under one name are counted apart") {
+    def tool(body: String) = s"package demo\nobject Tool { def compute(x: Int): Int = x + 1 }\nobject Use { $body }"
+    val found              = Scratch.using("bonsai-") { directory =>
+      alike(
+        directory,
+        "one" -> Seq("One.scala" -> tool("def a(): Unit = { Tool.compute(1); Tool.compute(2); () }")),
+        "two" -> Seq("Two.scala" -> tool("def b: Int = Tool.compute(3)"))
+      )
+    }
+    assertEquals(found, Vector("ignored-result: Tool.compute(x): its Int result is discarded at all 2 calls"))
+  }
+
+  test("a call through the inline accessor of another run is a call of its method") {
+    eachSide(
+      base(
+        """trait Fixtures {
+          |  protected def open(label: String, size: Int): Unit = println(label * size)
+          |  inline def each(label: String): Unit = open(label, 1)
+          |  def both(): Unit = { open("host", 1); open("host", 2) }
+          |}""".stripMargin
+      ),
+      "class A extends base.Fixtures { def go(): Unit = each(\"nvidia\") }",
+      "class B"
+    )(result => assertEquals(calls(result), Vector.empty))
+  }
 }

@@ -182,10 +182,10 @@ object Algebra {
       Model(
         products ++ other.products.filterNot(product => differing(product.key)),
         sums ++ other.sums,
-        Maps.join(sites, other.sites -- differing)(_ ++ _),
+        Maps.join(sites, other.sites -- differing)(Maps.union(_, _)),
         preconditions ++ other.preconditions,
         enumerations ++ other.enumerations,
-        Maps.join(expanded, other.expanded -- differing)(_ ++ _),
+        Maps.join(expanded, other.expanded -- differing)(Maps.union(_, _)),
         matches ++ other.matches
       )
     }

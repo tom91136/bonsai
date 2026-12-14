@@ -5,6 +5,7 @@ import dotty.tools.dotc.core.Constants
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.NameKinds.DefaultGetterName
+import dotty.tools.dotc.core.NameKinds.InlineAccessorName
 import dotty.tools.dotc.core.Names.DerivedName
 import dotty.tools.dotc.core.Names.TermName
 import dotty.tools.dotc.core.StdNames.nme
@@ -64,27 +65,42 @@ private object CallSites {
   }
 
   object Evidence {
-    val empty: Evidence = Evidence(Map.empty, Map.empty, Map.empty)
+    val empty: Evidence = Evidence(Map.empty, Map.empty, Map.empty, Map.empty)
   }
 
   /** What the code of a run records of its callees, by the keys they go by, so that runs which read the definitions and
-    * the uses of a callee apart still count them together.
+    * the uses of a callee apart still count them together. The counts are held by the source of the caller, as runs
+    * that read one source count the same calls. `accessors` holds the method each inline accessor calls.
     */
   case class Evidence(
       calls: Map[String, Vector[Call]],
-      counts: Map[String, Count],
-      explicit: Map[(String, Int, Valued), Vector[Algebra.Site]]
+      counts: Map[String, Map[String, Count]],
+      explicit: Map[(String, Int, Valued), Vector[Algebra.Site]],
+      accessors: Map[String, String]
   ) {
     def ++(other: Evidence): Evidence = Evidence(
-      Maps.join(calls, other.calls)(_ ++ _),
-      Maps.join(counts, other.counts)(_ + _),
-      Maps.join(explicit, other.explicit)(_ ++ _)
+      Maps.join(calls, other.calls)(Maps.union(_, _)),
+      Maps.join(counts, other.counts)((left, right) => right ++ left),
+      Maps.join(explicit, other.explicit)(Maps.union(_, _)),
+      accessors ++ other.accessors
     )
+
+    /** The evidence with the calls of each accessor as calls of its method. */
+    def followed: Evidence = {
+      def target(key: String) = accessors.getOrElse(key, key)
+      copy(
+        calls = calls.toVector.groupMap((key, _) => target(key))(_._2).view.mapValues(_.flatten).toMap,
+        counts = counts.toVector.groupMapReduce((key, _) => target(key))(_._2)(Maps.join(_, _)(_ + _)),
+        explicit = explicit.toVector.groupMap { case ((key, index, value), _) => (target(key), index, value) }(_._2)
+          .view.mapValues(_.flatten).toMap
+      )
+    }
 
     def excluding(keys: Set[String]): Evidence = Evidence(
       calls.filterNot((key, _) => keys(key)),
       counts.filterNot((key, _) => keys(key)),
-      explicit.filterNot { case ((key, _, _), _) => keys(key) }
+      explicit.filterNot { case ((key, _, _), _) => keys(key) },
+      accessors
     )
   }
 
@@ -105,31 +121,32 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   import CallSites.*
   import symbols.*
 
-  private val pending      = mutable.ArrayBuffer.empty[Pending]
-  private val sites        = mutable.Map.empty[String, Vector[Algebra.Site]]
-  private val forwarded    = mutable.Map.empty[String, Vector[Algebra.Site]]
-  private val spares       = mutable.ArrayBuffer.empty[Smells.Spare]
-  private val results      = mutable.Map.empty[Symbol, Option[String]]
-  private val calls        = mutable.Map.empty[Symbol, (Int, Int)]
-  private val discards     = mutable.Map.empty[Symbol, Int]
-  private val negations    = mutable.Set.empty[tpd.Tree]
-  private val unwraps      = mutable.Set.empty[tpd.Tree]
-  private val unwrapped    = mutable.Map.empty[Symbol, Int]
-  private val called       = mutable.Set.empty[tpd.Tree]
-  private val negatedCalls = mutable.Map.empty[Symbol, Int]
-  private val tracked      = mutable.Map.empty[Symbol, Boolean]
-  private val bindings     = mutable.Map.empty[Symbol, tpd.Tree]
-  private val locals       = mutable.Map.empty[Symbol, tpd.Tree]
-  private val defaults     = mutable.Map.empty[Symbol, tpd.Tree]
-  private val generics     = mutable.Map.empty[Symbol, (String, String, Vector[String])]
-  private val arguments    = mutable.Map.empty[(Symbol, Int), mutable.Map[String, Int]]
-  private val testUses     = mutable.Map.empty[(Symbol, Int), Int]
-  private val varied       = mutable.Set.empty[(Symbol, Int)]
+  private val pending   = mutable.ArrayBuffer.empty[Pending]
+  private val sites     = mutable.Map.empty[String, Vector[Algebra.Site]]
+  private val forwarded = mutable.Map.empty[String, Vector[Algebra.Site]]
+  private val spares    = mutable.ArrayBuffer.empty[Smells.Spare]
+  private val results   = mutable.Map.empty[Symbol, Option[String]]
+  private val counted   = mutable.Map.empty[Symbol, Map[String, Count]]
+  private val accessed  = mutable.Map.empty[Symbol, Symbol]
+  private val negations = mutable.Set.empty[tpd.Tree]
+  private val unwraps   = mutable.Set.empty[tpd.Tree]
+  private val called    = mutable.Set.empty[tpd.Tree]
+  private val tracked   = mutable.Map.empty[Symbol, Boolean]
+  private val bindings  = mutable.Map.empty[Symbol, tpd.Tree]
+  private val locals    = mutable.Map.empty[Symbol, tpd.Tree]
+  private val defaults  = mutable.Map.empty[Symbol, tpd.Tree]
+  private val generics  = mutable.Map.empty[Symbol, (String, String, Vector[String])]
+  private val arguments = mutable.Map.empty[(Symbol, Int), mutable.Map[String, Int]]
+  private val testUses  = mutable.Map.empty[(Symbol, Int), Int]
+  private val varied    = mutable.Set.empty[(Symbol, Int)]
   // The parameters of export forwarders, which the compiler writes, and the ones of the exported methods they stand for.
   private val exports   = mutable.Map.empty[(Symbol, Int), (Symbol, Int)]
   private val compared  = mutable.Map.empty[(String, String), mutable.Set[String]]
   private var concluded = Evidence.empty               // scalafix:ok DisableSyntax.var
   private var repeated  = Vector.empty[Smells.Default] // scalafix:ok DisableSyntax.var
+
+  /** Names the method that the inline accessor `accessor` calls for code outside the method's reach. */
+  def access(accessor: Symbol, method: Symbol): Unit = accessed(accessor) = method
 
   def recorded: Map[String, Vector[Algebra.Site]] = sites.toMap
 
@@ -248,7 +265,9 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
     val keys                                  = mutable.Map.empty[Symbol, Option[String]]
     def keyOf(callee: Symbol): Option[String] = keys.getOrElseUpdate(
       callee,
-      callees.get(callee).map(_.key).orElse(Option.when(foreign(callee) || helpers(callee))(calleeKey(callee)))
+      callees.get(callee).map(_.key).orElse(Option.when(
+        foreign(callee) || helpers(callee) || accessed.contains(callee)
+      )(calleeKey(callee)))
     )
     val withDefaults                = mutable.Map.empty[Symbol, Boolean]
     def hasDefaults(callee: Symbol) = withDefaults.getOrElseUpdate(
@@ -273,21 +292,10 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       value             <- valueOf(argument)
       if !varied(argument, passed.getOrElse((call.callee, call.scope, index), Nil))
     } explicit((key, index, value)) = explicit.getOrElse((key, index, value), Vector.empty) :+ site(call)
-    val counts = this.calls.view.flatMap { (method, total) =>
-      for {
-        key    <- keyOf(method)
-        result <- results.getOrElse(method, None)
-      } yield key -> Count(
-        result,
-        calls = total._1,
-        tests = total._2,
-        discards = discards.getOrElse(method, 0),
-        negated = negatedCalls.getOrElse(method, 0),
-        unwrapped = unwrapped.getOrElse(method, 0)
-      )
-    }.toMap
+    val counts    = counted.view.flatMap((method, sources) => keyOf(method).map(_ -> sources)).toMap
+    val accessors = accessed.view.map((accessor, method) => calleeKey(accessor) -> calleeKey(method)).toMap
     pending.clear()
-    Evidence(calls, counts, explicit.toMap)
+    Evidence(calls, counts, explicit.toMap, accessors)
   }
 
   private def forward(call: Pending)(using Context): Option[(Symbol, Vector[Int])] =
@@ -301,7 +309,8 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
     if (callee.isClass) identified(callee) else methodKey(callee, fieldsOf(callee))
 
   /** Classifies the calls of `evidence` to `callees`, and notes the defaults no call overrides. */
-  def conclude(evidence: Evidence, callees: collection.Map[Symbol, Callee])(using Context): Unit = {
+  def conclude(recorded: Evidence, callees: collection.Map[Symbol, Callee])(using Context): Unit = {
+    val evidence = recorded.followed
     for {
       (callee, subject) <- callees
       recorded          <- evidence.calls.get(subject.key)
@@ -349,7 +358,7 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
 
   def usages(methods: collection.Map[Symbol, Smells.Method]): Vector[Smells.Usage] =
     methods.values.toVector.flatMap { method =>
-      concluded.counts.get(method.key).map(count =>
+      concluded.counts.get(method.key).map(_.values.reduce(_ + _)).map(count =>
         Smells.Usage(
           method,
           count.result,
@@ -485,33 +494,33 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
   /** Counts a reference to a method without parameter lists, which is a call that no application shows. */
   def invoke(reference: tpd.Tree, from: Option[String])(using Context): Unit = {
     val method = reference.symbol
-    if (method.is(Flags.Method) && method.info.isInstanceOf[ExprType] && !called(reference) && result(method).isDefined)
-      count(
-        method,
-        from.flatMap(nodes.get(_)).isTest,
-        negations.contains(reference),
-        unwraps.contains(reference)
-      )
+    if (method.is(Flags.Method) && method.info.isInstanceOf[ExprType] && !called(reference))
+      count(method, from, negations.contains(reference), unwraps.contains(reference))
   }
 
-  private def count(method: Symbol, test: Boolean, negated: Boolean, unwrap: Boolean): Unit = {
-    val (total, tests) = calls.getOrElse(method, (0, 0))
-    calls(method) = (total + 1, tests + (if (test) 1 else 0))
-    if (negated) negatedCalls(method) = negatedCalls.getOrElse(method, 0) + 1
-    if (unwrap && !test) unwrapped(method) = unwrapped.getOrElse(method, 0) + 1
+  private def count(method: Symbol, from: Option[String], negated: Boolean, unwrap: Boolean)(using Context): Unit = {
+    def one(when: Boolean) = if (when) 1 else 0
+    val test               = from.flatMap(nodes.get(_)).isTest
+    tally(method, from)(
+      Count(_, calls = 1, tests = one(test), discards = 0, negated = one(negated), unwrapped = one(unwrap && !test))
+    )
   }
+
+  private def tally(method: Symbol, from: Option[String])(count: String => Count)(using Context): Unit =
+    result(method).foreach { shown =>
+      val source = from.flatMap(nodes.get(_)).fold("")(_.source)
+      counted(method) = Maps.join(counted.getOrElse(method, Map.empty), Map(source -> count(shown)))(_ + _)
+    }
 
   /** Counts a statement whose value is dropped, for methods whose results are tracked. */
-  def discard(
-      statement: tpd.Tree
-  )(using Context): Unit = { // `val _ = value` is typed as `value match { case _ => () }`.
+  def discard(statement: tpd.Tree, from: Option[String])(using Context): Unit = {
+    // `val _ = value` is typed as `value match { case _ => () }`.
     val dropped = statement match {
       case tpd.Match(selector, List(tpd.CaseDef(tpd.Ident(name), tpd.EmptyTree, _))) if name.toString == "_" =>
         selector
       case other => other
     }
-    val method = invoked(dropped)
-    if (result(method).isDefined) discards(method) = discards.getOrElse(method, 0) + 1
+    tally(invoked(dropped), from)(Count(_, calls = 0, tests = 0, discards = 1, negated = 0, unwrapped = 0))
   }
 
   @annotation.tailrec
@@ -576,6 +585,11 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
 
   def default(getter: Symbol, value: tpd.Tree): Unit = defaults(getter) = value
 
+  // An inline accessor of a member of another object takes that object first, in a clause of its own.
+  private def reaching(application: tpd.Apply)(using Context): Boolean =
+    !application.fun.isInstanceOf[tpd.Apply] && application.symbol.name.is(InlineAccessorName) &&
+      Calls.termClauses(application.symbol).headOption.exists(_.map(_.name.toString) == List("x$0"))
+
   /** Keeps a construction of a case class, or a call to a method of the build, for classification at the end. A
     * construction is `own` inside its class or companion, a call is `own` inside the method itself.
     */
@@ -587,14 +601,14 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
       helper: Option[Symbol]
   )(using Context): Unit =
     application.fun match {
-      case tpd.Apply(_, _) => ()
-      case _               =>
+      case function: tpd.Apply if !reaching(function)                                     => ()
+      case _ if reaching(application) && Calls.termClauses(application.symbol).sizeIs > 1 => ()
+      case _                                                                              =>
         val method      = application.symbol
         val constructed = constructs(method)
         val test        = owner.flatMap(nodes.get(_)).isTest
         called += application.fun
-        if (!constructed.exists && result(method).isDefined)
-          count(method, test, negations.contains(application), unwraps.contains(application))
+        if (!constructed.exists) count(method, owner, negations.contains(application), unwraps.contains(application))
         val callee =
           if (constructed.exists && constructed.is(Flags.CaseClass)) constructed
           else if (method.is(Flags.Method) && !method.isConstructor) method

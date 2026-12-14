@@ -346,7 +346,7 @@ object Extraction {
         name => run.positionOf(name).exists(position => before.exists(_.positionOf(name).contains(position)))
       val errors                 = reading(phase, together, behind)
       def beside(run: Collector) = (phase +: groups).filterNot(_ eq run).foldLeft(Collector.Evidence.empty)(_ ++
-        _.evidence)
+        _.evidence(run))
       groups.foreach(run => run.conclude(beside(run)))
       val concluded = groups.map(_.outcome)
       concluded.foreach(phase.absorb(_))
@@ -406,8 +406,15 @@ object Extraction {
         case source if manifest.platforms(source.module) && !jvmPaths(source.path) => sourceSet(source.path.toString)
       }.toSet & jvmPaths.map(path => sourceSet(path.toString))
       def replacedAt(node: Node): Boolean = node.source.nonEmpty && seams(sourceSet(node.source))
-      val analysed                        = joined(head.smells, _.smells, _.joined(_), _.excluding(_))
-      val smells                          = analysed.copy(
+      // Each run that reads a copy of a method counts the calls of every run, but its own type arguments alone.
+      val analysed = owned.foldLeft(head.smells) { (all, run) =>
+        val found = run.collector.smells
+        all.joined(run match {
+          case Owned.Twin(_, stands)  => found.excluding(stands)
+          case Owned.Copy(_, repeats) => found.excluding(repeats).copy(instantiations = found.instantiations)
+        })
+      }
+      val smells = analysed.copy(
         methods = analysed.methods ++ java.methods,
         instantiations = if (groups.isEmpty) analysed.instantiations else Smells.merged(analysed.instantiations),
         sites = analysed.sites ++ java.sites.map { case (name, sites) =>

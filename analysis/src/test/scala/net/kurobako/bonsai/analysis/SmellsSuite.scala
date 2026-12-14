@@ -2369,4 +2369,27 @@ class SmellsSuite extends AnalysisSuite {
     assertFinding(found, "string-enum", "Job.state", "\"BUSY\"", "\"DONE\"", "enum")
     assertFinding(found, "string-enum", "Task.phase", "\"OPEN\"", "\"WAIT\"", "enum")
   }
+
+  test("a call an inline method makes through an accessor is a call of the method the accessor reaches") {
+    val found = findings(
+      "A.scala" ->
+        """package other
+          |object A extends demo.Suite {
+          |  def go(store: demo.Store): Unit = { demo.Entry.add(store, "nvidia"); each("nvidia") }
+          |}""".stripMargin,
+      "Z.scala" ->
+        """package demo
+          |class Store { private[demo] def put(label: String, size: Int): Unit = println(label * size) }
+          |object Entry {
+          |  inline def add(store: Store, label: String): Unit = store.put(label, 1)
+          |  def both(store: Store): Unit = { store.put("host", 1); store.put("host", 2) }
+          |}
+          |trait Suite {
+          |  protected def open(label: String, size: Int): Unit = println(label * size)
+          |  inline def each(label: String): Unit = open(label, 1)
+          |  def both(): Unit = { open("host", 1); open("host", 2) }
+          |}""".stripMargin
+    )
+    assertEquals(found.filter(_.rule == Finding.Rule.ConstantArgument).map(_.detail), Vector.empty)
+  }
 }

@@ -347,7 +347,7 @@ private[analysis] class Collector(
     gathered = callSites.collect(callees, isForeign(_))
     if (deferred)
       outgoing = Collector.Evidence(
-        gathered.excluding(callees.values.map(_.key).toSet),
+        gathered,
         overriders.toMap,
         dispatching.evidence,
         fragments.keys,
@@ -519,8 +519,15 @@ private[analysis] class Collector(
   /** The names of the variables assigned after their initialisation. */
   def assignments: Set[String] = assignedNames.toSet
 
-  /** What this run records of definitions that it did not read, for the runs that did. */
-  def evidence: Collector.Evidence = outgoing
+  /** What this run records for `reader`, apart from the calls of definitions that the two declare under one key. */
+  def evidence(reader: Collector): Collector.Evidence = {
+    val apart = declared.collect { case (key, position) if reader.declared.get(key).exists(_ != position) => key }.toSet
+    outgoing.copy(calls = outgoing.calls.excluding(apart))
+  }
+
+  // Where each callee of this run is declared: a run beside this one may declare another under the same key.
+  private lazy val declared: Map[String, (String, Int)] =
+    callees.values.flatMap(callee => nodes.get(callee.node).map(node => callee.key -> (node.source, node.line))).toMap
 
   /** The fragments of this run that share a hash with another in this run or beside it, which a build read in several
     * runs groups together.
