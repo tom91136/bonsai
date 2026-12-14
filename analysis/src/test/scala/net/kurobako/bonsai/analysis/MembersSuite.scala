@@ -29,7 +29,8 @@ class MembersSuite extends AnalysisSuite {
         |class State extends scala.annotation.StaticAnnotation
         |class Benchmark extends scala.annotation.StaticAnnotation
         |class Setup extends scala.annotation.StaticAnnotation
-        |class TearDown extends scala.annotation.StaticAnnotation""".stripMargin
+        |class TearDown extends scala.annotation.StaticAnnotation
+        |class Param(values: Array[String]) extends scala.annotation.StaticAnnotation""".stripMargin
   )
 
   test("a member only unreachable code refers to is referenced, by code nothing reaches") {
@@ -78,6 +79,34 @@ class MembersSuite extends AnalysisSuite {
       found.collect { case finding if finding.rule == Finding.Rule.UnusedMember => finding.detail }.sorted,
       Vector.empty
     )
+  }
+
+  test("what a benchmark harness sets or instantiates through its annotations keeps its access") {
+    val found = findings(
+      Seq(
+        entry("println(Bench.used)"),
+        "Bench.scala" ->
+          """import org.openjdk.jmh.annotations.*
+            |class Bench {
+            |  @Param(Array("1", "2")) var size: Int = 0
+            |  @Param(Array("1", "2")) var layout: Int = 0
+            |  var plain: Int = 0
+            |  @Benchmark def measured(data: Bench.Data): Int = size + plain + data.value
+            |}
+            |object Bench {
+            |  def used = 1
+            |  @State class Data { val value = 1 }
+            |}""".stripMargin
+      ),
+      dependencies = Benchmarks
+    )
+    assertEquals(
+      found.map(_.detail).filter(detail =>
+        detail.contains("size") || detail.contains("layout") || detail.contains("Data ")
+      ),
+      Vector.empty
+    )
+    assert(found.exists(_.detail.startsWith("Bench.plain is never reassigned")), found.mkString("\n"))
   }
 
   test("a method beside a benchmark without an annotation is still unreferenced") {

@@ -196,16 +196,17 @@ private[analysis] class Symbols(
       node.exported && !symbol.is(Flags.Private) && (reflected(node.name) || !symbol.privateWithin.exists)
     )
 
-  // What a benchmark harness calls through its annotations, with no caller in the build.
+  // What a benchmark harness calls or assigns through its annotations, with no use in the build.
   private val Benchmarked = Set(
     "org.openjdk.jmh.annotations.Benchmark",
+    "org.openjdk.jmh.annotations.Param",
     "org.openjdk.jmh.annotations.Setup",
     "org.openjdk.jmh.annotations.TearDown"
   )
   private val Stateful = "org.openjdk.jmh.annotations.State"
 
   /** Whether a framework outside the build enters `symbol` through one of its annotations, as a benchmark harness
-    * instantiates its state and calls the lifecycle methods it marks.
+    * instantiates its state, sets its parameters, and calls the lifecycle methods it marks.
     */
   def framework(symbol: Symbol)(using Context): Boolean =
     symbol.annotations.exists(annotation =>
