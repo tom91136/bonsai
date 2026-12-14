@@ -6,6 +6,7 @@ import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.Mode
 import dotty.tools.dotc.core.Symbols.Symbol
+import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Types.AppliedType
 import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeMap
@@ -79,9 +80,9 @@ private class SpecialisedTwins(checks: Checks)(using Context) {
   }
 
   private def trivial(method: tpd.DefDef): Boolean = Calls.peelInlined(method.rhs) match {
-    case _: tpd.Literal  => true
-    case tree: tpd.Ident => method.termParamss.flatten.exists(_.symbol == tree.symbol)
-    case _               => false
+    case _: tpd.Literal                                                                => true
+    case tree: tpd.Ident if method.termParamss.flatten.exists(_.symbol == tree.symbol) => true
+    case tree => tree.tpe.widen.isRef(defn.NothingClass)
   }
 
   private def explicit(method: tpd.DefDef): List[List[tpd.ValDef]] =

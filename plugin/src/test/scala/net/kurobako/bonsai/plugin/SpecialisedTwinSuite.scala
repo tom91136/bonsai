@@ -16,6 +16,39 @@ class SpecialisedTwinSuite extends FunSuite {
     assertEquals(found(source), List("twin has the body of general with O fixed to String"))
   }
 
+  test("a twin whose body is Nothing is not reported") {
+    val source = """object Lints {
+                   |  private def intrinsic: Nothing = throw AssertionError("illegal")
+                   |  def update[A](xs: Array[A], i: Int, x: A): Unit = intrinsic
+                   |  def update(xs: Array[Int], i: Int, x: Int): Unit = intrinsic
+                   |}""".stripMargin
+    assertEquals(found(source), Nil)
+  }
+
+  test("bodies of throw, ???, sys.error and a call returning Nothing are Nothing") {
+    val source = """object Lints {
+                   |  private def boom(message: String): Nothing = throw AssertionError(message)
+                   |  def thrown[A](x: A): Unit = throw AssertionError("bad")
+                   |  def thrown(x: Int): Unit = throw AssertionError("bad")
+                   |  def undefined[A](x: A): Unit = ???
+                   |  def undefined(x: Int): Unit = ???
+                   |  def errored[A](x: A): Unit = sys.error("bad")
+                   |  def errored(x: Int): Unit = sys.error("bad")
+                   |  def called[A](x: A): Unit = boom("bad")
+                   |  def called(x: Int): Unit = boom("bad")
+                   |}""".stripMargin
+    assertEquals(found(source), Nil)
+  }
+
+  test("a twin that works and throws in one branch is still reported") {
+    val source = """object Lints {
+                   |  val flag: Boolean = true
+                   |  def general[A](x: A): Int = if (flag) 1 else throw AssertionError("bad")
+                   |  def twin(x: Int): Int = if (flag) 1 else throw AssertionError("bad")
+                   |}""".stripMargin
+    assertEquals(found(source), List("twin has the body of general with A fixed to Int"))
+  }
+
   test("a context bound the fixed type satisfies keeps the pair") {
     val source = """object Lints {
                    |  trait Show[A]
