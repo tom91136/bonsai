@@ -999,6 +999,40 @@ class SmellsSuite extends AnalysisSuite {
     assertNoFinding(found)(_.detail.contains("is null at"))
   }
 
+  test("a None passed where no Option is expected is an ordinary value, not a null argument") {
+    val found = findings(
+      "Maybe.scala" -> "object Maybe { def pure[A](a: A): A = a }",
+      "Main.scala" ->
+        """object Main {
+          |  val a = Maybe.pure(None)
+          |  val b = Maybe.pure(None)
+          |  val c = Maybe.pure(None)
+          |  val d = Maybe.pure(1)
+          |}""".stripMargin
+    )
+    assertNoFinding(found)(finding =>
+      finding.rule == Finding.Rule.ConstantArgument && finding.detail.contains("Maybe.pure(a).a is null")
+    )
+  }
+
+  test("a reference parameter that three calls pass null is still mostly null") {
+    val found = findings(
+      "Label.scala" -> "object Label { def text(value: String): String = value }",
+      "Main.scala" ->
+        """object Main {
+          |  val a = Label.text(null)
+          |  val b = Label.text(null)
+          |  val c = Label.text(null)
+          |  val d = Label.text("x")
+          |}""".stripMargin
+    )
+    assertFinding(
+      found,
+      "constant-argument",
+      "Label.text(value).value is null at 3 of 4 calls and given a value at the others"
+    )
+  }
+
   test("a result kept by one caller and read only by a local method is not ignored") {
     val found = findings(
       "Shapes.scala" ->

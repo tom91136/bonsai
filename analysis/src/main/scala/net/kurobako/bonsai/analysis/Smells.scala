@@ -539,16 +539,16 @@ object Smells {
       val paired = encoded.flatMap((first, second) => Vector(first, second)).toSet
       states ++ method.fields.zipWithIndex.view.flatMap { (field, index) =>
         val values = columns(index)
-        val absent = values.count(_ == Argument.Absent)
+        val nulls  = values.count(value => value == Argument.Absent || value == Argument.Null)
         if (fixedDefaults((method.node, method.short, field.name))) None
         else if (
           (field.kind == Kind.Other || field.kind == Kind.Text) && !untyped(field.shape) && !method.shared &&
-          absent >= MinimumNulls && absent < values.size
+          nulls >= MinimumNulls && nulls < values.size
         )
           Some(
             (
               Finding.Rule.ConstantArgument,
-              s"${method.short}.${field.name} is null at $absent of ${values.size} calls and given a value at the others",
+              s"${method.short}.${field.name} is null at $nulls of ${values.size} calls and given a value at the others",
               Some(field.name),
               Finding.Level.Warning
             )

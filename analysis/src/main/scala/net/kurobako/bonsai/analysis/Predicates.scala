@@ -33,6 +33,7 @@ object Predicates {
     val bare = Calls.peel(tree)
     val kind = bare.tpe.widen.typeSymbol
     bare match {
+      case tpd.Literal(constant) if constant.tag == Constants.NullTag => Some(Argument.Null)
       case tpd.Literal(Constant(flag: Boolean)) => Some(if (flag) Argument.True else Argument.False)
       case tpd.Literal(Constant(text: String))  => Some(Argument.Word(Wording.Text, text))
       case _ if bare.symbol == defn.NoneModule || kind == defn.NoneModule.moduleClass => Some(Argument.Absent)

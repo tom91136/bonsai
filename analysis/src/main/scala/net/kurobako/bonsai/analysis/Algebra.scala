@@ -112,7 +112,7 @@ object Algebra {
 
   /** What a construction site is known to pass for a field. */
   enum Argument {
-    case Present, Absent, True, False, Unknown
+    case Present, Absent, Null, True, False, Unknown
     case Number(value: BigDecimal)
     case Word(wording: Wording, value: String)
     case Reference(name: String, value: Argument)
@@ -122,6 +122,7 @@ object Algebra {
       case Word(Wording.Tag, value)  => value
       case Number(value)             => value.toString
       case Word(Wording.Text, value) => s"\"$value\""
+      case Null                      => "null"
       case other                     => other.toString
     }
 

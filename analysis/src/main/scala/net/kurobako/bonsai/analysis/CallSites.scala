@@ -258,7 +258,9 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
         val derived = if (call.callee.isClass) derivations(call.arguments) else Map.empty[Int, Algebra.Derivation]
         val flags   = if (hasDefaults(call.callee)) call.arguments.map(omitted(_)).toVector else Vector.empty
         val onward  = forward(call).flatMap((helper, passed) => keyOf(helper).map(Forward(_, passed)))
-        Call(site(call, call.arguments.map(classify(_)).toVector, derived), flags, onward)
+        val fields  = fieldsOf(call.callee)
+        val values  = call.arguments.zipWithIndex.map((argument, index) => ordinary(classify(argument), fields.lift(index)))
+        Call(site(call, values.toVector, derived), flags, onward)
       }.toVector).toMap
     val explicit = mutable.Map.empty[(String, Int, Valued), Vector[Algebra.Site]]
     for {
@@ -656,6 +658,14 @@ private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
           Option.when(output(method).isDefined && !trivial && !fluent && !effect)(tpe.show)
         }
       )
+
+  // None is the empty Option where an Option is expected, and an ordinary singleton value elsewhere.
+  private def ordinary(argument: Algebra.Argument, field: Option[Algebra.Field]): Algebra.Argument =
+    argument match {
+      case Algebra.Argument.Absent if !field.exists(_.kind == Algebra.Kind.Optional) =>
+        Algebra.Argument.Word(Algebra.Wording.Tag, "None")
+      case other => other
+    }
 
   // Named and default arguments reach the call through synthetic local bindings and default getters.
   private def classify(tree: tpd.Tree, depth: Int = 4)(using Context): Algebra.Argument =

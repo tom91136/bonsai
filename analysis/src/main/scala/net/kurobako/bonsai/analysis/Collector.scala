@@ -820,8 +820,8 @@ private[analysis] class Collector(
     }
 
   private def literal(argument: Algebra.Argument): Boolean = argument match {
-    case Algebra.Argument.Absent | Algebra.Argument.Present | Algebra.Argument.Unknown => false
-    case _                                                                             => true
+    case Algebra.Argument.Absent | Algebra.Argument.Null | Algebra.Argument.Present | Algebra.Argument.Unknown => false
+    case _                                                                                                     => true
   }
 
   // The optional parameters with a default of the first term parameter list that `body` only folds to one constant, by
