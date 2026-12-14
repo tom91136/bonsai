@@ -181,6 +181,9 @@ private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
             )
         }
         subtrees(value).foreach(walk(_, Reading.Whole, env, inside))
+      case definition: tpd.TypeDef =>
+        val inside = nodeOf(definition.symbol).fold(test)(_.test)
+        subtrees(definition).foreach(walk(_, Reading.Whole, env, inside))
       case application: tpd.Apply =>
         record(application, reading, test)
         applied(application, reading, env, test)

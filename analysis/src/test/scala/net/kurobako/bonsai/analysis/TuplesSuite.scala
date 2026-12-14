@@ -198,6 +198,25 @@ class TuplesSuite extends AnalysisSuite {
     assertEquals(found, Vector.empty)
   }
 
+  test("a test suite's class body reads every tuple element") {
+    val found = findings(
+      main = Nil,
+      test = Seq(
+        "ArchiveSuite.scala" ->
+          """class ArchiveSuite extends munit.FunSuite {
+            |  def origin(node: Int): (Option[Long], Option[Long]) = (Some(node.toLong), None)
+            |  test("one") { assertEquals(origin(1)._1, Some(1L)) }
+            |  test("two") {
+            |    val pair = origin(2)
+            |    assertEquals(pair._1, Some(2L))
+            |    assertEquals(pair._2, None)
+            |  }
+            |}""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
   private def partly(main: Seq[(String, String)], test: Seq[(String, String)] = Nil): Vector[Finding] =
     Report.findings(extract(main, test)).filter(_.rule.id == "partly-read-result")
 
@@ -297,6 +316,42 @@ class TuplesSuite extends AnalysisSuite {
             |  def second: IO[Int] = row().map(_.kept)
             |}
             |object Main { def main(args: Array[String]): Unit = { Query.first; Query.second; Query.other(Query.Row("x", 1, 2)) } }""".stripMargin
+      )
+    )
+    assertFinding(found, "partly-read-result", "Query.row()", "name, kept", "Row", "dropped")
+  }
+
+  test("partly-read-result: a test suite's class body is test code throughout") {
+    val found = partly(
+      main = Nil,
+      test = Seq(
+        "DevirtualiseSuite.scala" ->
+          """class DevirtualiseSuite extends munit.FunSuite {
+            |  case class Run(out: Long, message: String)
+            |  private def run(tag: Int): Run = Run(tag.toLong, "m")
+            |  test("one") { assertEquals(run(1).out, 1L) }
+            |  test("two") {
+            |    val r = run(2)
+            |    assertEquals(r.out, 2L)
+            |    assert(r.message.contains("m"))
+            |  }
+            |}""".stripMargin
+      )
+    )
+    assertEquals(found, Vector.empty)
+  }
+
+  test("partly-read-result: a production object's class body still counts as production") {
+    val found = partly(
+      Seq(
+        "Query.scala" ->
+          """object Query {
+            |  case class Row(name: String, kept: Int, dropped: Int)
+            |  def row(): Row = Row("a", 1, 2)
+            |  def other(value: Row): Int = value.dropped
+            |  println(row().name)
+            |  println(row().kept)
+            |}""".stripMargin
       )
     )
     assertFinding(found, "partly-read-result", "Query.row()", "name, kept", "Row", "dropped")
