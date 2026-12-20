@@ -53,7 +53,7 @@ private[analysis] object Collector {
   /** What a run records of definitions the runs beside it read, by the keys they go by. */
   case class Evidence(
       calls: CallSites.Evidence,
-      overriders: Map[String, Int],
+      overriders: Map[String, Set[String]],
       dispatch: Dispatch.Evidence,
       fragments: Fragments.Keys,
       structure: StructureObserver.Evidence,
@@ -65,7 +65,7 @@ private[analysis] object Collector {
     @targetName("merge")
     def ++(other: Evidence): Evidence = Evidence(
       calls ++ other.calls,
-      Maps.join(overriders, other.overriders)(_ + _),
+      Maps.join(overriders, other.overriders)(_ ++ _),
       dispatch ++ other.dispatch,
       fragments ++ other.fragments,
       structure ++ other.structure,
@@ -247,7 +247,7 @@ private[analysis] class Collector(
   private val failures       = mutable.ArrayBuffer.empty[String]
   private val remarks        = mutable.ArrayBuffer.empty[String]
   private val methods        = mutable.Map.empty[Symbol, Smells.Method]
-  private val overridden     = mutable.Map.empty[Symbol, Int]
+  private val overridden     = mutable.Map.empty[Symbol, mutable.Set[String]]
   private val designed       = mutable.ArrayBuffer.empty[Designs.Method]
   private val aliases        = mutable.ArrayBuffer.empty[Designs.Alias]
   private val clones         = mutable.ArrayBuffer.empty[Clones.Group]
@@ -291,7 +291,7 @@ private[analysis] class Collector(
   private var gathered     = CallSites.Evidence.empty                    // scalafix:ok DisableSyntax.var
   private var pooled       = Vector.empty[Clones.Candidate]              // scalafix:ok DisableSyntax.var
   private var outgoing     = Collector.Evidence.empty                    // scalafix:ok DisableSyntax.var
-  private val overriders   = mutable.Map.empty[String, Int]
+  private val overriders   = mutable.Map.empty[String, mutable.Set[String]]
 
   def phaseName: String = "bonsai-collect"
 
@@ -348,7 +348,7 @@ private[analysis] class Collector(
     if (deferred)
       outgoing = Collector.Evidence(
         gathered,
-        overriders.toMap,
+        overriders.view.mapValues(_.toSet).toMap,
         dispatching.evidence,
         fragments.keys,
         structure.evidence,
@@ -575,7 +575,9 @@ private[analysis] class Collector(
     val defaults = callSites.repeatedDefaults
     Smells.Model(
       methods.toVector.map((symbol, method) =>
-        if (overridden.getOrElse(symbol, 0) + received.overriders.getOrElse(method.key, 0) > 1)
+        if (
+          (overridden.getOrElse(symbol, Set.empty) ++ received.overriders.getOrElse(method.key, Set.empty)).sizeIs > 1
+        )
           method.copy(shared = true)
         else method
       ).sortBy(method => (method.name, method.node)),
@@ -783,10 +785,12 @@ private[analysis] class Collector(
     nodeOf(method).foreach { info =>
       val fields = fieldsOf(method)
       method.allOverriddenSymbols.filter(_.is(Flags.Deferred)).foreach { abstracted =>
-        if (isForeign(abstracted)) {
+        val site = s"${method.source.path}:${qualifiedName(method)}@${method.span.start}"
+        if (!isForeign(abstracted)) overridden.getOrElseUpdate(abstracted, mutable.Set.empty) += site
+        if (foreign.nonEmpty && output(abstracted).isDefined) {
           val key = methodKey(abstracted, fieldsOf(abstracted))
-          overriders(key) = overriders.getOrElse(key, 0) + 1
-        } else overridden(abstracted) = overridden.getOrElse(abstracted, 0) + 1
+          overriders.getOrElseUpdate(key, mutable.Set.empty) += site
+        }
       }
       methods(method) = Smells.Method(
         methodName(method, fields),

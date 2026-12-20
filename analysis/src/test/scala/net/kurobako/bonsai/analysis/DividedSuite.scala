@@ -1887,4 +1887,30 @@ class DividedSuite extends AnalysisSuite {
       assertEquals(result.members.givens.find(_.name == "shared.Shows.intShow").map(_.named), Some(true))
     }
   }
+
+  test("an abstract method in a source several modules compile that each overrides is shared") {
+    sharedIn(
+      "trait Sink { def write(label: String, size: Int): Unit }\n" +
+        "object Use { def go(sink: Sink): Unit = { sink.write(\"host\", 1); sink.write(\"host\", 2) } }",
+      Set.empty,
+      "one" -> "class A extends shared.Sink { def write(label: String, size: Int): Unit = println(label) }",
+      "two" -> "class B extends shared.Sink { def write(label: String, size: Int): Unit = println(size) }"
+    )(result => assertEquals(calls(result), Vector.empty))
+  }
+
+  test("an abstract method that a class in a source several modules compile overrides is not shared") {
+    sharedIn(
+      "trait Sink { def write(label: String, size: Int): Unit }\n" +
+        "class Console extends Sink { def write(label: String, size: Int): Unit = println(label) }\n" +
+        "object Use { def go(sink: Sink): Unit = { sink.write(\"host\", 1); sink.write(\"host\", 2) } }",
+      Set.empty,
+      "one" -> "object A",
+      "two" -> "object B"
+    )(result =>
+      assertEquals(
+        calls(result),
+        Vector("constant-argument: Sink.write(label, size).label is always \"host\" across 2 calls")
+      )
+    )
+  }
 }
