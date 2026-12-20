@@ -16,12 +16,12 @@ private[analysis] object Dispatch {
     val empty: Evidence = Evidence(Map.empty, Set.empty, Set.empty, Set.empty, Set.empty)
   }
 
-  /** What a run records of the abstractions another run reads, by their nodes: the implementations it found, and
-    * whether some class implements them, a class implementing them fixes a primitive type argument or is an object, and
-    * a type names them.
+  /** What a run records of the abstractions of the build, for the runs beside it, by their nodes: the implementations
+    * it found by their identities, and whether some class implements them, a class implementing them fixes a primitive
+    * type argument or is an object, and a type names them.
     */
   case class Evidence(
-      implemented: Map[String, Vector[(String, String)]],
+      implemented: Map[String, Map[String, (String, String)]],
       subclassed: Set[String],
       specialised: Set[String],
       objectParents: Set[String],
@@ -48,7 +48,7 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
   private val subclasses = mutable.Map.empty[Symbol, mutable.ArrayBuffer[Symbol]]
   private val dispatches = mutable.Map.empty[(Symbol, Symbol), (String, Type, Boolean)]
   private val abstracts  = mutable.Map.empty[Symbol, (String, String, String)]
-  private val implements = mutable.Map.empty[Symbol, mutable.Map[Symbol, (String, String)]]
+  private val implements = mutable.Map.empty[Symbol, mutable.Map[String, (String, String)]]
   private val mixins     = mutable.Set.empty[Symbol]
   private val asTypes    = mutable.Set.empty[Symbol]
   // Abstractions some class implements, beside those only lambdas implement.
@@ -57,7 +57,7 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
   private val prioritised   = mutable.Set.empty[Symbol]
   private val objectParents = mutable.Set.empty[Symbol]
   private val sites         = mutable.ArrayBuffer.empty[Megamorphic.Site]
-  private val apart         = mutable.Map.empty[String, mutable.ArrayBuffer[(String, String)]]
+  private val apart         = mutable.Map.empty[String, mutable.Map[String, (String, String)]]
   private val apartKinds    = mutable.Map.empty[Kind, mutable.Set[String]]
 
   private enum Kind { case Subclassed, Specialised, ObjectParent, AsType }
@@ -65,8 +65,15 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
   private def elsewhere(symbol: Symbol)(using Context): Option[String] =
     if (foreign.isEmpty || !output(symbol).exists(foreign)) None else key(symbol)
 
-  private def note(kind: Kind, symbol: Symbol, local: mutable.Set[Symbol])(using Context): Unit =
-    elsewhere(symbol).fold(local += symbol)(node => apartKinds.getOrElseUpdate(kind, mutable.Set.empty) += node): Unit
+  private def shared(symbol: Symbol)(using Context): Option[String] = output(symbol).flatMap(_ => key(symbol))
+
+  private def identity(implementation: Symbol)(using Context): String =
+    s"${qualifiedName(implementation)}@${implementation.span.start}"
+
+  private def note(kind: Kind, symbol: Symbol, local: mutable.Set[Symbol])(using Context): Unit = {
+    if (elsewhere(symbol).isEmpty) local += symbol
+    shared(symbol).foreach(node => apartKinds.getOrElseUpdate(kind, mutable.Set.empty) += node)
+  }
 
   private var received = Dispatch.Evidence.empty // scalafix:ok DisableSyntax.var
 
@@ -74,9 +81,9 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
 
   private def remote(owner: Symbol)(using Context): Boolean = key(owner).exists(received.subclassed)
 
-  /** What this run records of the abstractions that it did not read. */
+  /** What this run records of the abstractions of the build, for the runs beside it. */
   def evidence: Dispatch.Evidence = Dispatch.Evidence(
-    Maps.frozen(apart.view),
+    apart.view.mapValues(_.toMap).toMap,
     apartKinds.getOrElse(Kind.Subclassed, Set.empty).toSet,
     apartKinds.getOrElse(Kind.Specialised, Set.empty).toSet,
     apartKinds.getOrElse(Kind.ObjectParent, Set.empty).toSet,
@@ -95,10 +102,11 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
 
   def asType(symbol: Symbol)(using Context): Unit = note(Kind.AsType, symbol, asTypes)
 
-  def implement(abstraction: Symbol, implementation: Symbol, name: String, module: String)(using Context): Unit =
-    elsewhere(abstraction).fold(
-      implements.getOrElseUpdate(abstraction, mutable.Map.empty) += (implementation -> (name -> module))
-    )(node => apart.getOrElseUpdate(node, mutable.ArrayBuffer.empty) += (name -> module)): Unit
+  def implement(abstraction: Symbol, implementation: Symbol, name: String, module: String)(using Context): Unit = {
+    val entry = identity(implementation) -> (name -> module)
+    if (elsewhere(abstraction).isEmpty) implements.getOrElseUpdate(abstraction, mutable.Map.empty) += entry
+    shared(abstraction).foreach(node => apart.getOrElseUpdate(node, mutable.Map.empty) += entry)
+  }
 
   /** Records the abstraction a trait or abstract class `cls` is, or the abstractions a concrete class implements. */
   @SuppressWarnings(Array("stryker4s.mutation.MethodExpression"))
@@ -123,8 +131,8 @@ private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, fo
     val others = received
     abstracts.toVector.collect {
       case (symbol, (name, node, module)) if !mixins(symbol) || asTypes(symbol) || others.asTypes(node) =>
-        val found = implements.get(symbol).fold(Vector.empty)(_.values.toVector) ++
-          others.implemented.getOrElse(node, Vector.empty)
+        val own   = implements.getOrElse(symbol, mutable.Map.empty)
+        val found = own.values.toVector ++ others.implemented.getOrElse(node, Map.empty).removedAll(own.keys).values
         Smells.Abstraction(
           name,
           node,

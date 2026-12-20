@@ -1645,14 +1645,17 @@ class DividedSuite extends AnalysisSuite {
   // scalafix:on ForbiddenAPIs.forbidden-api
 
   // What the analysis reports of the calls in a build whose modules declare classes of the same names.
-  private def alike(directory: Path, modules: (String, Seq[(String, String)])*): Vector[String] = {
+  private def alike(directory: Path, modules: (String, Seq[(String, String)])*): Vector[String] =
+    calls(alikeRead(directory, modules*))
+
+  private def alikeRead(directory: Path, modules: (String, Seq[(String, String)])*): Extraction.Result = {
     val outputs = modules.toVector.map((module, sources) =>
       Output(module, Output.Scope.Main, compile(directory.resolve(module), sources, Vector.empty))
     )
     val whole =
       Manifest(outputs, scoped(outputs.map(output => output.module -> classpath).toMap), Set.empty, jdk = targetJdk)
     assertEquals(groups(whole), modules.size)
-    calls(reads(whole))
+    reads(whole)
   }
 
   // The modules all compile `support`, as the projects of an sbt build share a source, each beside code of its own.
@@ -1674,6 +1677,35 @@ class DividedSuite extends AnalysisSuite {
       |  protected def open(label: String, size: Int): Unit = println(label * size)
       |  protected def again(size: Int): Unit = open("host", size)
       |}""".stripMargin
+
+  test("an abstraction in a source several modules compile has the implementations of every module") {
+    val found = Scratch.using("bonsai-") { directory =>
+      val shared = directory.resolve("support/Support.scala").toString ->
+        "package shared\ntrait Shape { def area: Int }"
+      smells(alikeRead(
+        directory,
+        "one" -> Seq(shared, "one.scala" -> "package one\nclass Square extends shared.Shape { def area: Int = 4 }"),
+        "two" -> Seq(shared, "two.scala" -> "package two\nclass Circle extends shared.Shape { def area: Int = 3 }")
+      ))
+    }
+    assertEquals(found.filter(_.rule == Finding.Rule.SingleImplementation).map(_.detail), Vector.empty)
+  }
+
+  test("an implementation in a source several modules compile is one implementation") {
+    val found = Scratch.using("bonsai-") { directory =>
+      val shared = directory.resolve("support/Support.scala").toString ->
+        "package shared\ntrait Shape { def area: Int }\nclass Square extends Shape { def area: Int = 4 }"
+      smells(alikeRead(
+        directory,
+        "one" -> Seq(shared, "one.scala" -> "package one\nobject A { def a: shared.Shape = shared.Square() }"),
+        "two" -> Seq(shared, "two.scala" -> "package two\nobject B { def b: shared.Shape = shared.Square() }")
+      ))
+    }
+    assertEquals(
+      found.filter(_.rule == Finding.Rule.SingleImplementation).map(_.detail),
+      Vector("shared.Shape has a single implementation, shared.Square")
+    )
+  }
 
   test("a call in a source several modules compile is one call") {
     assertEquals(
