@@ -1876,4 +1876,15 @@ class DividedSuite extends AnalysisSuite {
       "two" -> "object B { def two: Int = shared.Util.encode[Option](2)(using shared.Codecs.optCodec) }"
     )(result => assertEquals(Dictionaries.findings(result.dictionaries, result.graph.nodes), Vector.empty))
   }
+
+  test("a given in a source several modules compile that one module names is named") {
+    sharedIn(
+      "trait Show[A]\nobject Shows { given intShow: Show[Int] = new Show[Int] {} }",
+      Set.empty,
+      "one" -> "object A",
+      "two" -> "object B { def shown: Any = shared.Shows.intShow }"
+    ) { result =>
+      assertEquals(result.members.givens.find(_.name == "shared.Shows.intShow").map(_.named), Some(true))
+    }
+  }
 }

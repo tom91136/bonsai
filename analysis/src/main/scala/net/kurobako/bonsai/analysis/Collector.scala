@@ -352,7 +352,7 @@ private[analysis] class Collector(
         dispatching.evidence,
         fragments.keys,
         structure.evidence,
-        named.filter(isForeign(_)).map(qualifiedName(_)).toSet,
+        named.filter(output(_).isDefined).map(qualifiedName(_)).toSet,
         derivations.evidence,
         dictionary.evidence,
         exposures
