@@ -218,7 +218,7 @@ private[analysis] class RepetitionObserver(symbols: Symbols, callSites: CallSite
       if (position.exists && position.end <= text.length) {
         val source = String(text, position.start, position.end - position.start)
         source.linesIterator.map(_.trim).filter(_.nonEmpty).mkString(" ")
-      } else Finding.short(qualifiedName(tree.symbol))
+      } else nameOf(tree)
     if (written.length > Repetitions.ShownLength) written.take(Repetitions.ShownLength) + "..." else written
   }
 

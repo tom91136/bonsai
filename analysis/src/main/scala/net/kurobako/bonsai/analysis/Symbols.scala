@@ -355,6 +355,11 @@ private[analysis] class Symbols(
   def identified(symbol: Symbol)(using Context): String =
     Keys.signed(symbol, qualifiedName(symbol)) + Keys.qualifier(symbol)
 
+  /** The definition `tree` refers to, by its short name, or the tree as printed where it refers to none. */
+  def nameOf(tree: tpd.Tree)(using Context): String =
+    if (tree.symbol.exists) Finding.short(qualifiedName(tree.symbol))
+    else tree.show.linesIterator.map(_.trim).filter(_.nonEmpty).mkString(" ")
+
   def qualifiedName(symbol: Symbol)(using Context): String = names.get(symbol) match {
     case Some(name) => name
     case None       =>

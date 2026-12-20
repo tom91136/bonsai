@@ -672,7 +672,7 @@ private[analysis] class Collector(
     val current = written.nonEmpty && written.count(_ == '(') == written.count(_ == ')') &&
       (!name.forall(character => character.isLetterOrDigit || character == '_') || name == "apply" ||
         written.contains(name))
-    if (current) written.linesIterator.map(_.trim).mkString(" ") else Finding.short(qualifiedName(tree.symbol))
+    if (current) written.linesIterator.map(_.trim).mkString(" ") else nameOf(tree)
   }
 
   // The build's own methods: members of its classes, not synthetic.

@@ -53,6 +53,48 @@ class ExtractionSuite extends AnalysisSuite {
     assert(result.graph.nodes.contains("Deep"), result.graph.nodes.keySet.mkString(", "))
   }
 
+  test("a block of calls reads when its source cannot be opened") {
+    val result = extract(
+      Seq(
+        "Main.scala" -> "object Main { def main(args: Array[String]): Unit = println(demo.Foo.bar) }",
+        "Foo.scala"  ->
+          """package demo
+            |
+            |import java.nio.file.Path
+            |import java.nio.file.Paths
+            |
+            |object Foo {
+            |  def bar: Path = {
+            |    val cwd = Paths.get(".")
+            |    cwd
+            |  }
+            |}""".stripMargin
+      ),
+      removed = Seq("Foo.scala")
+    )
+    assert(result.graph.nodes.contains("demo.Foo"), result.graph.nodes.keySet.mkString(", "))
+  }
+
+  test("a pure test without a symbol after a read of the file system reads when its source cannot be opened") {
+    val result = extract(
+      Seq(
+        "Main.scala"  -> "object Main { def main(args: Array[String]): Unit = println(demo.Check.ready(None)) }",
+        "Check.scala" ->
+          """package demo
+            |
+            |object Check {
+            |  def ready(limit: Option[Int]): Boolean =
+            |    java.nio.file.Files.exists(java.nio.file.Paths.get(".")) && (limit match {
+            |      case Some(value) => value > 1
+            |      case None        => false
+            |    })
+            |}""".stripMargin
+      ),
+      removed = Seq("Check.scala")
+    )
+    assert(result.graph.nodes.contains("demo.Check"), result.graph.nodes.keySet.mkString(", "))
+  }
+
   test("a build whose only class cannot be read fails, while readable classes keep the rest of the build") {
     assertEquals(readBroken(Seq("A.scala" -> "class A"), "A"), Left(Vector("class file A could not be read")))
     assertEquals(
