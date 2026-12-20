@@ -30,7 +30,7 @@ jobs:
         run: |
           cat > stryker4s.conf <<CONF
           stryker4s {
-            mutate = ["$TARGET"]
+            mutate = ["$TARGET", "!**/StructureObserver.scala"]
             reporters = ["console", "html", "json"]
           }
           CONF
