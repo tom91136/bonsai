@@ -317,6 +317,7 @@ private class LintPhase(
     pass(MethodValues.Checks)(MethodValues(_).run(tree))
     pass(LintPhase.Bans.Checks)(LintPhase.Bans(_).run(tree))
     pass(Collections.Checks)(Collections(_).run(tree))
+    pass(MutableCollections.Checks)(MutableCollections(_).run(tree))
     pass(Defaults.Checks)(Defaults(_).run(tree))
     pass(PublicTypes.Checks)(PublicTypes(_).run(tree))
     pass(Literals.Checks)(Literals(_).run(tree))

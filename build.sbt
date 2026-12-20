@@ -433,10 +433,18 @@ def linted(module: Project): Project =
     }
   )
 
-/** A module linted by bonsai's scalafix rules and checked by its own compiler plugin, with every check an error. */
+/** A module linted by bonsai's scalafix rules and checked by its own compiler plugin, with every check an error but the
+  * checks .bonsai.conf disables.
+  */
 def analysed(module: Project): Project = linted(module)
   .dependsOn(plugin % "plugin->compile")
-  .settings(commonSettings, scalacOptions += "-P:bonsai:error=*")
+  .settings(
+    commonSettings,
+    scalacOptions ++= Def.uncached {
+      val disabled = (LocalRootProject / analysisConfiguration).value.build.disabled.getOrElse(Set.empty)
+      "-P:bonsai:error=*" +: checkIds.value.filter(disabled).sorted.map(id => s"-P:bonsai:disable=$id")
+    }
+  )
 
 lazy val OldLibrary     = config("oldlibrary").hide
 lazy val ScalaJsLibrary = config("scalajslibrary").hide

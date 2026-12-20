@@ -4027,6 +4027,82 @@ class LintSuite extends FunSuite {
     assertEquals(found, List(2, 7, 9), found.mkString("\n"))
   }
 
+  test("mutable collection types written in source are reported once each, and inferred types are not") {
+    val source =
+      """import scala.collection.mutable
+        |object Lints {
+        |  val declared: mutable.Map[Int, Int] = mutable.Map.empty
+        |  var changed: mutable.Set[Int] = mutable.Set.empty
+        |  def result(count: Int): mutable.ArrayBuffer[Int] = mutable.ArrayBuffer.empty
+        |  def parameter(buffer: mutable.Buffer[Int], plain: Int): Int = buffer.size + plain
+        |  def nested(value: Either[String, mutable.Buffer[Int]]): Unit = ()
+        |  def alias: Option[mutable.HashMap[Int, Int]] = None
+        |  def inferred(buffer: mutable.Buffer[Int]) = buffer
+        |  val javaList: java.util.List[Int] = null
+        |  val array: Array[Int] = Array(1)
+        |  val text: mutable.StringBuilder = mutable.StringBuilder()
+        |}""".stripMargin
+    val found = tagged(warnings(source), "mutable-collection")
+    assertEquals(found.size, 7, found.mkString("\n"))
+    assert(found.contains("mutable.Map is a mutable collection"), found.mkString("\n"))
+    assert(found.contains("mutable.ArrayBuffer is a mutable collection"), found.mkString("\n"))
+    assert(found.contains("mutable.Buffer is a mutable collection"), found.mkString("\n"))
+    assert(found.contains("mutable.HashMap is a mutable collection"), found.mkString("\n"))
+  }
+
+  test("mutable collection creations are reported once, and a call on a mutable receiver is not") {
+    val source =
+      """import scala.collection.mutable
+        |import scala.jdk.CollectionConverters.*
+        |object Lints {
+        |  def create(xs: List[Int], javaList: java.util.List[Int]): Unit = {
+        |    val map = mutable.Map.empty[Int, Int]
+        |    val buffer = mutable.ArrayBuffer(1, 2)
+        |    val converted = xs.toBuffer
+        |    val targeted = xs.to(mutable.Set)
+        |    val list = new java.util.ArrayList[Int]()
+        |    val adapted = javaList.asScala
+        |    val typed: mutable.Set[Int] = xs.to(mutable.Set)
+        |    val same = buffer += 1
+        |    val copied = buffer.toBuffer
+        |    map.getOrElseUpdate(1, 2)
+        |  }
+        |}""".stripMargin
+    val found = tagged(warnings(source), "mutable-collection")
+    assertEquals(found.size, 7, found.mkString("\n"))
+    assert(found.contains("mutable.Map is a mutable collection"), found.mkString("\n"))
+    assert(found.contains("java.util.ArrayList is a mutable collection"), found.mkString("\n"))
+    assert(found.contains("mutable.Buffer is a mutable collection"), found.mkString("\n"))
+  }
+
+  test(
+    "arrays and their implicit wrappers, builders, Java interfaces, StringBuilder and inferred types are not mutable collection sites"
+  ) {
+    val source =
+      """import scala.collection.mutable
+        |object Lints {
+        |  def each(list: java.util.List[Int]): Int = list.size
+        |  def build(builder: mutable.Builder[Int, List[Int]]): List[Int] = builder.result()
+        |  def array(values: Array[Int]): Int = values.length
+        |  def text(builder: mutable.StringBuilder): String = builder.toString
+        |  val inferred = List(1)
+        |  def listed(values: Array[String]): List[String] = values.toList
+        |  def lengths(values: Array[String]): Vector[Int] = values.map(_.length).toVector
+        |  def hex(bytes: Array[Byte]): String = bytes.map(byte => f"$byte%02x").mkString
+        |}""".stripMargin
+    assertEquals(tagged(warnings(source), "mutable-collection"), Nil)
+  }
+
+  test("a written mutable type and the creation of its right-hand side give one warning") {
+    val source =
+      """import scala.collection.mutable
+        |object Lints {
+        |  val m: mutable.Map[Int, Int] = mutable.Map.empty
+        |  val n: java.util.ArrayList[Int] = new java.util.ArrayList[Int]()
+        |}""".stripMargin
+    assertEquals(tagged(warnings(source), "mutable-collection").size, 2)
+  }
+
   test("constructor defaults reading the clock or environment or instantiating a collaborator are reported") {
     val source =
       """import java.time.Instant
@@ -4417,6 +4493,8 @@ class LintSuite extends FunSuite {
           |  }""".stripMargin,
       "sliding-pair" ->
         "def diffs(xs: List[Int]): Unit = xs.sliding(2).foreach { case List(a, b) => println(b - a); case _ => () }",
+      "mutable-collection" ->
+        "def collect(xs: List[Int]): scala.collection.mutable.Buffer[Int] = xs.toBuffer",
       "impure-default" ->
         "class Clocked(started: Long = System.currentTimeMillis())",
       "missing-public-type" -> "val inferred = 1",

@@ -97,6 +97,7 @@ private object Check {
   val SkippedCompletion: Check       = check("skipped-completion")
   val ParallelArrays: Check          = check("parallel-arrays")
   val SlidingPair: Check             = check("sliding-pair")
+  val MutableCollection: Check       = check("mutable-collection")
   val ImpureDefault: Check           = check("impure-default")
   val MissingPublicType: Check       = check("missing-public-type", fatal = true)
   val UntypedJson: Check             = check("untyped-json")
