@@ -1913,4 +1913,19 @@ class DividedSuite extends AnalysisSuite {
       )
     )
   }
+
+  test("a base class in a source several modules compile that a library module extends keeps its members exempt") {
+    sharedIn(
+      "class Base { def hook: Int = 1 }",
+      Set("one"),
+      "one" -> "class Impl extends shared.Base",
+      "two" -> "object B"
+    ) { result =>
+      assertEquals(
+        Members.findings(result.members, result.graph.nodes, result.reach).filter(_.rule == Finding.Rule.UnusedMember)
+          .map(_.detail),
+        Vector.empty
+      )
+    }
+  }
 }

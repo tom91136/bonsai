@@ -1316,7 +1316,9 @@ private[analysis] class Collector(
   // string. A type so named is a reflective root, and the members it declares are exempt. Rendered code calls such a
   // member by name, so it is neither unused nor movable.
   private def exposures(using Context): Set[String] =
-    dispatching.classes.filter(exported(_)).flatMap(_.asClass.baseClasses.drop(1)).filter(isForeign(_)).flatMap(key(_))
+    dispatching.classes.filter(
+      exported(_)
+    ).flatMap(_.asClass.baseClasses.drop(1)).filter(output(_).isDefined).flatMap(key(_))
       .toSet
 
   private def qualifiedUses()(using Context): Unit = {
