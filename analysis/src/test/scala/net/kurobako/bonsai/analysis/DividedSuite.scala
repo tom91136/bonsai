@@ -1865,4 +1865,15 @@ class DividedSuite extends AnalysisSuite {
       assertEquals(result.algebra.products.find(_.name == "shared.Cfg").map(_.origin), Some(Algebra.Origin.Derived))
     }
   }
+
+  test("a dictionary parameter in a source several modules compile given different instances is not fixed") {
+    sharedIn(
+      "trait Codec[F[_]]\nobject Codecs {\n  given listCodec: Codec[List] = new Codec[List] {}\n" +
+        "  given optCodec: Codec[Option] = new Codec[Option] {}\n}\n" +
+        "object Util { def encode[F[_]](x: Int)(using c: Codec[F]): Int = x }",
+      Set.empty,
+      "one" -> "object A { def one: Int = shared.Util.encode[List](1)(using shared.Codecs.listCodec) }",
+      "two" -> "object B { def two: Int = shared.Util.encode[Option](2)(using shared.Codecs.optCodec) }"
+    )(result => assertEquals(Dictionaries.findings(result.dictionaries, result.graph.nodes), Vector.empty))
+  }
 }

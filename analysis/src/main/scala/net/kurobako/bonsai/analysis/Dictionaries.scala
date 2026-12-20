@@ -63,7 +63,7 @@ object Dictionaries {
   }
 
   // What a run records of the dictionary parameters of the build: the parameters it declares with the terms its calls
-  // pass them, and the terms its calls pass the parameters it did not read.
+  // pass them, and the terms its calls pass the parameters the runs beside it may read too.
   private[analysis] case class Evidence(declared: Map[Slot, Declared], apart: Map[Slot, Vector[Term]]) {
     @targetName("merge")
     def ++(other: Evidence): Evidence = Evidence(declared ++ other.declared, Maps.join(apart, other.apart)(_ ++ _))
@@ -109,10 +109,14 @@ private[analysis] class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
         val callee = application.symbol
         val before = clause(application.fun)
         val offset = clauses(callee).take(before).map(_.size).sum
-        val target = if (foreign.nonEmpty && output(callee).exists(foreign)) apart else passed
-        application.args.zipWithIndex.foreach((argument, position) =>
-          target.getOrElseUpdate(slot(callee, offset + position), mutable.ArrayBuffer.empty) += term(argument)
-        )
+        val local  = !(foreign.nonEmpty && output(callee).exists(foreign))
+        val shared = foreign.nonEmpty && output(callee).isDefined
+        application.args.zipWithIndex.foreach { (argument, position) =>
+          val at    = slot(callee, offset + position)
+          val value = term(argument)
+          if (local) passed.getOrElseUpdate(at, mutable.ArrayBuffer.empty) += value
+          if (shared) apart.getOrElseUpdate(at, mutable.ArrayBuffer.empty) += value
+        }
       case _ => ()
     }
 
