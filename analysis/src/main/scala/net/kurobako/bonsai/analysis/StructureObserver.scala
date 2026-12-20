@@ -33,13 +33,13 @@ private[analysis] object StructureObserver {
       Evidence(Map.empty, Map.empty, Vector.empty, Vector.empty, Map.empty, Set.empty, Map.empty, Map.empty, Map.empty)
   }
 
-  /** What a run records for the runs beside it: the constructions and field reads of classes it did not read, the
+  /** What a run records for the runs beside it: the constructions and field reads of classes they may read too, the
     * strings it holds that name members and types, the strings that spell a member, the names of its classes, the types
     * that construct each constructed type, which types declare only data definitions, and the sealed parents of cases.
     */
   case class Evidence(
       built: Map[String, Int],
-      echoes: Map[(String, String), Int],
+      echoes: Map[(String, String), Set[String]],
       named: Vector[(String, String, String, String, Node)],
       typed: Vector[(String, Node)],
       spelled: Map[String, Set[String]],
@@ -51,7 +51,7 @@ private[analysis] object StructureObserver {
     @targetName("merge")
     def ++(other: Evidence): Evidence = Evidence(
       Maps.join(built, other.built)(_ + _),
-      Maps.join(echoes, other.echoes)(_ + _),
+      Maps.join(echoes, other.echoes)(_ ++ _),
       named ++ other.named,
       typed ++ other.typed,
       Maps.join(spelled, other.spelled)(_ ++ _),
@@ -146,7 +146,7 @@ private[analysis] class StructureObserver(
   import symbols.*
 
   private val stuttering   = mutable.Map.empty[Symbol, (String, String)]
-  private val echoes       = mutable.Map.empty[Symbol, Int]
+  private val echoes       = mutable.Map.empty[Symbol, mutable.Set[String]]
   private val spelled      = mutable.Map.empty[String, mutable.Set[String]]
   private val spliced      = mutable.Set.empty[Span]
   private val applied      = mutable.ArrayBuffer.empty[Structures.Applied]
@@ -169,14 +169,17 @@ private[analysis] class StructureObserver(
   private val signed       = mutable.Set.empty[Structures.Signature]
   private val wrapping     = Wrappers(symbols, lines)
   private val apartBuilt   = mutable.Map.empty[String, Int]
-  private val apartEchoes  = mutable.Map.empty[(String, String), Int]
+  private val apartEchoes  = mutable.Map.empty[(String, String), mutable.Set[String]]
   private var received     = StructureObserver.Evidence.empty // scalafix:ok DisableSyntax.var
 
   private def elsewhere(symbol: Symbol)(using Context): Boolean = foreign.nonEmpty && output(symbol).exists(foreign)
 
-  private def construct(symbol: Symbol, change: Int)(using Context): Unit =
-    if (elsewhere(symbol)) apartBuilt(identified(symbol)) = apartBuilt.getOrElse(identified(symbol), 0) + change
-    else built(symbol) = built.getOrElse(symbol, 0) + change
+  private def shared(symbol: Symbol)(using Context): Boolean = foreign.nonEmpty && output(symbol).isDefined
+
+  private def construct(symbol: Symbol, change: Int)(using Context): Unit = {
+    if (!elsewhere(symbol)) built(symbol) = built.getOrElse(symbol, 0) + change
+    if (shared(symbol)) apartBuilt(identified(symbol)) = apartBuilt.getOrElse(identified(symbol), 0) + change
+  }
 
   /** What this run records for the runs beside it, which hold the definitions or the strings it concerns. */
   def evidence(using Context): StructureObserver.Evidence =
@@ -184,7 +187,7 @@ private[analysis] class StructureObserver(
     else
       StructureObserver.Evidence(
         apartBuilt.toMap,
-        apartEchoes.toMap,
+        apartEchoes.view.mapValues(_.toSet).toMap,
         named.toVector,
         typed.toVector,
         spelled.view.mapValues(_.toSet).toMap,
@@ -630,10 +633,12 @@ private[analysis] class StructureObserver(
   def observe(tree: tpd.Tree, from: Option[String])(using Context): Unit = tree match {
     case tpd.Select(qualifier, name)
         if tree.symbol.is(Flags.ParamAccessor) && qualifier.symbol.exists && qualifier.symbol.name == name =>
-      if (elsewhere(tree.symbol)) {
+      val read = s"${tree.source.path}@${tree.span.start}"
+      if (!elsewhere(tree.symbol)) echoes.getOrElseUpdate(tree.symbol, mutable.Set.empty) += read
+      if (shared(tree.symbol)) {
         val field = (qualifiedName(tree.symbol.owner), tree.symbol.name.toString)
-        apartEchoes(field) = apartEchoes.getOrElse(field, 0) + 1
-      } else echoes(tree.symbol) = echoes.getOrElse(tree.symbol, 0) + 1
+        apartEchoes.getOrElseUpdate(field, mutable.Set.empty) += read
+      }
     case tpd.New(tpt) =>
       val constructed = tpt.tpe.typeSymbol
       construct(constructed, 1)
@@ -824,7 +829,7 @@ private[analysis] class StructureObserver(
           owner,
           node,
           field.name.toString,
-          echoes.getOrElse(field, 0) + others.echoes.getOrElse((owner, field.name.toString), 0)
+          (echoes.getOrElse(field, Set.empty) ++ others.echoes.getOrElse((owner, field.name.toString), Set.empty)).size
         )
       },
       mentions,

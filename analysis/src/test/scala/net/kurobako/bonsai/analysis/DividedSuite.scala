@@ -1648,14 +1648,38 @@ class DividedSuite extends AnalysisSuite {
   private def alike(directory: Path, modules: (String, Seq[(String, String)])*): Vector[String] =
     calls(alikeRead(directory, modules*))
 
-  private def alikeRead(directory: Path, modules: (String, Seq[(String, String)])*): Extraction.Result = {
+  private def alikeRead(directory: Path, modules: (String, Seq[(String, String)])*): Extraction.Result =
+    alikeIn(directory, Set.empty, modules*)
+
+  private def alikeIn(
+      directory: Path,
+      libraries: Set[String],
+      modules: (String, Seq[(String, String)])*
+  ): Extraction.Result = {
     val outputs = modules.toVector.map((module, sources) =>
       Output(module, Output.Scope.Main, compile(directory.resolve(module), sources, Vector.empty))
     )
     val whole =
-      Manifest(outputs, scoped(outputs.map(output => output.module -> classpath).toMap), Set.empty, jdk = targetJdk)
+      Manifest(outputs, scoped(outputs.map(output => output.module -> classpath).toMap), libraries, jdk = targetJdk)
     assertEquals(groups(whole), modules.size)
     reads(whole)
+  }
+
+  private def sharedIn(support: String, libraries: Set[String], modules: (String, String)*)(
+      check: Extraction.Result => Unit
+  ): Unit = {
+    val names = modules.map(_._1)
+    Seq(modules, modules.reverse).foreach { order =>
+      val renamed = order.zip(names).map { case ((module, code), name) => (name, module, code) }
+      Scratch.using("bonsai-") { directory =>
+        val shared = directory.resolve("support/Support.scala").toString -> s"package shared\n$support"
+        check(alikeIn(
+          directory,
+          renamed.collect { case (name, module, _) if libraries(module) => name }.toSet,
+          renamed.map((name, _, code) => name -> Seq(shared, s"$name.scala" -> s"package $name\n$code"))*
+        ))
+      }
+    }
   }
 
   // The modules all compile `support`, as the projects of an sbt build share a source, each beside code of its own.
@@ -1795,5 +1819,39 @@ class DividedSuite extends AnalysisSuite {
       "class A extends base.Fixtures { def go(): Unit = each(\"nvidia\") }",
       "class B"
     )(result => assertEquals(calls(result), Vector.empty))
+  }
+
+  test("a class in a source several modules compile that one module constructs is constructed") {
+    sharedIn(
+      "class Base\nclass Sub extends Base",
+      Set.empty,
+      "one" -> "object A",
+      "two" -> "object B { def make: Any = new shared.Base }"
+    ) {
+      result =>
+        assertEquals(result.structures.concretes.find(_.name == "shared.Base").map(_.unconstructed), Some(false))
+    }
+  }
+
+  test("a field in a source several modules compile that one module reads off a value named like it is read") {
+    sharedIn(
+      "case class Graph(graph: Int)",
+      Set.empty,
+      "one" -> "object A",
+      "two" -> "object B { def read: Int = { val graph = shared.Graph(1); graph.graph } }"
+    ) { result =>
+      assertEquals(result.structures.stutters.find(_.owner == "shared.Graph").map(_.accesses), Some(1))
+    }
+  }
+
+  test("a field read in a source several modules compile is one read") {
+    sharedIn(
+      "case class Graph(graph: Int)\nobject Use { def read: Int = { val graph = Graph(1); graph.graph } }",
+      Set.empty,
+      "one" -> "object A",
+      "two" -> "object B"
+    ) { result =>
+      assertEquals(result.structures.stutters.find(_.owner == "shared.Graph").map(_.accesses), Some(1))
+    }
   }
 }
