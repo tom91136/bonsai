@@ -111,12 +111,12 @@ private[analysis] class Derivations(symbols: Symbols, foreign: Set[Output]) {
   def derived(cls: Symbol)(using Context): Boolean =
     spread.headOption.getOrElse(spreading()).contains(cls) || received(symbols.identified(cls))
 
-  /** The classes this run did not read that its code derives, by name. */
+  /** The classes of the build that its code derives, by name, for the runs beside it. */
   def evidence(using Context): Set[String] =
     if (foreign.isEmpty) Set.empty
     else spread.headOption.getOrElse(
       spreading()
-    ).filter(cls => symbols.output(cls).exists(foreign)).map(symbols.identified(_))
+    ).filter(cls => symbols.output(cls).isDefined).map(symbols.identified(_))
 
   private def spreading()(using Context): Set[Symbol] = {
     val visited = mutable.Set.empty[Symbol]

@@ -1854,4 +1854,15 @@ class DividedSuite extends AnalysisSuite {
       assertEquals(result.structures.stutters.find(_.owner == "shared.Graph").map(_.accesses), Some(1))
     }
   }
+
+  test("a class in a source several modules compile that one module mirrors is derived") {
+    sharedIn(
+      "case class Cfg(a: Int, b: String)",
+      Set.empty,
+      "one" -> "object A",
+      "two" -> "object B { def mirror: Any = summon[scala.deriving.Mirror.Of[shared.Cfg]] }"
+    ) { result =>
+      assertEquals(result.algebra.products.find(_.name == "shared.Cfg").map(_.origin), Some(Algebra.Origin.Derived))
+    }
+  }
 }
