@@ -113,7 +113,10 @@ class TextsSuite extends FunSuite {
     val terms  = rule("kind" -> "terms", "words" -> "plan")
     assertEquals(
       Texts.check("blob.bin", Array[Byte](112, 108, 97, 110, 0, 1), Vector(binary, terms)).map(_.detail),
-      Vector("is binary; embed it as text with the commands that produce it")
+      Vector(
+        "is binary; embed it as text with the commands that produce it, or, for an input or a vendored asset, list it " +
+          "in text.binary.exclude"
+      )
     )
     assertEquals(check("plain text", binary), Vector.empty)
   }

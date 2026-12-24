@@ -201,7 +201,10 @@ object Texts {
       val found = rule.kind match {
         case Kind.Binary =>
           Option.when(binary)(
-            0 -> rule.message.getOrElse("is binary; embed it as text with the commands that produce it")
+            0 -> rule.message.getOrElse(
+              "is binary; embed it as text with the commands that produce it, or, for an input or a vendored asset, " +
+                "list it in text.binary.exclude"
+            )
           ).toVector
         case _ if binary  => Vector.empty
         case Kind.Licence =>
