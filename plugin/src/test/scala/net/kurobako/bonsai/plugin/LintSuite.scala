@@ -1824,6 +1824,28 @@ class LintSuite extends FunSuite {
     assertEquals(found.size, 4, found.mkString("\n"))
   }
 
+  test("a cast between Scala Native pointer types is accepted, a cast of a pointer to a value is reported") {
+    val found = tagged(
+      warnings(
+        """package scala.scalanative.unsafe {
+          |  final class Ptr[T]
+          |}
+          |package app {
+          |  import scala.scalanative.unsafe.Ptr
+          |  final class Specific
+          |  final class General
+          |  object Sockets {
+          |    def widen(address: Ptr[Specific]): Ptr[General] = address.asInstanceOf[Ptr[General]]
+          |    def bytes(address: Ptr[Byte]): Ptr[Specific]    = address.asInstanceOf[Ptr[Specific]]
+          |    def number(address: Ptr[Byte]): Any             = address.asInstanceOf[Int]
+          |  }
+          |}""".stripMargin
+      ),
+      "as-instance-of"
+    )
+    assertEquals(found.size, 1, found.mkString("\n"))
+  }
+
   test("the fatal checks are those whose findings have been real wherever they fired, and judgement calls warn") {
     assertEquals(
       Check.all.filter(_.fatal).map(_.id).toSet,
