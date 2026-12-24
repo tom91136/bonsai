@@ -808,7 +808,7 @@ private class LintPhase(
   private def conversion(tree: tpd.Tree, receiver: tpd.Tree)(using Context): Unit = {
     val source = receiver.tpe.widen.dealias
     val target = tree.tpe.widen.widenExpr.dealias
-    if (!source.isRef(defn.NothingClass) && source =:= target)
+    if (!source.isRef(defn.NothingClass) && source =:= target && !unboxes(receiver))
       checks(
         Check.RedundantConversion,
         s"${tree.symbol.name} on a value that is already ${source.show} does nothing",
@@ -816,6 +816,10 @@ private class LintPhase(
         removal(tree, receiver)
       )
   }
+
+  // A conversion of a boxed Java number or character is what unboxes it.
+  private def unboxes(receiver: tpd.Tree)(using Context): Boolean =
+    Classes.derives(Calls.unconverted(receiver).tpe.widen, "java.lang.Number", "java.lang.Character")
 
   private val Unwrapped = Map(
     "toByte"   -> "byteValue",

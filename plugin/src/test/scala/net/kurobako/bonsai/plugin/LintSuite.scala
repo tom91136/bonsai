@@ -884,6 +884,21 @@ class LintSuite extends FunSuite {
     )
   }
 
+  test("a conversion that unboxes a Java number or character is not redundant") {
+    val found = tagged(
+      warnings(
+        """object Lints {
+          |  def mapped(status: Option[java.lang.Integer]): Option[Int] = status.map(_.toInt)
+          |  def unboxed(value: java.lang.Long): Long                   = value.toLong
+          |  def letter(value: java.lang.Character): Char               = value.toChar
+          |  def same(value: Int): Int                                  = value.toInt
+          |}""".stripMargin
+      ),
+      "redundant-conversion"
+    )
+    assertEquals(found, List("toInt on a value that is already Int does nothing [bonsai:redundant-conversion]"))
+  }
+
   test("conversions to the same type do nothing") {
     val found = warnings(
       "object Lints { def check(count: Int, name: String, values: List[Int]) = (count.toInt, name.toString, values.toList, count.toLong) }"
