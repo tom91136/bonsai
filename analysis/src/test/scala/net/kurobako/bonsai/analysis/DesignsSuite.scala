@@ -267,6 +267,30 @@ class DesignsSuite extends AnalysisSuite {
     assertEquals(of(operations, Finding.Rule.AliasWithOperations).size, 1)
   }
 
+  test("a union that extends an enum by singleton cases cannot own operations, so it is not reported") {
+    def alias(name: String, target: String) =
+      s"""  type $name = $target
+         |  object $name {
+         |    case object Extra
+         |    def show(value: $name): String = value.toString
+         |  }""".stripMargin
+    val found = findings(
+      "Sizes.scala" ->
+        s"""object Sizes {
+           |  enum Size { case Small, Medium }
+           |  enum Shade { case Light, Dark }
+           |${alias("Big", "Size | Big.Extra.type")}
+           |${alias("Named", "Size | \"auto\"")}
+           |${alias("Mixed", "Size | Shade | Mixed.Extra.type")}
+           |${alias("Plain", "Int | Plain.Extra.type")}
+           |}""".stripMargin
+    )
+    assertEquals(
+      of(found, Finding.Rule.AliasWithOperations).map(_.takeWhile(_ != '=')),
+      Vector("type Mixed ", "type Plain ")
+    )
+  }
+
   test("a type constructor that passes its parameters to a library class is a rename, not a value type") {
     val forwarding = findings(
       "Vec.scala" ->

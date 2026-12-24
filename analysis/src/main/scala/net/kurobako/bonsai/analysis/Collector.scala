@@ -17,6 +17,7 @@ import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Symbols.requiredClass
 import dotty.tools.dotc.core.Types.AppliedType
+import dotty.tools.dotc.core.Types.OrType
 import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeRef
 import java.nio.file.PathMatcher
@@ -1048,6 +1049,16 @@ private[analysis] class Collector(
     receivers.nonEmpty && receivers.forall(_ == parameter) && !owned
   }
 
+  // A union of one enum and singletons adds cases to the enum, which an opaque type or a class of its own cannot.
+  private def extendsEnum(target: Type)(using Context): Boolean = {
+    def members(tpe: Type): List[Type] = tpe.dealias match {
+      case OrType(left, right) => members(left) ++ members(right)
+      case member              => List(member)
+    }
+    val (singletons, others) = members(target).partition(_.isSingleton)
+    singletons.nonEmpty && others.map(_.classSymbol.is(Flags.Enum)) == List(true)
+  }
+
   /** Records a transparent alias beside an object of the same name. */
   def alias(symbol: Symbol)(using Context): Unit = {
     // A top-level alias belongs to its file's wrapper object, beside which the package holds the object.
@@ -1064,7 +1075,7 @@ private[analysis] class Collector(
         applied.tycon.typeSymbol.isClass && applied.argInfos.map(_.typeSymbol) == symbol.typeParams
       case _ => false
     }
-    if (companion.is(Flags.Module) && !held && !forwarded)
+    if (companion.is(Flags.Module) && !held && !forwarded && !extendsEnum(target))
       key(symbol).foreach { node =>
         val element    = target.widenDealias.baseType(requiredClass("scala.collection.Iterable")).argInfos.lastOption
         val operations = companion.moduleClass.info.decls.toList.count(member =>
