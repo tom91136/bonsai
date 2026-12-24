@@ -116,19 +116,24 @@ private object LintPhase {
   def enumCaseParameter(symbol: Symbol)(using Context): Boolean =
     symbol.owner.isConstructor && symbol.owner.owner.is(Flags.Enum)
 
+  def concreteClasses(tree: tpd.Tree)(using Context): List[Symbol] = tree.filterSubTrees {
+    case definition: tpd.TypeDef => definition.symbol.isClass && !definition.symbol.is(Flags.Trait)
+    case _                       => false
+  }.map(_.symbol)
+
   private object Bans {
     val Checks: Set[Check] = Set(Check.AnonymousAllocation, Check.AsInstanceOf, Check.AsInstanceOfMatchable)
   }
 
   // Reports the anonymous allocations and `asInstanceOf` casts the source writes, except those of Scala.js types,
   // whose traits are only instantiated anonymously and whose values only a cast can type.
-  private class Bans(checks: Checks)(using Context) {
+  private class Bans(checks: Checks, implementations: Symbol => Int)(using Context) {
     private val JsAny    = Classes.named("scala.scalajs.js.Any")
     private val reported = mutable.Set.empty[Span]
 
     def run(tree: tpd.Tree): Unit = tree.foreachSubTree {
       case block @ tpd.Block(List(definition: tpd.TypeDef), _) if definition.symbol.isAnonymousClass =>
-        if (writes(block.span, "new") && !facade(definition.symbol.typeRef))
+        if (writes(block.span, "new") && !facade(definition.symbol.typeRef) && !sole(definition.symbol))
           report(
             Check.AnonymousAllocation,
             "replace the anonymous allocation with a named implementation or a function value",
@@ -160,6 +165,17 @@ private object LintPhase {
     }
 
     private def facade(tpe: Type): Boolean = JsAny.exists && tpe.dealias.classSymbol.derivesFrom(JsAny)
+
+    // A trait of several members takes a class to implement, and naming the only one the run shows saves nothing.
+    private def sole(anonymous: Symbol): Boolean =
+      anonymous.info.parents.map(_.classSymbol).filterNot(_ == defn.ObjectClass) match {
+        case List(parent) => parent.is(Flags.Trait) && members(parent) >= 2 && implementations(parent) == 1
+        case _            => false
+      }
+
+    // Java interfaces such as Comparator declare methods every object has already.
+    private def members(parent: Symbol): Int =
+      parent.typeRef.abstractTermMembers.count(member => !member.symbol.matchingMember(defn.ObjectType).exists)
 
     // Whether the source spells `word` where the span starts, which it does not for what the compiler adds. The span of a
     // desugared anonymous class is synthetic although the source writes it, so only the text tells.
@@ -274,6 +290,17 @@ private class LintPhase(
     if (owning.active) run(owning)
   }
 
+  // The concrete classes of the latest run, found by one walk over all its units when a check first asks.
+  private val declared = mutable.Map.empty[Int, List[Symbol]]
+
+  private def implementations(parent: Symbol)(using Context): Int = {
+    if (!declared.contains(ctx.runId)) {
+      declared.clear()
+      declared(ctx.runId) = ctx.run.nn.units.flatMap(unit => LintPhase.concreteClasses(unit.tpdTree))
+    }
+    declared(ctx.runId).count(_.derivesFrom(parent))
+  }
+
   private val loopInvoked = mutable.Set.empty[Symbol]
   private val mirrors     = java.util.IdentityHashMap[tpd.Tree, tpd.Tree]()
 
@@ -315,7 +342,7 @@ private class LintPhase(
     pass(Lazies.Checks)(Lazies(_).run(tree))
     pass(RoundTrips.Checks)(RoundTrips(_).run(tree))
     pass(MethodValues.Checks)(MethodValues(_).run(tree))
-    pass(LintPhase.Bans.Checks)(LintPhase.Bans(_).run(tree))
+    pass(LintPhase.Bans.Checks)(LintPhase.Bans(_, implementations).run(tree))
     pass(Collections.Checks)(Collections(_).run(tree))
     pass(MutableCollections.Checks)(MutableCollections(_).run(tree))
     pass(Defaults.Checks)(Defaults(_).run(tree))

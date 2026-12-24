@@ -1846,6 +1846,33 @@ class LintSuite extends FunSuite {
     assertEquals(found.size, 1, found.mkString("\n"))
   }
 
+  test("the only implementation the run shows of a trait with several members may be anonymous") {
+    val other = "final class Named extends Sink { def open(): Unit = (); def close(): Unit = () }"
+    val code  = """trait Log[F[_]] { def info(message: String): F[Unit]; def warn(message: String): F[Unit] }
+                  |trait Sink { def open(): Unit; def close(): Unit }
+                  |trait Task { def run(): Unit }
+                  |object Lints {
+                  |  val log: Log[Option] = new Log[Option] {
+                  |    def info(message: String): Option[Unit] = None
+                  |    def warn(message: String): Option[Unit] = None
+                  |  }
+                  |  val sink: Sink = new Sink { def open(): Unit = (); def close(): Unit = () }
+                  |  val task: Task = new Task { def run(): Unit = () }
+                  |  val trust: java.util.Iterator[Int] = new java.util.Iterator[Int] {
+                  |    def hasNext: Boolean = false
+                  |    def next(): Int      = 0
+                  |  }
+                  |  val order: java.util.Comparator[Int] = new java.util.Comparator[Int] {
+                  |    def compare(left: Int, right: Int): Int = 0
+                  |  }
+                  |}""".stripMargin
+    val reported = Compilations.run(Seq("Lints.scala" -> code, "Named.scala" -> other), Nil) { (result, _) =>
+      assertEquals(result.allErrors.map(_.message).toList, Nil)
+      result.allWarnings.toList.filter(_.message.endsWith("[bonsai:anonymous-allocation]")).map(_.pos.line + 1).sorted
+    }
+    assertEquals(reported, List(9, 10, 15))
+  }
+
   test("the fatal checks are those whose findings have been real wherever they fired, and judgement calls warn") {
     assertEquals(
       Check.all.filter(_.fatal).map(_.id).toSet,
