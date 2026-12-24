@@ -1867,20 +1867,40 @@ class SmellsSuite extends AnalysisSuite {
     assertEquals(found.map(_.node.name), Vector("four.P.many"))
   }
 
-  test("two methods sharing six parameters are a data clump, even of one type") {
-    def pair(names: String*) = {
+  test("two methods sharing six parameters are a data clump only across types") {
+    def pair(owners: Vector[String], names: String*) = {
       val shared = names.toVector
-      Vector("first", "second").map(name =>
-        method(s"one.Commands.$name", "one.Commands", (shared :+ name).map(field(_)))
+      owners.zip(Vector("first", "second")).map((owner, name) =>
+        method(s"$owner.$name", owner, (shared :+ name).map(field(_)))
       )
     }
-    val found = clumps(pair("a", "b", "c", "d", "e", "f"))
+    val across = Vector("one.Commands", "one.Options")
+    val found  = clumps(pair(across, "a", "b", "c", "d", "e", "f"))
     assertEquals(found.size, 1, found.mkString("\n"))
     assert(
-      found.head.detail.startsWith("(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) recur in 2 methods across 1 type"),
+      found.head.detail.startsWith(
+        "(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) recur in 2 methods across 2 types"
+      ),
       found.head.detail
     )
-    assertEquals(clumps(pair("a", "b", "c", "d", "e")), Vector.empty)
+    assertEquals(clumps(pair(across, "a", "b", "c", "d", "e")), Vector.empty)
+    assertEquals(clumps(pair(Vector("one.Slider", "one.Slider"), "a", "b", "c", "d", "e", "f")), Vector.empty)
+  }
+
+  test("the factories of a Scala.js facade take the options its object takes, and are no data clump") {
+    def facade(name: String) =
+      s"""@js.native trait $name extends js.Object
+         |object $name { def apply(blur: Int, colour: String, left: Int, top: Int): $name = ??? }""".stripMargin
+    def plain(name: String) =
+      s"""trait $name
+         |object $name { def apply(width: Int, label: String, depth: Int, height: Int): $name = ??? }""".stripMargin
+    val declarations = Vector("Area", "Bar", "Line").map(facade(_)) ++ Vector("Row", "Column", "Cell").map(plain(_))
+    val found        = findings(
+      "Js.scala"      -> JsStandIns,
+      "Options.scala" -> declarations.mkString("package lib\nimport scala.scalajs.js\n", "\n", "")
+    )
+    assertFinding(found, "data-clump", "(depth: Int, height: Int, label: String, width: Int) recur in 3 methods")
+    assertNoFinding(found)(finding => finding.rule == Finding.Rule.DataClump && finding.detail.contains("blur"))
   }
 
   test("constructors, and parameters that are the fields of a product, are no shared data clump") {
@@ -1888,8 +1908,10 @@ class SmellsSuite extends AnalysisSuite {
     val fields       = names.map(field(_))
     val constructors = Vector("Record", "Mutable").map(name => method(s"lib.$name.$name", s"lib.$name", fields))
     assertEquals(clumps(constructors), Vector.empty)
-    val converters = Vector("first", "second").map(name => method(s"lib.Codec.$name", "lib.Codec", fields))
-    val product    = Algebra.Product(
+    val converters = Vector(("first", "lib.Codec"), ("second", "lib.Peer")).map((name, owner) =>
+      method(s"$owner.$name", owner, fields)
+    )
+    val product = Algebra.Product(
       "lib.Row",
       "lib.Row",
       "lib.Row",
@@ -1919,7 +1941,7 @@ class SmellsSuite extends AnalysisSuite {
   test("a wide data clump is found in signatures too long to enumerate") {
     val shared  = Vector("a", "b", "c", "d", "e", "f", "g", "h")
     val methods = Vector("webp", "vncg", "config").map { name =>
-      method(s"cli.Commands.$name", "cli.Commands", (shared ++ (1 to 5).map(index => s"$name$index")).map(field(_)))
+      method(s"cli.$name.run_$name", s"cli.$name", (shared ++ (1 to 5).map(index => s"$name$index")).map(field(_)))
     }
     val found = clumps(methods)
     assertEquals(found.size, 1, found.mkString("\n"))

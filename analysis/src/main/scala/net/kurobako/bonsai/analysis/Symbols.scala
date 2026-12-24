@@ -37,6 +37,11 @@ private[analysis] object Symbols {
     native.exists && cls.hasAnnotation(native) || any.exists && cls.derivesFrom(any)
   }
 
+  def facadeFactory(method: Symbol)(using Context): Boolean = method.owner.is(Flags.Module) && {
+    val made = method.owner.companionClass
+    made.exists && facade(made) && method.info.finalResultType.classSymbol.derivesFrom(made)
+  }
+
   /** Whether `method` is an ordinary method of a class, whose body and call sites a rule can read. */
   def declared(method: Symbol)(using Context): Boolean =
     method.exists && method.is(Flags.Method) && !method.isConstructor &&

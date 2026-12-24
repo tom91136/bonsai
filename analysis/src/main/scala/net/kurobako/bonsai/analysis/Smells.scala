@@ -12,7 +12,8 @@ object Smells {
     * those its first statement branches on or its body only forwards to calls, when the body is known; an `inline`
     * method folds the literals it is passed at each expansion; `shared` marks an abstract method with several
     * implementations, whose literal arguments pick a layout the instances share; `entry` holds the annotated parameters
-    * of a command line entry point, each as written; C fixes the parameters of an `extern` method.
+    * of a command line entry point, each as written; C fixes the parameters of an `extern` method. A `facadeFactory`
+    * builds a Scala.js facade in its companion, and takes flat what the JavaScript object holds flat.
     */
   case class Method(
       name: String,
@@ -33,7 +34,8 @@ object Smells {
       folded: Map[Int, String] = Map.empty,
       line: Int = 0,
       entry: Vector[String] = Vector.empty,
-      extern: Boolean = false
+      extern: Boolean = false,
+      facadeFactory: Boolean = false
   ) {
     def short: String = Finding.short(name)
   }
@@ -644,13 +646,13 @@ object Smells {
 
   private def operation(method: Method): String = method.name.takeWhile(_ != '(').split('.').last.stripSuffix("0")
 
-  // Methods that share many parameters are variants of one operation, whichever types declare them.
+  // Methods of different types that share many parameters are variants of one operation.
   private def shared(signatures: Vector[(Method, Vector[String])]): Map[Set[String], Set[Method]] = {
     val wide = signatures.filter((method, items) => items.sizeIs >= SharedClumpFields && !constructor(method))
       .map((method, items) => method -> items.toSet)
     wide.combinations(2).map(pair => pair.map(_._2).reduce(_ intersect _)).filter(_.size >= SharedClumpFields).toSet
       .map(items => items -> wide.collect { case (method, own) if items.subsetOf(own) => method }.toSet)
-      .filter((_, methods) => methods.map(operation(_)).sizeIs > 1).toMap
+      .filter((_, methods) => methods.map(_.owner).sizeIs > 1 && methods.map(operation(_)).sizeIs > 1).toMap
   }
 
   // Parameter groups that recur together across methods of different types, which a parameter object would name.
@@ -663,7 +665,7 @@ object Smells {
     // An inline method is specialised at every expansion, which a parameter object would undo, and in hot code an
     // object of primitives allocates on every call.
     val signatures = methods.view.collect {
-      case method if !method.inline && !literalCalls(method, sites) =>
+      case method if !method.inline && !method.facadeFactory && !literalCalls(method, sites) =>
         method -> (method.fields ++ method.rest).zipWithIndex.collect {
           case (field, index)
               if !method.inlined(index) && !field.contextual && !(field.primitive && hot(method.node)) &&

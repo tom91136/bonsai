@@ -812,7 +812,8 @@ private[analysis] class Collector(
         folded = folded(method, body),
         line = lines.line(method.sourcePos),
         entry = entry(method),
-        extern = extern(method)
+        extern = extern(method),
+        facadeFactory = Symbols.facadeFactory(method)
       )
     }
 
