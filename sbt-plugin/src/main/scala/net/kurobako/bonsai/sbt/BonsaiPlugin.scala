@@ -229,6 +229,8 @@ object BonsaiPlugin extends AutoPlugin {
     )
   private val bonsaiPrintStored =
     taskKey[Unit]("Log the stored findings of files this run did not report").withRank(KeyRanks.Invisible)
+  private val bonsaiWarnStale =
+    taskKey[Unit]("Warn when .bonsai.conf changed after the build loaded it").withRank(KeyRanks.Invisible)
   private val bonsaiModeId =
     settingKey[String]("The bonsaiMode option value the tools read").withRank(KeyRanks.Invisible)
   private val bonsaiEnabled =
@@ -264,7 +266,8 @@ object BonsaiPlugin extends AutoPlugin {
     commands += Command.args("bonsaiCheck", "[relaxed|strict|audit]") { (state, args) =>
       val extracted             = Project.extract(state)
       val active                = modeId(extracted.get(extracted.currentRef / bonsaiMode))
-      val steps                 = List("Test/compile", "bonsaiPrintStored", "bonsaiScalafixCheck", "bonsaiAnalyse")
+      val steps                 =
+        List("bonsaiWarnStale", "Test/compile", "bonsaiPrintStored", "bonsaiScalafixCheck", "bonsaiAnalyse")
       def closing(mode: String) = if (mode == "relaxed") List("bonsaiStrictSummary") else Nil
       StrictCount.reset()
       args.toList match {
@@ -299,7 +302,7 @@ object BonsaiPlugin extends AutoPlugin {
   override def buildSettings: Seq[Setting[?]] = Seq(
     Compat.capture(StrictCount.appenders),
     scalafixCallback    := StrictCount.callback((Global / scalafixCallback).value),
-    bonsaiConfiguration := BonsaiConfiguration.read(baseDirectory.value / ".bonsai.conf"),
+    bonsaiConfiguration := BonsaiConfiguration.read(baseDirectory.value / BonsaiConfiguration.FileName),
     bonsaiDisabled      := bonsaiConfiguration.value.build.disabled.getOrElse(Set.empty),
     bonsaiEnabledRules  := bonsaiConfiguration.value.build.enabled.getOrElse(Set.empty),
     bonsaiErrors        := bonsaiConfiguration.value.build.errors.getOrElse(Set.empty),
@@ -467,6 +470,12 @@ object BonsaiPlugin extends AutoPlugin {
       )
     },
     bonsaiPrintStored / aggregate := false,
+    bonsaiWarnStale               := Compat.uncached {
+      val logger = streams.value.log
+      val file   = (ThisBuild / baseDirectory).value / BonsaiConfiguration.FileName
+      BonsaiConfiguration.stale(file, bonsaiConfiguration.value).foreach(logger.warn(_))
+    },
+    bonsaiWarnStale / aggregate := false,
     bonsaiBaselineWrite           := Compat.uncached {
       val _ = analyse((baseline, _) => Seq("--write-baseline", baseline.getAbsolutePath)).value
       bonsaiBaseline.value
@@ -759,10 +768,13 @@ object BonsaiPlugin extends AutoPlugin {
     }
   }
 
-  private def analyseChecked(extra: Seq[String]): Def.Initialize[Task[Unit]] = Def.task {
-    ModeResolution.mismatch(bonsaiModeId.value, sys.props.get("bonsai.mode")).foreach(Compat.fail)
-    val code = analyse((_, _) => extra).value
-    if (code != 0) Compat.fail("bonsai analysis failed")
+  private def analyseChecked(extra: Seq[String]): Def.Initialize[Task[Unit]] = Def.taskDyn {
+    val _ = bonsaiWarnStale.value
+    Def.task {
+      ModeResolution.mismatch(bonsaiModeId.value, sys.props.get("bonsai.mode")).foreach(Compat.fail)
+      val code = analyse((_, _) => extra).value
+      if (code != 0) Compat.fail("bonsai analysis failed")
+    }
   }
 
   private def reject(bad: Set[String])(message: Set[String] => String): Unit =

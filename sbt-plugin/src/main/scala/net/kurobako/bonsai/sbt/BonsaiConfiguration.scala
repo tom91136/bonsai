@@ -15,6 +15,7 @@ object BonsaiConfiguration {
   val Analysis: Reader.Analysis.type           = Reader.Analysis
   val Configuration: Reader.Configuration.type = Reader.Configuration
   val Settings: Reader.Settings.type           = Reader.Settings
+  val FileName: String                         = ".bonsai.conf"
   val DefaultBaseline: String                  = Reader.DefaultBaseline
   val DefaultPurity: String                    = Reader.DefaultPurity
   val OptionFolds: Seq[String]                 = Reader.OptionFolds
@@ -22,4 +23,8 @@ object BonsaiConfiguration {
   def read(file: File): Configuration =
     try Reader.read(file)
     catch { case error: Reader.ConfigurationError => Compat.fail(error.getMessage) }
+
+  def stale(file: File, loaded: Configuration): Option[String] =
+    if (scala.util.Try(Reader.read(file)).toOption.contains(loaded)) None
+    else Some(s"bonsai: $file changed after the build loaded it; run `reload` to apply it")
 }

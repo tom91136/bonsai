@@ -28,3 +28,17 @@ $ copy-file changes/nesting.conf .bonsai.conf
 > checkNesting
 $ copy-file changes/nesting-unknown.conf .bonsai.conf
 -> reload
+# a run warns when the file changed after the build loaded it, and not while it reads the same
+$ copy-file changes/nesting.conf .bonsai.conf
+> reload
+> set ThisBuild / bonsaiMode := BonsaiMode.Relaxed
+> bonsaiAnalyse
+> checkCurrent
+$ copy-file changes/project.conf .bonsai.conf
+> bonsaiAnalyse
+> checkStale
+# bonsaiCheck warns before its compile, which fails here
+$ delete target
+$ copy-file changes/Broken.scala src/main/scala/demo/Broken.scala
+-> bonsaiCheck
+> checkStale
