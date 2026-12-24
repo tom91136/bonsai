@@ -62,7 +62,7 @@ private class Bindings(checks: Checks)(using Context) {
       }
       val chain = walk(head, Nil)
       Some(Branching(chain.map(_.thenp) :+ chain.last.elsep, chain.map(_.cond), Nil))
-    case branch: tpd.Match if !branch.isInline =>
+    case branch: tpd.Match if !branch.isInline && branch.cases.sizeIs > 1 =>
       Some(Branching(branch.cases.map(_.body), branch.selector :: branch.cases.map(_.guard), branch.cases.map(_.pat)))
     case _ => None
   }

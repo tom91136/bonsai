@@ -539,6 +539,23 @@ class LintSuite extends FunSuite {
     assertEquals(found, List.fill(2)("handleErrorWith drops the error and yields a unit"))
   }
 
+  test("a match of one case always runs its body, which is no branch") {
+    def source(cases: String) =
+      s"""object Lints {
+         |  def run(value: (Int, Int), seed: Int): Int = {
+         |    val doubled = math.abs(seed)
+         |    value match {
+         |      $cases
+         |    }
+         |  }
+         |}""".stripMargin
+    assertEquals(tagged(warnings(source("case (left, right) => left + right + doubled")), "binding-in-one-branch"), Nil)
+    assertEquals(
+      tagged(warnings(source("case (0, right) => right + doubled\n      case _ => 0")), "binding-in-one-branch"),
+      List("doubled is only used in one branch")
+    )
+  }
+
   test("a Resource.allocated release action that is projected away, bound to a wildcard, or dropped is reported") {
     val source =
       """package cats.effect {
