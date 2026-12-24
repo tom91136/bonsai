@@ -2277,6 +2277,26 @@ class LintSuite extends FunSuite {
     )
   }
 
+  test("lookups in an immutable map keyed by Double are not reported as boxing, those keyed by Long are") {
+    val found = tagged(
+      warnings(
+        """object Lints {
+          |  def points(ids: List[Double], contacts: Map[Double, String]): List[String] = ids.flatMap(contacts.get(_))
+          |  def looked(ids: List[Double], contacts: Map[Double, String]): Int = {
+          |    var total = 0
+          |    for (id <- ids)
+          |      if (contacts.contains(id) && contacts.isDefinedAt(id))
+          |        total += contacts.getOrElse(id, "").length + contacts(id).length
+          |    total
+          |  }
+          |  def longs(ids: List[Long], contacts: Map[Long, String]): List[String] = ids.flatMap(contacts.get(_))
+          |}""".stripMargin
+      ),
+      "loop-boxing"
+    )
+    assertEquals(found, List("_ is boxed for the generic parameter key of get on every iteration"))
+  }
+
   test("boxing in loops is reported in hot classes only when the build marks a hot list") {
     val oracle =
       """class OracleSuite {

@@ -110,6 +110,7 @@ private class Loops(
   private val Growable          = Classes.required("scala.collection.mutable.Growable")
   private val ArraySeq          = Classes.required("scala.collection.immutable.ArraySeq")
   private val Map               = Classes.required("scala.collection.Map")
+  private val ImmutableMap      = Classes.required("scala.collection.immutable.Map")
   private val IndexedSeq        = Classes.required("scala.collection.IndexedSeq")
   private val Iterator          = Classes.required("scala.collection.Iterator")
 
@@ -552,7 +553,7 @@ private class Loops(
       Trees.parameters(application).zip(application.args).foreach { (parameter, argument) =>
         if (
           parameter.info.typeSymbol.isTypeParam && !parameter.info.isRepeatedParam &&
-          wide(argument.tpe.widen) && !cached(argument)
+          wide(argument.tpe.widen) && !cached(argument) && !doubleKey(application, argument)
         )
           checks(
             Check.LoopBoxing,
@@ -563,6 +564,16 @@ private class Loops(
       }
     }
   }
+
+  // No immutable map holds `Double` keys unboxed, so looking one up in it has no cheaper form.
+  private def doubleKey(application: tpd.Apply, argument: tpd.Tree)(using Context): Boolean =
+    KeyLookups(application.fun.symbol.name.toString) && application.args.headOption.exists(_ eq argument) &&
+      Calls.selected(application.fun).exists(select =>
+        converted(select.qualifier).tpe.widen.baseType(ImmutableMap).argInfos.headOption
+          .exists(_.isRef(defn.DoubleClass))
+      )
+
+  private val KeyLookups = Set("apply", "applyOrElse", "contains", "get", "getOrElse", "isDefinedAt")
 
   // A regex compiled from a literal, by `.r` or `Pattern.compile`.
   private def compiled(tree: tpd.Tree)(using Context): Boolean = tree match {
