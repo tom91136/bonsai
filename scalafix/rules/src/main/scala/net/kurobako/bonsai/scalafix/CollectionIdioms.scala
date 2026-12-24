@@ -197,16 +197,14 @@ class CollectionIdioms extends SemanticRule("CollectionIdioms") {
   }
 
   private def runtimeObject(symbol: String): Option[Class[?]] =
-    load(binaryName(symbol) + "$").orElse(
-      Option.when(!symbol.owner.isPackage)(symbol.owner).flatMap(owner => load(binaryName(owner) + "$")).flatMap(
+    load(definitions.binaryName(symbol) + "$").orElse(
+      Option.when(!symbol.owner.isPackage)(symbol.owner).flatMap(owner =>
+        load(definitions.binaryName(owner) + "$")
+      ).flatMap(
         _.getMethods.find(method => method.getName == symbol.desc.value && method.getParameterCount == 0)
           .map(_.getReturnType)
       )
     )
-
-  private def binaryName(symbol: String): String =
-    if (symbol.owner.isPackage) symbol.owner.stripSuffix("/").replace('/', '.') + "." + symbol.desc.value
-    else binaryName(symbol.owner) + "$" + symbol.desc.value
 
   private def load(name: String): Option[Class[?]] =
     try Some(Class.forName(name, false, getClass.getClassLoader))

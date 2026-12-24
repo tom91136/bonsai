@@ -135,6 +135,13 @@ object NestedObjects {
   val dim    = new Lantern(5)
 }
 
+object CompanionsElsewhere {
+  val pallet  = new Pallet(1, Set(0))
+  val crate   = new Crate(2, Set(0))
+  val parcel  = new Parcel(1)   // assert: BannedSyntax.explicit-new
+  val voucher = new Voucher(1)  // assert: BannedSyntax.explicit-new
+}
+
 object ArrayAllocations {
   val sized: Array[Long]                = new Array[Long](4) // assert: BannedSyntax.explicit-new-array
   val ofDim: Array[Long]                = Array.ofDim[Long](4)

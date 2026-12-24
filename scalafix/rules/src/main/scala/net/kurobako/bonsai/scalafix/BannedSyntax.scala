@@ -38,7 +38,16 @@ class BannedSyntax private (classpath: CompileClasspath) extends SemanticRule("B
   private def ban(id: String, position: Position): Patch = lint(id, messages(id), position)
 
   private def definesApply(companion: Symbol)(using SemanticDocument): Boolean =
-    definitions.declares(companion, "apply")
+    definitions.declares(companion, "apply") || unread(companion, "$").exists(_.getMethods.exists(_.getName == "apply"))
+
+  private def isCase(created: Symbol)(using SemanticDocument): Boolean =
+    definitions.info(created).exists(_.isCase) ||
+      unread(created, "").exists(_.getInterfaces.exists(_.getName == "scala.Product"))
+
+  private def unread(symbol: Symbol, suffix: String)(using SemanticDocument): Option[Class[?]] =
+    Option.when(symbol.isGlobal && definitions.info(symbol).isEmpty)(symbol.value).flatMap(value =>
+      classpath.load(definitions.binaryName(value) + suffix)
+    )
 
   // SemanticDB records no occurrence for the type after new when its type argument is inferred, so the type is taken
   // from the definition the expression sits in, or from another mention of its name in the file.
@@ -109,7 +118,7 @@ class BannedSyntax private (classpath: CompileClasspath) extends SemanticRule("B
   private def constructs(term: Term.New)(using SemanticDocument): Boolean = {
     val created   = constructed(term)
     val companion = companionOf(term, created)
-    val reachable = !definitions.info(created).exists(_.isCase) || ancestry.ancestors(term).exists {
+    val reachable = !isCase(created) || ancestry.ancestors(term).exists {
       case owner: Defn.Object => owner.name.symbol == companion
       case _                  => false
     }

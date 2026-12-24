@@ -1,6 +1,7 @@
 package net.kurobako.bonsai.scalafix
 
 import scala.meta.*
+import scala.meta.internal.semanticdb.Scala.*
 import scala.util.control.NonFatal
 import scalafix.v1.*
 
@@ -55,6 +56,11 @@ private object definitions {
     case Type.Annotate(base, _)  => symbol(base)
     case other                   => other.symbol
   }
+
+  /** The name of the class file of a global class, or of an object less its `$`. */
+  def binaryName(symbol: String): String =
+    if (symbol.owner.isPackage) symbol.owner.stripSuffix("/").replace('/', '.') + "." + symbol.desc.value
+    else binaryName(symbol.owner) + "$" + symbol.desc.value
 
   /** The companion object of a class or trait symbol. */
   def companion(cls: Symbol): Symbol = Symbol(cls.value.stripSuffix("#") + ".")
