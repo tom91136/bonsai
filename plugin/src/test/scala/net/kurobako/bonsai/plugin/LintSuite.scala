@@ -2398,6 +2398,69 @@ class LintSuite extends FunSuite {
     )
   }
 
+  test("a fold step computing its result from a concatenation is accepted, one handing it on is reported") {
+    val found = tagged(
+      warnings(
+        """object Lines {
+          |  def last(chunks: Vector[String]): String =
+          |    chunks.foldLeft("")((partial, chunk) => (partial + chunk).split("\n", -1).last)
+          |  def tail(chunks: Vector[String]): String =
+          |    chunks.foldLeft("")((partial, chunk) => { val joined = partial + chunk; joined.takeRight(10) })
+          |  def size(chunks: Vector[String]): String =
+          |    chunks.foldLeft("")((partial, chunk) => (partial + chunk).length.toString)
+          |  def blocked(chunks: Vector[String]): String =
+          |    chunks.foldLeft("")((text, chunk) => { val next = text + chunk; next })
+          |  def branched(chunks: Vector[String]): String =
+          |    chunks.foldLeft("")((text, chunk) => if (chunk.isEmpty) text else text + chunk)
+          |  def matched(chunks: Vector[String]): String =
+          |    chunks.foldLeft("")((text, chunk) => chunk match { case "" => text; case other => text + other })
+          |  def paired(chunks: Vector[String]): (String, Int) =
+          |    chunks.foldLeft(("", 0)) { case ((text, count), chunk) => (text + chunk, count + 1) }
+          |  def chained(chunks: Vector[String]): Either[Int, String] =
+          |    chunks.foldLeft[Either[Int, String]](Right(""))((result, chunk) =>
+          |      result.map(text => text + chunk).left.map(_ + 1)
+          |    )
+          |}""".stripMargin
+      ),
+      "accumulating-concat"
+    )
+    assertEquals(found, List.fill(5)("+ on the String accumulator copies it on every step, which is quadratic"))
+  }
+
+  test("a fold step with a local that refers to itself is walked once") {
+    val found = tagged(
+      warnings(
+        """object Lines {
+          |  def cyclic(chunks: Vector[Int]): LazyList[Int] =
+          |    chunks.foldLeft(LazyList.empty[Int])((_, chunk) => {
+          |      lazy val repeated: LazyList[Int] = chunk #:: repeated
+          |      repeated
+          |    })
+          |}""".stripMargin
+      ),
+      "accumulating-concat"
+    )
+    assertEquals(found, Nil)
+  }
+
+  test("a fold step whose locals each use the one before twice is walked once") {
+    val links = (1 to 40).map(link => s"      val a$link = a${link - 1} + a${link - 1}").mkString("\n")
+    val found = tagged(
+      warnings(
+        s"""object Lines {
+           |  def doubled(chunks: Vector[String]): String =
+           |    chunks.foldLeft("")((text, chunk) => {
+           |      val a0 = text + chunk
+           |$links
+           |      a40
+           |    })
+           |}""".stripMargin
+      ),
+      "accumulating-concat"
+    )
+    assertEquals(found, List("+ on the String accumulator copies it on every step, which is quadratic"))
+  }
+
   test("appending to an accumulator that copies on every append is reported") {
     val found = warnings(
       """import scala.collection.immutable.ArraySeq

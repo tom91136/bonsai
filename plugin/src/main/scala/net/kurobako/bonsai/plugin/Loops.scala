@@ -64,6 +64,7 @@ private class Loops(
   private val bound   = mutable.Stack(mutable.Set.empty[Symbol])
   // A fold's accumulator carries one growing collection across iterations, so it is never bound afresh.
   private val carried = mutable.Set.empty[Symbol]
+  private val handed  = mutable.Set.empty[Span]
   // Variables a loop assigns and collections it updates, which differ between its iterations.
   private val written = mutable.Set.empty[Symbol]
   // Whether each enclosing tree runs only when needed, as an argument passed by name or a lazy value does, rather than
@@ -193,6 +194,9 @@ private class Loops(
             settledPath(converted(receiver.qualifier))
           )
           carried ++= accumulators(function, argument)
+          handed ++= Calls.lambda(argument).toList.flatMap(step =>
+            handedOn(step.rhs, Predef.Map.empty, mutable.Set.empty)
+          ).map(_.span)
           written ++= writes(argument)
           if (Stopping(Calls.selected(function).fold("")(_.name.toString)))
             Calls.lambda(argument).map(_.rhs).foreach {
@@ -673,9 +677,43 @@ private class Loops(
 
   private def concatenated(application: tpd.Apply)(using Context): Unit = if (iterating)
     appended(application).foreach {
-      case (select, receiver: tpd.Ident) if carried(receiver.symbol) => copying(select, receiver, application)
-      case _                                                         => ()
+      case (select, receiver: tpd.Ident) if carried(receiver.symbol) && handed(application.span) =>
+        copying(select, receiver, application)
+      case _ => ()
     }
+
+  // What a fold step hands on: its result through branches and blocks, and what is put into that result. A member of a
+  // value that copies on append computes something else from it. A local is followed once, since it may refer to itself
+  // or be used twice by the next.
+  private def handedOn(tree: tpd.Tree, locals: Predef.Map[Symbol, tpd.Tree], followed: mutable.Set[Symbol])(using
+      Context
+  ): List[tpd.Tree] = {
+    def from(next: tpd.Tree) = handedOn(next, locals, followed)
+    Calls.lambda(tree).map(step => from(step.rhs)).getOrElse(tree match {
+      case tpd.Inlined(_, _, expansion)      => from(expansion)
+      case tpd.Typed(expression, _)          => from(expression)
+      case tpd.NamedArg(_, argument)         => from(argument)
+      case tpd.SeqLiteral(elements, _)       => elements.flatMap(from)
+      case tpd.Block(statements, expression) =>
+        val defined = statements.collect { case value: tpd.ValDef => value.symbol -> value.rhs }
+        handedOn(expression, locals ++ defined, followed)
+      case tpd.If(_, left, right)                                 => from(left) ++ from(right)
+      case tpd.Match(_, cases)                                    => cases.flatMap(clause => from(clause.body))
+      case tpd.Try(body, cases, _)                                => from(body) ++ cases.flatMap(c => from(c.body))
+      case reference: tpd.Ident if followed.add(reference.symbol) => locals.get(reference.symbol).toList.flatMap(from)
+      case tpd.TypeApply(function, _)                             => from(function)
+      case tpd.Select(qualifier, _) if !copies(converted(qualifier)) => from(qualifier)
+      case application @ tpd.Apply(function, arguments)              =>
+        val before = appended(application).fold(from(function))((_, receiver) => application :: from(receiver))
+        before ++ arguments.flatMap(from)
+      case _ => Nil
+    })
+  }
+
+  private def copies(tree: tpd.Tree)(using Context): Boolean = {
+    val tpe = tree.tpe.widen
+    tpe.derivesFrom(ArraySeq) || tpe.derivesFrom(defn.ArrayClass) || tpe.derivesFrom(defn.StringClass)
+  }
 
   // A variable declared outside the loop accumulates across its iterations.
   private def accumulated(assignment: tpd.Assign)(using Context): Unit = if (iterating) assignment match {
@@ -688,19 +726,14 @@ private class Loops(
 
   // Appending to an array, an ArraySeq or a String copies everything it holds, so appending on every step is
   // quadratic. Lists are left to linear-in-loop, and Vector and Queue append in effectively constant time.
-  private def copying(select: tpd.Select, receiver: tpd.Tree, tree: tpd.Tree)(using Context): Unit = {
-    val accumulator = receiver.tpe.widen
-    if (
-      accumulator.derivesFrom(ArraySeq) || accumulator.derivesFrom(defn.ArrayClass) ||
-      accumulator.derivesFrom(defn.StringClass)
-    )
+  private def copying(select: tpd.Select, receiver: tpd.Tree, tree: tpd.Tree)(using Context): Unit =
+    if (copies(receiver))
       checks(
         Check.AccumulatingConcat,
-        s"${select.name} on the ${accumulator.classSymbol.name} accumulator copies it on every step, which is " +
-          "quadratic; use a builder",
+        s"${select.name} on the ${receiver.tpe.widen.classSymbol.name} accumulator copies it on every step, which " +
+          "is quadratic; use a builder",
         tree.srcPos
       )
-  }
 
   // A pattern definition binds its tuple to a synthetic value; a tuple built in each branch is allocated where they
   // merge, which escape analysis cannot remove, while one built directly is scalar-replaced.
