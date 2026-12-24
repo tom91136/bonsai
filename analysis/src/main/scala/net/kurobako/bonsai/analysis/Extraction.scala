@@ -60,7 +60,8 @@ object Extraction {
       tuples: Tuples.Model = Tuples.Model.empty,
       timeUnits: TimeUnits.Model = TimeUnits.Model.empty,
       typeTests: TypeTests.Model = TypeTests.Model.empty,
-      repetitions: Repetitions.Model = Repetitions.Model.empty
+      repetitions: Repetitions.Model = Repetitions.Model.empty,
+      restricted: PackagePrivate.Model = PackagePrivate.Model.empty
   )
 
   private[analysis] case class Settings(
@@ -499,10 +500,19 @@ object Extraction {
           joined(head.tuples, _.tuples, _.joined(_), _.excluding(_)),
           joined(head.timeUnits, _.timeUnits, _.joined(_)),
           joined(head.typeTests, _.typeTests, _.joined(_), _.excluding(_)),
-          joined(head.repetitions, _.repetitions, _.joined(_))
+          joined(head.repetitions, _.repetitions, _.joined(_)),
+          readers.map(_.restricted).foldLeft(PackagePrivate.Model.empty)(_.joined(_))
+            .twinned(jvmTwin(manifest)).calledFromJava(java.callers, java.edges, java.bodies, graph.nodes)
         ))
       }
     }
+  }
+
+  private def jvmTwin(manifest: Manifest): String => String = {
+    val (twins, jvm) = manifest.sources.partition(source => manifest.platforms(source.module))
+    val owners       = jvm.map(source => source.path -> source.module).toMap
+    val shared       = twins.flatMap(source => owners.get(source.path).map(source.module -> _)).toMap
+    module => shared.getOrElse(module, module)
   }
 
   // The products the compiles recorded that the disk lacks and the read needs: those a class left on the disk refers

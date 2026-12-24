@@ -82,7 +82,8 @@ class CLISuite extends FunSuite {
       "intermediate-collections",
       "purity-regression",
       "effect-policy",
-      "unstable-equality"
+      "unstable-equality",
+      "package-private"
     ) ++ LintId.chains
     assertEquals(
       CLI.parse(List("--mode", "strict", "--error", "complexity")).map(_.failing),
@@ -171,6 +172,13 @@ class CLISuite extends FunSuite {
     assert(CLI.parse(List("--intended", "a.Execute")).left.exists(_.startsWith("an intended pair is written")))
     assert(CLI.parse(List("--intended", "=a.Render")).left.exists(_.startsWith("an intended pair is written")))
     assert(CLI.parse(List("--intended", "a=b=c")).left.exists(_.startsWith("an intended pair is written")))
+  }
+
+  test("package tiers are carried through") {
+    assertEquals(
+      CLI.parse(List("--tier", "demo", "--tier", "demo.shared")).map(_.tiers),
+      Right(Set("demo", "demo.shared"))
+    )
   }
 
   test("bounded members are carried through with a positive max and a reason, and malformed entries are rejected") {

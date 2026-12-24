@@ -61,6 +61,7 @@ class BonsaiConfigurationSuite extends munit.FunSuite {
         |hot = ["demo.kernel.**"]
         |reflective = ["demo.rendered.*"]
         |intended = ["demo.A=demo.B"]
+        |tiers = [demo.shared]
         |checked = [demo.where]
         |""".stripMargin
     )
@@ -77,6 +78,7 @@ class BonsaiConfigurationSuite extends munit.FunSuite {
     assertEquals(configured.hot, Some(Set("demo.kernel.**")))
     assertEquals(configured.reflective, Some(Set("demo.rendered.*")))
     assertEquals(configured.intended, Some(Set("demo.A=demo.B")))
+    assertEquals(configured.tiers, Some(Set("demo.shared")))
     assertEquals(configured.checked, Some(Set("demo.where")))
   }
 
@@ -231,6 +233,7 @@ class BonsaiConfigurationSuite extends munit.FunSuite {
       Set("demo.rendered.*"),
       Set("demo.kernel.**"),
       Set("demo.A=demo.B"),
+      Set("demo.shared"),
       Vector(("demo.operands", 4, "four operands")),
       Map("size" -> 30, "depth" -> 4)
     )
@@ -268,6 +271,8 @@ class BonsaiConfigurationSuite extends munit.FunSuite {
         "demo.kernel.**",
         "--intended",
         "demo.A=demo.B",
+        "--tier",
+        "demo.shared",
         "--bounded",
         "demo.operands",
         "4",

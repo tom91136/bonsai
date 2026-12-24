@@ -358,7 +358,7 @@ private class Symbols(
     Iterator.iterate(Option(Path.of(file).toAbsolutePath.normalize))(_.flatMap(path => Option(path.getParent)))
       .takeWhile(_.isDefined).flatten.flatMap(rooted.get(_)).minByOption(_._1).map(_._2)
 
-  private def sourcePath(symbol: Symbol)(using Context): String =
+  def sourcePath(symbol: Symbol)(using Context): String =
     if (symbol.source.exists) symbol.source.path
     else Option(symbol.compilationUnitInfo).flatMap(_.tastyInfo).flatMap(_.attributes.sourceFile).getOrElse("")
 

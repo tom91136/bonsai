@@ -6,7 +6,6 @@ net.kurobako.bonsai.scalafix.FinalValPascalCase
 net.kurobako.bonsai.scalafix.ForbiddenAPIs
 net.kurobako.bonsai.scalafix.NamespaceImports
 net.kurobako.bonsai.scalafix.NoBoxedPrimitives
-net.kurobako.bonsai.scalafix.NoPackagePrivate
 net.kurobako.bonsai.scalafix.OptionIdioms
 net.kurobako.bonsai.scalafix.PackageBoundary
 net.kurobako.bonsai.scalafix.RedundantCaseClassVal

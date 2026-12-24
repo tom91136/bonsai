@@ -15,7 +15,7 @@ object CLI {
       "[--disable <rule>]... [--generated-disable <rule>|*]... [--error <rule>]... [--warn <rule>]... " +
       "[--baseline <file>] [--write-baseline <file>] " +
       "[--purity-lock <file>] [--write-purity-lock <file>] [--effects <prefix>=<kind>,...]... [--concurrent <method>]... " +
-      "[--reflective <glob>]... [--hot <glob>]... [--intended <glob>=<glob>]... " +
+      "[--reflective <glob>]... [--hot <glob>]... [--intended <glob>=<glob>]... [--tier <package>]... " +
       "[--bounded <member> <max> <reason>]... " +
       "[--nesting-depth <levels>] [--nesting-damping <users>] " +
       "[--nesting] [--nesting-size <lines>] [--parallelism <threads>]"
@@ -55,6 +55,7 @@ object CLI {
       reflective: Vector[String] = Vector.empty,
       hot: Vector[String] = Vector.empty,
       intended: Vector[(String, String)] = Vector.empty,
+      tiers: Set[String] = Set.empty,
       bounded: Vector[Complexity.Bounded] = Vector.empty,
       nesting: Nesting.Config = Nesting.Config(),
       parallelism: Int = 1
@@ -164,7 +165,7 @@ object CLI {
         val (scannedTexts, excluded) = scanned()
         val texts                    = scannedTexts.getOrElse(Vector.empty)
         val findings                 =
-          (Report.findings(result, Intended(options.intended), options.nesting, parallel) ++
+          (Report.findings(result, Intended(options.intended), options.nesting, parallel, options.tiers) ++
             compiled ++
             Build.duplicates(manifest) ++
             Build.unused(result.unusedBounds) ++ texts ++
@@ -293,6 +294,7 @@ object CLI {
         case Left(error) => Left(error)
         case Right(next) => Right(rest -> next)
       }
+    case "--tier" :: name :: rest     => Right(rest -> options.copy(tiers = options.tiers + name))
     case "--intended" :: pair :: rest =>
       intended(pair) match {
         case Left(error)   => Left(s"$error\n$Usage")

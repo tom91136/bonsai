@@ -59,7 +59,8 @@ object Report {
       result: Extraction.Result,
       intended: Intended = Intended(),
       nesting: Nesting.Config = Nesting.Config(),
-      parallel: Parallel = Parallel.sequential
+      parallel: Parallel = Parallel.sequential,
+      tiers: Set[String] = Set.empty
   ): Vector[Finding] = {
     val nodes        = result.graph.nodes
     lazy val members = Members.findings(
@@ -103,7 +104,8 @@ object Report {
       () => Purity.findings(result.purity, nodes),
       () => Validators.findings(result.designs, result.purity, nodes),
       () => JavaLints.findings(result.lints, nodes),
-      () => Nesting.findings(result.nesting, nesting)
+      () => Nesting.findings(result.nesting, nesting),
+      () => PackagePrivate.findings(result.restricted, nodes, tiers)
     )
     parallel.map(rules)(_()).flatten
   }

@@ -35,6 +35,7 @@ object BonsaiConfiguration {
       hot: Option[Set[String]],
       reflective: Option[Set[String]],
       intended: Option[Set[String]],
+      tiers: Option[Set[String]],
       checked: Option[Set[String]],
       bounded: Vector[(String, Int, String)],
       nesting: Map[String, Int],
@@ -72,6 +73,7 @@ object BonsaiConfiguration {
       reflective = reflective.getOrElse(Set.empty),
       hot = hot.getOrElse(Set.empty),
       intended = intended.getOrElse(Set.empty),
+      tiers = tiers.getOrElse(Set.empty),
       bounded = bounded,
       nesting = nesting
     )
@@ -95,6 +97,7 @@ object BonsaiConfiguration {
       reflective: Set[String],
       hot: Set[String],
       intended: Set[String],
+      tiers: Set[String],
       bounded: Vector[(String, Int, String)],
       nesting: Map[String, Int]
   ) {
@@ -111,6 +114,7 @@ object BonsaiConfiguration {
         } ++ flags("--concurrent", concurrent) ++ flags("--generated", generated) ++
         flags("--generated-disable", generatedDisabled.filter(id => id == "*" || findings(id))) ++
         flags("--reflective", reflective) ++ flags("--hot", hot) ++ flags("--intended", intended) ++
+        flags("--tier", tiers) ++
         bounded.flatMap { case (member, max, reason) => Seq("--bounded", member, max.toString, reason) } ++
         (if (nesting.isEmpty) Nil
          else "--nesting" +:
@@ -140,6 +144,7 @@ object BonsaiConfiguration {
             "hot",
             "reflective",
             "intended",
+            "tiers",
             "checked",
             "bounded",
             "nesting",
@@ -161,6 +166,7 @@ object BonsaiConfiguration {
         stringSet(config, "hot"),
         stringSet(config, "reflective"),
         stringSet(config, "intended"),
+        stringSet(config, "tiers"),
         stringSet(config, "checked"),
         present(config, "bounded")(config.getConfigList("bounded")).fold(Vector.empty[(String, Int, String)])(entries =>
           vector(entries).map(entry => (entry.getString("member"), entry.getInt("max"), entry.getString("reason")))

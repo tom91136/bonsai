@@ -110,7 +110,8 @@ private object Collector {
       tuples: Tuples.Model = Tuples.Model.empty,
       timeUnits: TimeUnits.Model = TimeUnits.Model.empty,
       typeTests: TypeTests.Model = TypeTests.Model.empty,
-      repetitions: Repetitions.Model = Repetitions.Model.empty
+      repetitions: Repetitions.Model = Repetitions.Model.empty,
+      restricted: PackagePrivate.Model = PackagePrivate.Model.empty
   ) {
 
     /** The file and line the node of the given name is declared at. */
@@ -237,6 +238,7 @@ private class Collector(
   private val affixing    = AffixObserver(symbols, lines)
   private val enumerating = CaseArguments(symbols, callSites)
   private val timing      = TimeFields(symbols, callSites)
+  private val restricting = PackagePrivateObserver(symbols)
   import symbols.*
 
   private val products       = mutable.Map.empty[Symbol, Algebra.Product]
@@ -331,6 +333,7 @@ private class Collector(
         val repetitions = RepetitionObserver(symbols, callSites, lines)
         repetitions.observe(unit.tpdTree)
         repeatedModels += repetitions.model
+        restricting.observe(unit)
         placing.traverse(unit.tpdTree)
       } catch { case NonFatal(error) => failed(s"${lines.path(unit.source.path)} could not be analysed", error) }
     }
@@ -505,7 +508,8 @@ private class Collector(
     tupleModels.foldLeft(Tuples.Model.empty)(_.joined(_)),
     timing.model,
     typeTestModels.foldLeft(TypeTests.Model.empty)(_.joined(_)),
-    repeatedModels.foldLeft(Repetitions.Model.empty)(_.joined(_))
+    repeatedModels.foldLeft(Repetitions.Model.empty)(_.joined(_)),
+    restricting.model
   )
 
   /** The nodes with an edge to each node, with those of the runs this collector absorbed. */

@@ -100,7 +100,6 @@ object RuleCompatibilitySuite {
       """namespaces = [ { package = "java.util.concurrent", prefix = "java.util.concurrent", subpackages = false } ]"""
     ),
     ("namespace-imports", "NamespaceImports", """packages = ["java.util", "scala.collection"]"""),
-    ("no-package-private", "NoPackagePrivate", """tiers = ["fix"]"""),
     (
       "configured-idioms",
       "ConfiguredIdioms",

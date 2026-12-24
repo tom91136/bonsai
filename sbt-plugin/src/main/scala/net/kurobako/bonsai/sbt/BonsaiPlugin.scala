@@ -28,6 +28,7 @@ import xsbti.Problem
   * hot        = [demo.kernel.**, "!**.*Suite"]
   * reflective = [demo.rendered.*]
   * intended   = ["demo.*.Execute*=demo.*.Render*"]
+  * tiers      = [demo]
   * checked    = [demo.constraint.where]
   * bounded    = [{ member = "demo.Encoding.operands", max = 4, reason = "an instruction has at most four operands" }]
   * nesting    { depth = 2, damping = 1, size = 200 }
@@ -53,6 +54,9 @@ import xsbti.Problem
   * meant, such as the execute and render instances of one operation or unrelated bit layouts that look alike.
   * `duplicate-code` and `near-duplicate-code` drop a group of copies, and `duplicate-shape` a group of types, when
   * every two of its members, by the type holding the copy, are an intended pair in either order.
+  *
+  * `tiers` lists packages, such as `org.example`, that span several modules; plain `private` cannot express access
+  * across a module boundary, so `package-private` allows qualifying with one of them.
   *
   * `text` configures rules over every file git sees, whatever its language, which `bonsaiAnalyse` checks. Globs match
   * the path from the build root with a leading slash, and `**` crosses directories; every rule takes `files`, `exclude`
@@ -155,6 +159,9 @@ object BonsaiPlugin extends AutoPlugin {
     val bonsaiIntended: SettingKey[Set[String]] = settingKey[Set[String]](
       "Pairs of globs written <glob>=<glob>, matched as for bonsaiHot, of types whose copies or likeness are meant; " +
         "duplicate-code, near-duplicate-code and duplicate-shape leave out groups whose members are all such pairs"
+    )
+    val bonsaiTiers: SettingKey[Set[String]] = settingKey[Set[String]](
+      "Packages that span several modules, which package-private allows as the qualifier of private"
     )
     val bonsaiChecked: SettingKey[Set[String]] = settingKey[Set[String]](
       "Refinement types, by qualified name, whose checked extensions and overloads a conversion can bypass, and whose " +
@@ -264,9 +271,9 @@ object BonsaiPlugin extends AutoPlugin {
         sys.env.contains("CI")
       ).fold(sys.error, { case (id, _) => modeOf(id) }),
     commands += Command.args("bonsaiCheck", "[relaxed|strict|audit]") { (state, args) =>
-      val extracted             = Project.extract(state)
-      val active                = modeId(extracted.get(extracted.currentRef / bonsaiMode))
-      val steps                 =
+      val extracted = Project.extract(state)
+      val active    = modeId(extracted.get(extracted.currentRef / bonsaiMode))
+      val steps     =
         List("bonsaiWarnStale", "Test/compile", "bonsaiPrintStored", "bonsaiScalafixCheck", "bonsaiAnalyse")
       def closing(mode: String) = if (mode == "relaxed") List("bonsaiStrictSummary") else Nil
       StrictCount.reset()
@@ -326,6 +333,7 @@ object BonsaiPlugin extends AutoPlugin {
     bonsaiHot               := bonsaiConfiguration.value.hot.getOrElse(Set.empty),
     bonsaiReflective        := bonsaiConfiguration.value.reflective.getOrElse(Set.empty),
     bonsaiIntended          := bonsaiConfiguration.value.intended.getOrElse(Set.empty),
+    bonsaiTiers             := bonsaiConfiguration.value.tiers.getOrElse(Set.empty),
     bonsaiChecked           := bonsaiConfiguration.value.checked.getOrElse(Set.empty),
     bonsaiBounded           := bonsaiConfiguration.value.bounded,
     bonsaiNesting           := bonsaiConfiguration.value.nesting,
@@ -476,7 +484,7 @@ object BonsaiPlugin extends AutoPlugin {
       BonsaiConfiguration.stale(file, bonsaiConfiguration.value).foreach(logger.warn(_))
     },
     bonsaiWarnStale / aggregate := false,
-    bonsaiBaselineWrite           := Compat.uncached {
+    bonsaiBaselineWrite         := Compat.uncached {
       val _ = analyse((baseline, _) => Seq("--write-baseline", baseline.getAbsolutePath)).value
       bonsaiBaseline.value
     },
@@ -799,6 +807,7 @@ object BonsaiPlugin extends AutoPlugin {
           bonsaiReflective.value,
           bonsaiHot.value,
           bonsaiIntended.value,
+          bonsaiTiers.value,
           bonsaiBounded.value,
           bonsaiNesting.value
         ).options(Findings, baseline, purity) ++
