@@ -746,7 +746,7 @@ private[analysis] class Collector(
         val accessors = cls.info.decls.toList.view.collect {
           case member if member.is(Flags.Method) && member.is(Flags.Deferred) => member.name.toString
         }.toSet
-        sums(key) = Algebra.Sum(name, key, variants.toVector, accessors)
+        sums(key) = Algebra.Sum(name, key, variants.toVector, accessors, cls.is(Flags.Enum) && public(cls))
         if (!cls.is(Flags.Enum)) hierarchies += ((cls, name, key))
       }
       nodes.get(key).foreach(dispatching.classify(cls, name, key, _))
@@ -1087,6 +1087,11 @@ private[analysis] class Collector(
   def structures: Structures.Model = structure.structures
 
   def equality: Equality.Model = comparing.equality
+
+  @annotation.tailrec
+  private def public(symbol: Symbol)(using Context): Boolean =
+    symbol.is(Flags.Package) || !symbol.isOneOf(Flags.Private | Flags.Protected) && !symbol.privateWithin.exists &&
+      symbol.owner.isClass && public(symbol.owner)
 
   // Whether construction is private, open beside companion factories returning the class in an effect, or open.
   private def access(cls: Symbol, fields: Vector[Algebra.Field])(using Context): Algebra.Access = {

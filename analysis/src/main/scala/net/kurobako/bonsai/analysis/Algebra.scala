@@ -95,7 +95,14 @@ object Algebra {
     */
   case class Enumeration(name: String, node: String, cases: Int, nested: Boolean, exported: Boolean)
 
-  case class Sum(name: String, node: String, variants: Vector[Variant], accessors: Set[String] = Set.empty) {
+  /** `published` marks an enum visible outside its module, whose case names are part of that API. */
+  case class Sum(
+      name: String,
+      node: String,
+      variants: Vector[Variant],
+      accessors: Set[String] = Set.empty,
+      published: Boolean = false
+  ) {
     lazy val cases: Vector[Variant] = variants.filter(_.fields.nonEmpty)
   }
 
@@ -229,7 +236,7 @@ object Algebra {
   ): Vector[Finding] = {
     val sums = model.sums.flatMap { sum =>
       val groups   = identical(sum)
-      val repeated = groups.filterNot(toldApart(_, model.matches)).map(group =>
+      val repeated = groups.filterNot(group => sum.published || toldApart(group, model.matches)).map(group =>
         s"${sum.name}: ${group.size} cases of shape ${group.head.shape}: ${names(group.map(_.name))}; merge the cases " +
           "into one case with a field that tells them apart, or, where the names alone carry the difference, annotate " +
           "the type with `@SuppressWarnings(Array(\"bonsai:identical-cases\"))`"

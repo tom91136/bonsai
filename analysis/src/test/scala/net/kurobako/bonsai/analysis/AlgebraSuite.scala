@@ -246,23 +246,40 @@ class AlgebraSuite extends AnalysisSuite {
     given Finding.Level = Finding.Level.Warning
     assertFinding(
       findings("Op.scala" ->
-        "enum Op { case Add(l: Int, r: Int); case Sub(a: Int, b: Int); case Neg(v: Int); case Nop }"),
+        "private enum Op { case Add(l: Int, r: Int); case Sub(a: Int, b: Int); case Neg(v: Int); case Nop }"),
       "identical-cases",
       "2 cases",
       "Add, Sub"
     )
   }
 
+  test("the cases of an enum visible outside its module name a public API, and are not identical cases") {
+    val cases = "{ case Add(l: Int, r: Int); case Sub(a: Int, b: Int) }"
+    val found = findings(
+      "Op.scala" ->
+        s"""package ops
+           |enum Open $cases
+           |object Outer { enum Nested $cases }
+           |private enum Hidden $cases
+           |private[ops] enum Shared $cases
+           |private[ops] object Inner { enum Buried $cases }""".stripMargin
+    )
+    assertEquals(
+      found.filter(_.rule == Finding.Rule.IdenticalCases).map(_.detail.takeWhile(_ != ':')).sorted,
+      Vector("ops.Hidden", "ops.Inner.Buried", "ops.Shared")
+    )
+  }
+
   test("identical cases are not reported when every match tells them apart") {
     assertNoFinding(
       findings("Op.scala" ->
-        """enum Op {
+        """private enum Op {
           |  case Add(l: Int, r: Int)
           |  case Sub(a: Int, b: Int)
           |  case Neg(v: Int)
           |}
           |
-          |object Eval {
+          |private object Eval {
           |  def eval(op: Op): Int = op match {
           |    case Op.Add(l, r) => l + r
           |    case Op.Sub(a, b) => a - b
@@ -306,12 +323,12 @@ class AlgebraSuite extends AnalysisSuite {
     given Finding.Level = Finding.Level.Warning
     assertFinding(
       findings("Op.scala" ->
-        """enum Op {
+        """private enum Op {
           |  case Add(l: Int, r: Int)
           |  case Sub(a: Int, b: Int)
           |}
           |
-          |object Eval {
+          |private object Eval {
           |  def eval(op: Op): Int = op match {
           |    case Op.Add(_, _) | Op.Sub(_, _) => 0
           |  }
@@ -326,12 +343,12 @@ class AlgebraSuite extends AnalysisSuite {
     given Finding.Level = Finding.Level.Warning
     assertFinding(
       findings("Op.scala" ->
-        """enum Op {
+        """private enum Op {
           |  case Add(l: Int, r: Int)
           |  case Sub(a: Int, b: Int)
           |}
           |
-          |object Eval {
+          |private object Eval {
           |  def eval(op: Op): Int = op match {
           |    case Op.Add(l, r) => 0
           |    case Op.Sub(a, b) => 0
@@ -347,12 +364,12 @@ class AlgebraSuite extends AnalysisSuite {
     assertFinding(
       findingsWithTests(
         main = Seq("Op.scala" ->
-          """enum Op {
+          """private enum Op {
             |  case Add(l: Int, r: Int)
             |  case Sub(a: Int, b: Int)
             |}""".stripMargin),
         test = Seq("EvalSuite.scala" ->
-          """object EvalSuite {
+          """private object EvalSuite {
             |  def eval(op: Op): Int = op match {
             |    case Op.Add(l, r) => l + r
             |    case Op.Sub(a, b) => a - b
@@ -368,7 +385,7 @@ class AlgebraSuite extends AnalysisSuite {
     given Finding.Level = Finding.Level.Warning
     assertFinding(
       findings("Op.scala" ->
-        "enum Op { case Add(l: Int, r: Int); case Sub(a: Int, b: Int) }"),
+        "private enum Op { case Add(l: Int, r: Int); case Sub(a: Int, b: Int) }"),
       "identical-cases",
       "merge the cases into one case with a field that tells them apart",
       "@SuppressWarnings(Array(\"bonsai:identical-cases\"))"
@@ -733,7 +750,7 @@ class AlgebraSuite extends AnalysisSuite {
 
   test("generated sums are reported like handwritten ones, and labelled as generated") {
     val source =
-      """enum Opcode {
+      """private enum Opcode {
         |  case AddI(dest: Int, a: Int, b: Int); case SubI(dest: Int, a: Int, b: Int); case MulI(dest: Int, a: Int, b: Int)
         |  case AddF(dest: Int, a: Double, b: Double); case SubF(dest: Int, a: Double, b: Double)
         |  case Move(dest: Int, source: Int)
