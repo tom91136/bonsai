@@ -195,7 +195,7 @@ private class Exceptions(
       Option.when(explicit.lastOption.contains(Trees.parameters(application)))(application.args.size - 1)
     } else if (
       ResourceMakers(name) && Calls.qualified(method.owner).contains("Resource") ||
-      name == "bracket" && Calls.qualified(method.owner) == "fs2.Stream"
+      name.startsWith("bracket") && Calls.qualified(method.owner) == "fs2.Stream"
     ) {
       if (application.args.size == 2) Some(1)
       else if (application.args.size == 1 && application.fun.isInstanceOf[tpd.Apply]) Some(0)

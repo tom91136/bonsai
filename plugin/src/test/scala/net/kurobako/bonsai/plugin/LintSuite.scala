@@ -508,7 +508,10 @@ class LintSuite extends FunSuite {
           |}
           |package fs2 {
           |  class Stream[F[_], O] { def onFinalize(f: F[Unit]): Stream[F, O] = this }
-          |  object Stream { def bracket[F[_], R](acquire: F[R])(release: R => F[Unit]): Stream[F, R] = ??? }
+          |  object Stream {
+          |    def bracket[F[_], R](acquire: F[R])(release: R => F[Unit]): Stream[F, R]            = ???
+          |    def bracketCase[F[_], R](acquire: F[R])(release: (R, Int) => F[Unit]): Stream[F, R] = ???
+          |  }
           |}
           |package app {
           |  import cats.effect.{IO, MonadCancel}
@@ -516,6 +519,8 @@ class LintSuite extends FunSuite {
           |  object Cleanup {
           |    def bracketed(open: IO[Int], close: Int => IO[Unit]): Stream[IO, Int] =
           |      Stream.bracket(open)(handle => close(handle).handleErrorWith(_ => IO.unit))
+          |    def bracketedCase(open: IO[Int], close: Int => IO[Unit]): Stream[IO, Int] =
+          |      Stream.bracketCase(open)((handle, _) => close(handle).handleErrorWith(_ => IO.unit))
           |    def finalised(stream: Stream[IO, Int], close: IO[Unit]): Stream[IO, Int] =
           |      stream.onFinalize(close.handleErrorWith(_ => IO.unit))
           |    def guarded(m: MonadCancel[IO], run: IO[Int], close: IO[Unit]): IO[Int] =
