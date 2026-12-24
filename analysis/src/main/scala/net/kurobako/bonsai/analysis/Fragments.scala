@@ -16,11 +16,10 @@ import net.kurobako.bonsai.collections.*
 import net.kurobako.bonsai.java.Clones.*
 import net.kurobako.bonsai.lifting.*
 import scala.annotation.tailrec
-import scala.annotation.targetName
 import scala.collection.immutable.LongMap
 import scala.collection.mutable
 
-private[analysis] object Fragments {
+private object Fragments {
 
   object Keys {
     val empty: Keys = Keys(LongMap.empty, LongMap.empty, LongMap.empty)
@@ -30,7 +29,6 @@ private[analysis] object Fragments {
     * modules still find copies between them.
     */
   case class Keys(loose: LongMap[(Int, Int)], broad: LongMap[Int], references: LongMap[Int]) {
-    @targetName("merge")
     def ++(other: Keys): Keys = Keys(
       loose.unionWith(other.loose, (_, left, right) => (left._1 + right._1, left._2 + right._2)),
       broad.unionWith(other.broad, (_, left, right) => left + right),
@@ -89,6 +87,7 @@ class Fragments(lines: Lines)(using Context) {
   private class Hashes(val exact: Long, val loose: Long, val call: Long, val references: Long)
 
   // A single dense expression is worth reporting from two lines.
+  private val FreePrefix      = "free#"
   private val ExpressionLines = 2
   private val FamilyCost      = 12
   private val Seed            = 17L
@@ -516,7 +515,7 @@ class Fragments(lines: Lines)(using Context) {
           val numbers = if (bound) inside else outside
           val name    = symbol.name.toString
           (
-            (if (bound) Clones.Bound else Clones.Free) + numbers.getOrElseUpdate(symbol, numbers.size + 1),
+            (if (bound) Clones.Bound else FreePrefix) + numbers.getOrElseUpdate(symbol, numbers.size + 1),
             if (name.contains('$')) "_" else name
           )
         }

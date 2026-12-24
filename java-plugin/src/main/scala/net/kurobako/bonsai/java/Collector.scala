@@ -189,7 +189,7 @@ object Collector {
     element.getAnnotationMirrors.asScala.exists(annotation => names(annotation.getAnnotationType.toString))
 
   // Whether a tool generated the type, or the type that holds it, which the annotation says.
-  private[java] def generated(element: Element): Boolean =
+  def generated(element: Element): Boolean =
     annotated(element, Generated.Annotations) || element.enclosing.exists(generated(_))
 
   // Whether the build enters the code through the element, which is the case of a native method and of a main method.
@@ -239,7 +239,7 @@ object Collector {
       case _ => false
     }
 
-  private[java] def parameter(element: Element): Model.Parameter = {
+  def parameter(element: Element): Model.Parameter = {
     val shape = Collector.shape(element.asType(), element)
     Model.Parameter(element.getSimpleName.toString, shape.kind, shape.name, shape.cases, shape.primitive)
   }
@@ -307,7 +307,7 @@ object Collector {
   )
 
   // The type an optional of `java.util` holds, if the type is one.
-  private[java] def optionalValue(tpe: javax.lang.model.`type`.TypeMirror): Option[String] = tpe match {
+  def optionalValue(tpe: javax.lang.model.`type`.TypeMirror): Option[String] = tpe match {
     case declared: DeclaredType =>
       declared.asElement match {
         case owner: TypeElement =>
@@ -382,7 +382,7 @@ object Collector {
       }
 
   // The argument a call passes, with the constants and the enum cases it names read as their symbols.
-  private[java] def argument(trees: Trees, call: TreePath, tree: ExpressionTree): String = {
+  def argument(trees: Trees, call: TreePath, tree: ExpressionTree): String = {
     val path = TreePath(call, tree)
     tree match {
       case literal: LiteralTree       => literalArgument(literal)
@@ -471,7 +471,7 @@ object Collector {
   private val sources = java.util.Collections.synchronizedMap(java.util.WeakHashMap[CompilationUnitTree, String]())
 
   // The line the node is defined on.
-  private[java] def line(trees: Trees, compilation: CompilationUnitTree, node: Tree): Int = {
+  def line(trees: Trees, compilation: CompilationUnitTree, node: Tree): Int = {
     val position = trees.getSourcePositions.getStartPosition(compilation, node)
     if (position < 0) 0 else compilation.getLineMap.getLineNumber(position).toInt
   }

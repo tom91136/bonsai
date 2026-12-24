@@ -17,7 +17,7 @@ object LintOptionals {
 
   val All: Vector[Lint] = Vector(Get, IsPresent)
 
-  private[java] val Optionals = Set(
+  val Optionals: Set[String] = Set(
     "java.util.Optional",
     "java.util.OptionalInt",
     "java.util.OptionalLong",

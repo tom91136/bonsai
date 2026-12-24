@@ -11,7 +11,7 @@ import scala.collection.mutable
 
 // The enum cases the arguments of each construction of a case class refer to, where two of its parameters could be
 // named after cases.
-private[analysis] class CaseArguments(symbols: Symbols, callSites: CallSites) {
+private class CaseArguments(symbols: Symbols, callSites: CallSites) {
   import symbols.*
 
   private val constructions = mutable.ArrayBuffer.empty[CaseParameters.Construction]

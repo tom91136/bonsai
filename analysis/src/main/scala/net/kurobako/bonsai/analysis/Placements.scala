@@ -16,20 +16,20 @@ import scala.collection.mutable
 object Placements {
 
   // Runs `body` with `value` on top of `stack`.
-  private[analysis] def pushing[A](stack: mutable.Stack[A], value: A)(body: => Unit): Unit = {
+  def pushing[A](stack: mutable.Stack[A], value: A)(body: => Unit): Unit = {
     stack.push(value)
     try body
     finally stack.pop(): Unit
   }
 
   // Runs `body` with `key` held in `members`.
-  private[analysis] def marking[A, B](members: mutable.Set[A], key: A)(body: => B): B = {
+  def marking[A, B](members: mutable.Set[A], key: A)(body: => B): B = {
     members += key
     try body
     finally members -= key
   }
 
-  private[analysis] case class Held(
+  case class Held(
       node: Node,
       lines: Int,
       inside: Boolean,
@@ -39,7 +39,7 @@ object Placements {
   )
 
   // The declarations found and the references between them, apart from the compiler state they were read from.
-  private[analysis] case class Found(
+  case class Found(
       units: Vector[Held],
       members: Vector[Held],
       edges: Map[String, Set[String]],

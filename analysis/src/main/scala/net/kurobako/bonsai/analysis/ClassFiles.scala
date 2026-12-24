@@ -13,9 +13,9 @@ import org.objectweb.asm.tree.MethodNode
 import scala.collection.mutable
 import scala.reflect.NameTransformer
 
-private[analysis] object ClassFiles {
-  private[analysis] final val ObjectClass   = "java/lang/Object"
-  private[analysis] final val Concatenation = "java/lang/invoke/StringConcatFactory"
+private object ClassFiles {
+  final val ObjectClass   = "java/lang/Object"
+  final val Concatenation = "java/lang/invoke/StringConcatFactory"
 
   private val none: Trace =
     Trace(Vector.empty, Vector.empty, Vector.empty, Set.empty, Set.empty, Set.empty, false, false, false)

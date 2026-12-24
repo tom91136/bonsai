@@ -1,7 +1,7 @@
 package net.kurobako.bonsai.analysis
 
 // The placements the rules of types and members offer, and what a later round says it follows from.
-private[analysis] object Moves {
+private object Moves {
 
   // A placement a rule offers: a type nested in a host, or a member of `owner` moved to another type.
   enum Move {

@@ -19,7 +19,7 @@ import scala.util.Using
 
 // What the classes of a compile link against: the classes and members their bytecode names, and whether another
 // version of a library resolves them as the version the compile was built against does.
-private[analysis] object Linkage {
+private object Linkage {
 
   object References {
     val empty: References = References(Set.empty, Set.empty)

@@ -22,7 +22,7 @@ import scala.collection.mutable
 // method's tuple opaque and no element of it is reported. The calls the analysis follows are a selection of an
 // element, a pattern that destructures the tuple, the body of a `map` or `flatMap` over the value, and the value an
 // effect forwards with `>>`, `*>`, `productR`, `<*` or `productL`.
-private[analysis] class TupleObserver(symbols: Symbols)(using Context) {
+private class TupleObserver(symbols: Symbols)(using Context) {
   import symbols.*
 
   private val declared = mutable.ArrayBuffer.empty[Tuples.Method]

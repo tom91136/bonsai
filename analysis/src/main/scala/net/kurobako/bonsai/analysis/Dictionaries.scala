@@ -47,24 +47,24 @@ object Dictionaries {
   } yield found
 
   // A parameter of a method, by the key of the method.
-  private[analysis] case class Slot(method: String, index: Int)
+  case class Slot(method: String, index: Int)
 
-  private[analysis] enum Term {
+  enum Term {
     case Instance(name: String, arguments: Vector[Term])
     case Forward(slot: Slot)
     case Open
   }
 
   // The slots a declared parameter takes the terms of: its own and those of the methods it overrides.
-  private[analysis] case class Declared(terms: Vector[Term], via: Vector[Slot])
+  case class Declared(terms: Vector[Term], via: Vector[Slot])
 
-  private[analysis] object Evidence {
+  object Evidence {
     val empty: Evidence = Evidence(Map.empty, Map.empty)
   }
 
   // What a run records of the dictionary parameters of the build: the parameters it declares with the terms its calls
   // pass them, and the terms its calls pass the parameters the runs beside it may read too.
-  private[analysis] case class Evidence(declared: Map[Slot, Declared], apart: Map[Slot, Vector[Term]]) {
+  case class Evidence(declared: Map[Slot, Declared], apart: Map[Slot, Vector[Term]]) {
     @targetName("merge")
     def ++(other: Evidence): Evidence = Evidence(declared ++ other.declared, Maps.join(apart, other.apart)(_ ++ _))
   }
@@ -76,7 +76,7 @@ object Dictionaries {
 
 // The given arguments of the calls of the build, which a call writes out as trees, followed from the parameters they
 // fill to the parameters their callers forward them from, in this run and in the runs beside it.
-private[analysis] class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
+private class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
   import Dictionaries.*
   import symbols.*
 

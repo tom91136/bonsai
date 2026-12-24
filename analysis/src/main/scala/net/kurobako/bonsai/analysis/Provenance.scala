@@ -16,7 +16,7 @@ import org.objectweb.asm.tree.analysis.Interpreter
 import org.objectweb.asm.tree.analysis.Value
 import scala.collection.mutable
 
-private[analysis] object Provenance {
+private object Provenance {
   private def unknown(invocations: Int, fields: Int): Trace = Trace(
     Vector.fill(invocations)(Origin.Other),
     Vector.fill(invocations)(false),

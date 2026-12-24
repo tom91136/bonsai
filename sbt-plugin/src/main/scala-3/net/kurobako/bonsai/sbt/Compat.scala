@@ -8,7 +8,7 @@ import sbt.Keys.*
 import sbt.internal.util.Appender
 import sbt.internal.util.MessageOnlyException
 
-private[sbt] object Compat {
+private object Compat {
   inline def uncached[A](inline a: A): A = Def.uncached(a)
 
   def capture(appenders: String => Seq[Appender]): Setting[?] =

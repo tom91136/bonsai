@@ -4,7 +4,7 @@ import Law.*
 import java.util.regex.Pattern
 
 // The laws, in the order that breaks a tie between two of the same length.
-private[collections] object Catalogue {
+private object Catalogue {
 
   private def sequence(kind: Kind): Boolean = kind.library && kind.ordered && !kind.single && !kind.keyed &&
     !kind.distinct

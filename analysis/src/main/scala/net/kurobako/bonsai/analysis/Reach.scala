@@ -54,7 +54,7 @@ object Reach {
 
   // Links the classes of a build to the graphs read from its sources. Every graph enters all the tests of the build,
   // so the walk from them runs once and each link continues from a copy of it.
-  private[analysis] class Linker(manifest: Manifest, world: ClassWorld) {
+  class Linker(manifest: Manifest, world: ClassWorld) {
     private lazy val classes = classesOf(outputsOf(manifest))
 
     private lazy val bodied =

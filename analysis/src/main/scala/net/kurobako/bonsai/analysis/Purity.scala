@@ -197,12 +197,12 @@ object Purity {
   private def rank(effect: Generic[?]): (Int, String, Boolean, Boolean, Boolean, String) =
     (Priority.indexOf(effect.kind), effect.told(false), effect.onThis, effect.library, effect.partial, effect.cause)
 
-  private[analysis] def ranked[T](effects: Iterable[Generic[T]]): Vector[Generic[T]] =
+  def ranked[T](effects: Iterable[Generic[T]]): Vector[Generic[T]] =
     effects.map(effect => rank(effect) -> effect).toVector.sortBy(_._1).map(_._2)
 
   // What is known of a method with `ordered` effects: impure when any effect besides throwing is proven, unknown when
   // one may hide.
-  private[analysis] def verdictOf(ordered: Vector[Generic[?]]): Verdict =
+  def verdictOf(ordered: Vector[Generic[?]]): Verdict =
     ordered.find(effect => effect.kind != Kind.Throws && effect.kind != Kind.Unknown).map(effect =>
       Verdict.Effectful(effect.shown, Certainty.Known)
     ).orElse(ordered.find(_.kind == Kind.Unknown).map(effect =>
@@ -211,7 +211,7 @@ object Purity {
 
   // Each kind of effect in `ordered`, by its first cause, apart on the receiver alone and elsewhere, and in library
   // bodies and the build.
-  private[analysis] def observedOf(ordered: Vector[Generic[?]]): Vector[Observed] =
+  def observedOf(ordered: Vector[Generic[?]]): Vector[Observed] =
     ordered.map(effect => Observed(effect.kind, effect.shown, effect.onThis, effect.library))
       .distinctBy(effect => (effect.kind, effect.receiver, effect.library))
 

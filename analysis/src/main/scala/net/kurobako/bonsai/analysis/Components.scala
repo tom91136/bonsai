@@ -1,7 +1,7 @@
 package net.kurobako.bonsai.analysis
 
 // The components `References` feeds directly, and the `Recorder` for the rest.
-private[analysis] case class Components(
+private case class Components(
     symbols: Symbols,
     callSites: CallSites,
     reads: Reads,

@@ -20,7 +20,7 @@ import scala.util.Using
 // to one copy, and a caller compiled against the other loses the calls it makes into it. Libraries are not searched
 // for such copies, as shaded and split ones are common and the compiler reads them alike. Where one module needs both
 // copies they are read together, as they cannot be read apart.
-private[analysis] object Clashes {
+private object Clashes {
 
   private case class Holding(classes: Set[String], packages: Set[String]) {
     def ++(other: Holding): Holding = Holding(classes ++ other.classes, packages ++ other.packages)

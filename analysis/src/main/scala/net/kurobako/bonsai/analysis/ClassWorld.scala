@@ -6,14 +6,14 @@ import org.objectweb.asm.Opcodes
 import org.objectweb.asm.tree.MethodNode
 import scala.collection.mutable
 
-private[analysis] object ClassWorld {
+private object ClassWorld {
   case class Target(owner: String, method: Method)
 
   def apply(load: String => Option[Array[Byte]]): ClassWorld = new ClassWorld(load)
 }
 
 // The classes `load` finds, read on demand.
-private[analysis] class ClassWorld(load: String => Option[Array[Byte]]) {
+private class ClassWorld(load: String => Option[Array[Byte]]) {
   private val classes         = mutable.Map.empty[String, Option[ClassFile]]
   private val ancestries      = mutable.Map.empty[String, Vector[String]]
   private val chains          = mutable.Map.empty[String, Vector[String]]

@@ -7,7 +7,7 @@ import scala.util.Try
 import scala.util.Using
 
 // The artifacts a classpath names.
-private[analysis] object Classpath {
+private object Classpath {
 
   private given Ordering[Vector[BigInt]] = Ordering.Implicits.seqOrdering[Vector, BigInt]
 

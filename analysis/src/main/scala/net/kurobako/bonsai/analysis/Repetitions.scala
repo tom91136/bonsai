@@ -6,16 +6,13 @@ package net.kurobako.bonsai.analysis
 object Repetitions {
 
   // A case class wide enough that naming every field at a construction says little.
-  private[analysis] val WideFields = 8
+  val WideFields: Int = 8
 
   // How often a wide class is built before its repeated arguments are worth a finding.
-  private[analysis] val ConstructionSites = 3
+  val ConstructionSites: Int = 3
 
   // How often one closed expression is written before it is worth naming once.
-  private[analysis] val ExpressionSites = 5
-
-  // How much of an expression's source text a message shows.
-  private[analysis] val ShownLength = 120
+  val ExpressionSites: Int = 5
 
   private val ShownFields = 8
   private val ShownSites  = 3

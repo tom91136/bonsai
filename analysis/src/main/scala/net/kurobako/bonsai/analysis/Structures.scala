@@ -352,7 +352,7 @@ object Structures {
   // small type one type uses goes to it, and a tiny one two types use has no host to name. A host takes at most two,
   // counting what is nested in it already and what earlier rounds offered it. A home whose nesting would close a file
   // cycle is not offered.
-  private[analysis] def satellites(
+  def satellites(
       model: Model,
       graph: Graph,
       taken: Map[String, Int],
@@ -537,7 +537,7 @@ object Structures {
 
   // The types each type already holds that only its file uses and that are no case of a sealed type declared in it,
   // which leave room for fewer satellites.
-  private[analysis] def nestedTypes(model: Model, graph: Graph): Map[String, Int] = {
+  def nestedTypes(model: Model, graph: Graph): Map[String, Int] = {
     val nodes  = graph.nodes
     val inners = nodes.values.toVector.flatMap(inner => inner.outer.map(_ -> inner))
     val nested = inners.map(_._2.name).toSet

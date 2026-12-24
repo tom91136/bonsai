@@ -6,7 +6,7 @@ import Ops.*
 object Law {
 
   // The steps a law matched, which start at `from` in `chain`, and what they cost before and after the law.
-  private[collections] case class Hit(chain: Chain, from: Int, steps: Vector[Step], before: Cost, after: Cost) {
+  case class Hit(chain: Chain, from: Int, steps: Vector[Step], before: Cost, after: Cost) {
     def until: Int                = from + steps.size
     def receiver: Kind            = steps.head.receiver
     def method(k: Int): String    = steps(k).method
@@ -16,7 +16,7 @@ object Law {
   }
 
   // How a law reads in Java: what it says, the rewrite where Java has one, and when it holds there.
-  private[collections] case class JavaForm(
+  case class JavaForm(
       message: Hit => String,
       rewrite: Option[(Hit, String) => String] = None,
       applies: Hit => Boolean = _ => true
@@ -36,7 +36,7 @@ object Law {
 // reported. The report of a `viewable` law says that a view runs the steps in one pass. A law with a `java` form is
 // one the javac plugin reports, in the words of that form; the compiler plugin never reads it. A law with a `spelling`
 // is left out unless that spelling of the default of an option is the one preferred.
-private[collections] case class Law(
+private case class Law(
     id: String,
     pattern: Vector[Set[String]],
     into: String,

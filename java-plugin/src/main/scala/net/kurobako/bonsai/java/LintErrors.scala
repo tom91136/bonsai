@@ -126,16 +126,6 @@ object LintErrors {
   // Whether the code of a block calls `interrupt`, which sets the flag of the thread again.
   private def callsInterrupt(body: Tree): Boolean = callsMethod(body, "interrupt", _ => true)
 
-  // The names the code of a block uses, which the lints that care of what the code catches read.
-  private[java] def named(body: Tree): Set[String] = {
-    val names = mutable.Set.empty[String]
-    Scan.foreach(body) {
-      case node: IdentifierTree   => names += node.getName.toString
-      case node: MemberSelectTree => names += node.getIdentifier.toString
-    }
-    names.toSet
-  }
-
   private def carries(context: Context): Tree => Boolean = {
     val throwable = context.elements.typeNamed("java.lang.Throwable").map(_.asType())
     def contains(base: TypeMirror, tpe: TypeMirror): Boolean = Lints.subtype(context, tpe, base) ||

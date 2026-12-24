@@ -17,7 +17,7 @@ import scala.collection.mutable
 // The type tests the private `Any` helpers of a unit make, the rows its callers pass, and how values reach the
 // helpers. A method with an `Any` or `Product` parameter has its call sites recorded wherever the build calls it, so
 // that the rules can join what one unit sees of a call with what another sees of its definition.
-private[analysis] class TypeTestObserver(symbols: Symbols, lines: Lines)(using Context) {
+private class TypeTestObserver(symbols: Symbols, lines: Lines)(using Context) {
   import symbols.*
 
   private val declared = mutable.ArrayBuffer.empty[TypeTests.Method]

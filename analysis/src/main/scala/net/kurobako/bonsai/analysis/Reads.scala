@@ -16,7 +16,7 @@ import scala.collection.mutable
 
 // The reads of the fields of a case class that showing, comparing, hashing and bounding a value make, passed to `use`
 // as uses of the fields.
-private[analysis] class Reads(symbols: Symbols, use: (Symbol, Option[Use]) => Context ?=> Unit) {
+private class Reads(symbols: Symbols, use: (Symbol, Option[Use]) => Context ?=> Unit) {
   import symbols.*
 
   // Printing, interpolating, appending or putting a value in a message calls its toString, which a case class writes

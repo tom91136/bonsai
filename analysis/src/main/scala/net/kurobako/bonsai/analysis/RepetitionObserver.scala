@@ -17,7 +17,7 @@ import scala.collection.mutable
 import scala.util.hashing.MurmurHash3
 
 // Collects the constructions and closed expressions of each unit, one walk per unit.
-private[analysis] class RepetitionObserver(symbols: Symbols, callSites: CallSites, lines: Lines)(using Context) {
+private class RepetitionObserver(symbols: Symbols, callSites: CallSites, lines: Lines)(using Context) {
   import symbols.*
 
   private case class Owner(node: String, symbol: Symbol)
@@ -25,6 +25,8 @@ private[analysis] class RepetitionObserver(symbols: Symbols, callSites: CallSite
   private val constructions = mutable.ArrayBuffer.empty[Repetitions.Construction]
   private val occurrences   = mutable.ArrayBuffer.empty[Repetitions.Occurrence]
   private val children      = Children()
+  // how much of an expression's source text a message shows
+  private val ShownLength = 120
 
   def model: Repetitions.Model = Repetitions.Model(constructions.toVector, occurrences.toVector)
 
@@ -219,7 +221,7 @@ private[analysis] class RepetitionObserver(symbols: Symbols, callSites: CallSite
         val source = String(text, position.start, position.end - position.start)
         source.linesIterator.map(_.trim).filter(_.nonEmpty).mkString(" ")
       } else nameOf(tree)
-    if (written.length > Repetitions.ShownLength) written.take(Repetitions.ShownLength) + "..." else written
+    if (written.length > ShownLength) written.take(ShownLength) + "..." else written
   }
 
   // A fixed-size name of a tree key, so that the model keeps 64 bits per occurrence rather than the whole key. Two

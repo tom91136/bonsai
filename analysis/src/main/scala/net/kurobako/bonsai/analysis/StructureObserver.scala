@@ -22,11 +22,10 @@ import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeTraverser
 import dotty.tools.dotc.util.Spans.Span
 import net.kurobako.bonsai.lifting.*
-import scala.annotation.targetName
 import scala.collection.mutable
 import scala.util.hashing.MurmurHash3
 
-private[analysis] object StructureObserver {
+private object StructureObserver {
 
   object Evidence {
     val empty: Evidence =
@@ -48,7 +47,6 @@ private[analysis] object StructureObserver {
       vocabulary: Map[String, Boolean],
       cases: Map[String, Set[String]]
   ) {
-    @targetName("merge")
     def ++(other: Evidence): Evidence = Evidence(
       Maps.join(built, other.built)(_ + _),
       Maps.join(echoes, other.echoes)(_ ++ _),
@@ -136,7 +134,7 @@ private[analysis] object StructureObserver {
 // The structure model: the extents, constructions, field reads, string mentions and object groupings the structure
 // rules count. It owns the strings code spells out, which `literals` and `typeNames` give to reflective-use
 // resolution, and the members `detachable` tells apart for member listing.
-private[analysis] class StructureObserver(
+private class StructureObserver(
     symbols: Symbols,
     classes: () => Iterable[Symbol],
     lines: Lines,

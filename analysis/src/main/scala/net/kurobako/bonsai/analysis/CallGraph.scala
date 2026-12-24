@@ -6,7 +6,7 @@ import org.objectweb.asm.Opcodes
 import scala.collection.mutable
 import scala.reflect.NameTransformer
 
-private[analysis] object CallGraph {
+private object CallGraph {
 
   /** The `position`th lambda of the method `holder`; each such site is one class of its own. */
   case class LambdaSite(holder: Reference, position: Int)
@@ -317,7 +317,7 @@ private[analysis] object CallGraph {
 //
 // A method reaches the methods it calls directly, the initialisers it triggers, and the virtual or interface
 // references it holds. `testOnly` and `testInstantiated` are what only the tests reach and create.
-private[analysis] case class CallGraph(
+private case class CallGraph(
     reachable: Set[Reference],
     dispatch: Map[Reference, Set[Reference]],
     instantiated: Set[String],

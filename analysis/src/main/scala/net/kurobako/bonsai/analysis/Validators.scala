@@ -18,7 +18,7 @@ object Validators {
 
   // Whether `method` takes no parameters, returns its own class, checks with `require` or `throw` without writing or
   // copying, and returns `this` on every path that returns.
-  private[analysis] def identifying(method: Symbol, body: tpd.Tree)(using Context): Boolean = {
+  def identifying(method: Symbol, body: tpd.Tree)(using Context): Boolean = {
     val cls = method.owner
     cls.isClass && !cls.isOneOf(Flags.Abstract | Flags.Trait | Flags.ModuleClass | Flags.Private | Flags.Synthetic) &&
     !cls.isAnonymousClass && !cls.privateWithin.exists && constructible(cls) && method.typeParams.isEmpty &&

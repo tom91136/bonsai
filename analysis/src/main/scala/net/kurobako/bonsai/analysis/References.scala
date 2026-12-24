@@ -19,10 +19,10 @@ import net.kurobako.bonsai.analysis.Placements.*
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-private[analysis] object References {
+private object References {
 
   // The classes a type names, with their parents, not those only its prefixes name.
-  private[analysis] object ClassesNamed {
+  object ClassesNamed {
     def of(tpe: Type)(using Context): Vector[Symbol] = {
       val found = mutable.LinkedHashSet.empty[Symbol]
       Traverser(found).traverse(tpe)
@@ -44,7 +44,7 @@ private[analysis] object References {
   // `flatMap` or `>>`, repeats itself with `foreverM`, or steps with `tailRecM`. Each pass of such a loop runs the
   // whole body, as a pass of a `while` does. Only a continuation that names the method itself counts, so a recursion
   // through another method, mutual recursion among them, is not found.
-  private[analysis] object Recursion {
+  object Recursion {
     private val Continuing = Set("flatMap", ">>")
     private val Repeating  = Set("foreverM", "tailRecM")
 
@@ -74,7 +74,7 @@ private[analysis] object References {
   }
 }
 
-private[analysis] class References(components: Components, fragments: Fragments)(using Context)
+private class References(components: Components, fragments: Fragments)(using Context)
     extends tpd.TreeTraverser {
   import References.*
   import components.*

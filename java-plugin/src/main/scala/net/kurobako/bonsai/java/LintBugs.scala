@@ -12,6 +12,7 @@ import javax.lang.model.element.Modifier
 import javax.lang.model.element.TypeElement
 import javax.lang.model.element.VariableElement
 import net.kurobako.bonsai.java.Javac.*
+import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
 /** The lints of the probable bugs of the Java code, which the code of a type holds.
@@ -302,10 +303,19 @@ object LintBugs {
       fill.collect {
         case assignment: AssignmentTree
             if assignment.getVariable.isInstanceOf[ArrayAccessTree] &&
-              !index.exists(name => LintErrors.named(assignment.getExpression).contains(name)) &&
+              !index.exists(name => named(assignment.getExpression).contains(name)) &&
               loop.getUpdate.asScala.forall(update => update.getExpression.isInstanceOf[UnaryTree]) =>
           context.found("the loop fills an array with one value; Arrays.fill says it in one call")
       }.toVector
+    }
+
+    private def named(body: Tree): Set[String] = {
+      val names = mutable.Set.empty[String]
+      Scan.foreach(body) {
+        case node: IdentifierTree   => names += node.getName.toString
+        case node: MemberSelectTree => names += node.getIdentifier.toString
+      }
+      names.toSet
     }
   }
 

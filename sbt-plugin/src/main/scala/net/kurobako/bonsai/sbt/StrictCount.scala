@@ -16,7 +16,7 @@ import xsbti.Severity
 import xsbti.compile.CompileProgress
 
 // What the strict mode would have failed on, which the relaxed mode counts from what the three tools reported.
-private[sbt] object StrictCount {
+private object StrictCount {
 
   /** A finding as a tool reported it, told apart from another by its place and what it says. */
   case class Finding(file: String, line: Int, column: Int, severity: Severity, message: String)

@@ -16,7 +16,7 @@ import net.kurobako.bonsai.lifting.*
 import scala.annotation.tailrec
 import scala.collection.mutable
 
-private[analysis] object Derivations {
+private object Derivations {
 
   /** The case classes a type is built from. */
   def cases(tpe: Type)(using Context): Set[Symbol] = classes(tpe)(_.is(Flags.CaseClass))
@@ -75,7 +75,7 @@ private[analysis] object Derivations {
 // recurses into: the case classes among the field types and the cases of a sealed type. The walk stops at classes the
 // build does not define, as no finding concerns their fields. A class can be reached from any file of the build, so
 // the evidence is complete only once every file is traversed.
-private[analysis] class Derivations(symbols: Symbols, foreign: Set[Output]) {
+private class Derivations(symbols: Symbols, foreign: Set[Output]) {
   import Derivations.*
 
   private def defined(cls: Symbol)(using Context): Boolean = symbols.key(cls).isDefined

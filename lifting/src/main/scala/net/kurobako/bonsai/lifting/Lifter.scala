@@ -18,7 +18,7 @@ object Lifter {
   object Lifted {
 
     // Small facts about source text, which rewrites need without parsing it.
-    private[lifting] object Text {
+    object Text {
 
       // Whether a call can follow `text` directly: it has no operator or keyword outside brackets, and whitespace only
       // beside a dot.
@@ -65,7 +65,7 @@ object Lifter {
   }
 
   // An argument that is rewritten source text rather than a tree; it is never taken to be pure.
-  private[lifting] class TextArgument(val text: String) extends Arg {
+  class TextArgument(val text: String) extends Arg {
     def pure: Boolean = false
 
     def applied(value: String): String = s"($text)($value)"

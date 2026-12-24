@@ -15,7 +15,7 @@ import net.kurobako.bonsai.lifting.*
 import scala.annotation.tailrec
 import scala.collection.mutable
 
-private[analysis] object Throwers {
+private object Throwers {
 
   /** A method of the build that throws on bad input while every production caller turns the failure into a result. */
   case class Method(name: String, key: String, node: String, thrown: Vector[String], sites: Int, line: Int)
@@ -97,7 +97,7 @@ private[analysis] object Throwers {
 
 // The methods of the build that throw for their production callers to catch and turn into a result, read from the
 // trees of every class the run holds.
-private[analysis] class Throwers(symbols: Symbols, lines: Lines) extends tpd.TreeTraverser {
+private class Throwers(symbols: Symbols, lines: Lines) extends tpd.TreeTraverser {
   import Throwers.*
   import symbols.*
 

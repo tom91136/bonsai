@@ -2,7 +2,7 @@ package net.kurobako.bonsai.analysis
 
 // The placement rules of types and members, run in rounds: following a round's remedies changes the model, and the
 // next round reports what that exposes.
-private[analysis] object Rounds {
+private object Rounds {
 
   // The most rounds one run reports; each round nests or moves at least one thing, so the loop ends on its own.
   private val Rounds = 8

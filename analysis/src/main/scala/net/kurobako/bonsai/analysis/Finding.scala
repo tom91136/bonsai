@@ -5,12 +5,13 @@ import net.kurobako.bonsai.collections.*
 import net.kurobako.bonsai.java.*
 import scala.annotation.tailrec
 import scala.collection.mutable
+import scala.util.matching.Regex
 
 object Finding {
-  private[analysis] val Numbers = "[0-9]+".r
+  val Numbers: Regex = "[0-9]+".r
 
   // `text` with every run of digits replaced by `#`.
-  private[analysis] def numberless(text: String): String = {
+  def numberless(text: String): String = {
     val out                          = mutable.StringBuilder(text.length)
     def digit(at: Int): Boolean      = text.charAt(at) >= '0' && text.charAt(at) <= '9'
     @tailrec def skip(at: Int): Int  = if (at < text.length && digit(at)) skip(at + 1) else at
@@ -216,7 +217,7 @@ object Finding {
     if (values.size > limit) s"$shown, ${values.size - limit} more" else shown
   }
 
-  private[analysis] def counted(count: Int, noun: String): String = if (count == 1) s"1 $noun" else s"$count ${noun}s"
+  def counted(count: Int, noun: String): String = if (count == 1) s"1 $noun" else s"$count ${noun}s"
 
   private val Positions = """(\.[A-Za-z]\w*:|\blines? )(\{[\d ,{}-]*\}|\d+(?:[-:]\d+)*)""".r
 

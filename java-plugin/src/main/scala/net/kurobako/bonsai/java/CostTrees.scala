@@ -29,9 +29,9 @@ object CostTrees {
 
   private val Standard = Vector("java.", "javax.", "jdk.", "sun.", "com.sun.", "scala.")
 
-  private val Views        = Set("keySet", "values", "entrySet", "iterator", "listIterator", "descendingIterator")
-  private[java] val Visits = Set("forEach", "removeIf", "replaceAll")
-  private val Factories    =
+  private val Views       = Set("keySet", "values", "entrySet", "iterator", "listIterator", "descendingIterator")
+  val Visits: Set[String] = Set("forEach", "removeIf", "replaceAll")
+  private val Factories   =
     Set("of", "copyOf", "asList", "singletonList", "singleton", "singletonMap", "emptyList", "emptySet", "emptyMap")
   private val Expansions = Set("flatMap", "flatMapToInt", "flatMapToLong", "flatMapToDouble", "mapMulti")
   private val Stages     = Set(
@@ -80,7 +80,7 @@ object CostTrees {
     }
 
   // The qualified owner, the name and the erased JVM descriptor of a method or constructor.
-  private[java] def key(element: ExecutableElement)(using Trees): String = {
+  def key(element: ExecutableElement)(using Trees): String = {
     val name       = if (element.getKind == ElementKind.CONSTRUCTOR) "<init>" else element.getSimpleName.toString
     val parameters = synthetic(element) ++ parametersOf(element).map(parameter => descriptor(parameter.asType))
     val owner      = Collector.qualifiedEnclosing(element)
@@ -130,11 +130,11 @@ object CostTrees {
   private def standard(element: Element)(using Trees): Boolean =
     standard(Collector.qualifiedEnclosing(element))
 
-  private[java] def standard(owner: String): Boolean = Standard.exists(owner.startsWith(_))
+  def standard(owner: String): Boolean = Standard.exists(owner.startsWith(_))
 
-  private[java] def collection(tpe: TypeMirror): Boolean = derives(tpe, "java.util.Collection", "java.util.Map")
+  def collection(tpe: TypeMirror): Boolean = derives(tpe, "java.util.Collection", "java.util.Map")
 
-  private[java] def derives(tpe: TypeMirror, target: String*): Boolean = tpe match {
+  def derives(tpe: TypeMirror, target: String*): Boolean = tpe match {
     case variable: TypeVariable         => derives(variable.getUpperBound, target*)
     case intersection: IntersectionType => intersection.getBounds.asScala.exists(derives(_, target*))
     case other                          => typeElement(other).exists(element => target.exists(lineage(element)))

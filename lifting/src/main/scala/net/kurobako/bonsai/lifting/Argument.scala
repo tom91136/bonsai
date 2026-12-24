@@ -15,7 +15,7 @@ import dotty.tools.dotc.core.Types.Type
 import net.kurobako.bonsai.collections.*
 import scala.annotation.tailrec
 
-private[lifting] object Argument {
+private object Argument {
   private val Component = "_([0-9]+)".r
   private val Reference = """[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*""".r
   private val Fixed     =
@@ -297,7 +297,7 @@ private[lifting] object Argument {
 
   // Whether the body of a function of a nested generator is the identity map of its parameter, which the compiler
   // writes for `for { row <- rows; element <- row } yield element`.
-  private[lifting] def flattening(body: tpd.Tree, parameter: Symbol)(using Context): Boolean = body match {
+  def flattening(body: tpd.Tree, parameter: Symbol)(using Context): Boolean = body match {
     case tpd.Apply(function, List(mapper)) =>
       (function match {
         case tpd.TypeApply(inner, _) => inner
@@ -358,7 +358,7 @@ private[lifting] object Argument {
 
 // An argument of a step: the facts the laws ask of a tree and its text as written. A function written in place, with
 // the parameter used at least once, keeps its body as the `template` whose pieces lie between the uses.
-private[lifting] class Argument(
+private class Argument(
     val text: String,
     val pure: Boolean,
     override val identity: Boolean,

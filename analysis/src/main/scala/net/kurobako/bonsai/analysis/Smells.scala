@@ -473,7 +473,7 @@ object Smells {
       users.exists(user => user != node.source && reached(user))
     }
 
-  private[analysis] def fileEdges(nodes: Map[String, Node], edges: Map[String, Set[String]]): Map[String, Set[String]] =
+  def fileEdges(nodes: Map[String, Node], edges: Map[String, Set[String]]): Map[String, Set[String]] =
     edges.toVector.flatMap { (from, targets) =>
       val reached = targets.toVector.flatMap(id => nodes.get(id).map(_.source))
       nodes.get(from).map(_.source).toVector.flatMap(source =>

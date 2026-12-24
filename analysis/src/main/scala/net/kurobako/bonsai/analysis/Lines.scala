@@ -9,7 +9,7 @@ import scala.collection.mutable
 // Lines of offsets in sources, taken from the source's own text. The compiler's line table of a source read back from
 // TASTy is replaced by that of the last class read from it, so the lines it gives depend on the order classes were
 // read in.
-private[analysis] class Lines(relative: Path => Path = identity) {
+private class Lines(relative: Path => Path = identity) {
   private val starts = mutable.Map.empty[SourceFile, Array[Int]]
 
   /** The one-based line `position` is on, or 0 when it does not exist. */

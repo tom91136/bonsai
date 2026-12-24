@@ -24,12 +24,11 @@ import java.nio.file.PathMatcher
 import net.kurobako.bonsai.java.{Model => JavaModel}
 import net.kurobako.bonsai.lifting.{Purity as _, *}
 import scala.annotation.tailrec
-import scala.annotation.targetName
 import scala.collection.mutable
 import scala.util.control.NonFatal
 import scala.util.matching.Regex
 
-private[analysis] object Collector {
+private object Collector {
   import Algebra.*
 
   /** What a twin's collector leaves for the collector it joins. */
@@ -63,7 +62,6 @@ private[analysis] object Collector {
       dictionaries: Dictionaries.Evidence,
       exposed: Set[String]
   ) {
-    @targetName("merge")
     def ++(other: Evidence): Evidence = Evidence(
       calls ++ other.calls,
       Maps.join(overriders, other.overriders)(_ ++ _),
@@ -78,7 +76,6 @@ private[analysis] object Collector {
   }
 
   case class Absorbed(nodes: Map[String, Node], roots: Set[Root]) {
-    @targetName("merge")
     def ++(other: Absorbed): Absorbed = Absorbed(other.nodes ++ nodes, roots ++ other.roots)
   }
 
@@ -208,7 +205,7 @@ private[analysis] object Collector {
   }
 }
 
-private[analysis] class Collector(
+private class Collector(
     outputs: Vector[Output],
     entries: Map[String, Output],
     libraries: Set[String],

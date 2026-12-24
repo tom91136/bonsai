@@ -64,7 +64,7 @@ private object TimeFields {
 // The time unit each argument of a construction of a case class gives to a `Long` parameter, where the argument is
 // built from one unit conversion of a duration, an instant, or the system clock through arithmetic, branches, and
 // local values.
-private[analysis] class TimeFields(symbols: Symbols, callSites: CallSites) {
+private class TimeFields(symbols: Symbols, callSites: CallSites) {
   import TimeFields.*
   import symbols.*
 

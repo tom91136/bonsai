@@ -4,7 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 // The classes of platform twins that the run over the JVM modules' classes cannot read.
-private[analysis] object Twins {
+private object Twins {
 
   /** What a twin's own runs read: `own` are the classes the JVM modules lack, and `replaced` its copies of theirs that
     * differ, which the twin compiled against its own classes. A class identical to one the JVM modules, or an earlier

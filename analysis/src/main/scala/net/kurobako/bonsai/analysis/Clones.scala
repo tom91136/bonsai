@@ -135,9 +135,8 @@ object Clones {
   /** The statements a run must span to be a copy of more than one expression. */
   val WindowLines: Int = 4
 
-  // The prefixes of the text of a local that the fragment defines, and of one it takes from outside.
-  private[analysis] val Bound = "bound#"
-  private[analysis] val Free  = "free#"
+  // The prefix of the text of a local that the fragment defines.
+  val Bound: String = "bound#"
 
   // Each hole becomes a parameter of the shared method, which pays when enough code comes with it, while rows of a
   // table differ in most of their literals.

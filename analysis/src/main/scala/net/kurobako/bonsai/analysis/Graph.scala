@@ -5,7 +5,7 @@ import scala.collection.mutable
 object Graph {
 
   // The roots with everything `next` leads to from them, directly or not.
-  private[analysis] def reachable(next: String => Iterable[String], roots: Set[String]): Set[String] = {
+  def reachable(next: String => Iterable[String], roots: Set[String]): Set[String] = {
     val visited = mutable.Set.from(roots)
     val pending = mutable.Queue.from(roots)
     while (pending.nonEmpty)
@@ -15,7 +15,7 @@ object Graph {
 
   // Whether merging the nodes `from` and `to` of `files` closes a cycle: a path of two or more edges already joins
   // them through another node, in either direction. A single edge between them becomes a self-reference.
-  private[analysis] def closesCycle(files: Map[String, Set[String]], from: String, to: String): Boolean = {
+  def closesCycle(files: Map[String, Set[String]], from: String, to: String): Boolean = {
     def rejoins(start: String, end: String): Boolean =
       files.getOrElse(start, Set.empty).exists(next =>
         next != end && reachable(files.getOrElse(_, Set.empty), Set(next))(end)

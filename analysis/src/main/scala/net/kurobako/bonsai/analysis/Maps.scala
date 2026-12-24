@@ -2,7 +2,7 @@ package net.kurobako.bonsai.analysis
 
 import scala.collection.MapView
 
-private[analysis] object Maps {
+private object Maps {
 
   /** The entries of `left` with those of `right` added, combined where both hold a key. */
   def join[K, V](left: Map[K, V], right: Map[K, V])(combine: (V, V) => V): Map[K, V] =

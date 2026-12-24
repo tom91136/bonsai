@@ -8,7 +8,7 @@ import scala.collection.mutable
 import scala.util.matching.Regex
 
 // Converts the model the javac plugin collected for the Java code of a build into the model of the analysis.
-private[analysis] object JavaConversion {
+private object JavaConversion {
 
   /** The graph the javac plugin collected for the Java code of a build, with the methods, the fields and the calls it
     * found.

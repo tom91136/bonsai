@@ -4,7 +4,7 @@ package net.kurobako.bonsai.analysis
 // hold the origin of the receiver of each invocation and of the holder of each field access, in the order of
 // `ClassFiles.Method.invocations` and `ClassFiles.Method.fields`. `exceptional` marks the invocations that only lead
 // to a throw, `loops` a backward jump on a path that returns, and `allocates` an array created on such a path.
-private[analysis] case class Trace(
+private case class Trace(
     receivers: Vector[Origin],
     exceptional: Vector[Boolean],
     holders: Vector[Origin],

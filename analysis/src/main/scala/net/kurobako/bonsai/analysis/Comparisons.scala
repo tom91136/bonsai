@@ -13,7 +13,7 @@ import dotty.tools.dotc.core.Types.Type
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-private[analysis] object Comparisons {
+private object Comparisons {
 
   private val Strategies = Set(
     "scala.math.Ordering",
@@ -89,7 +89,7 @@ private[analysis] object Comparisons {
 // The case classes of the build with fields that make their equality unstable, and the places that compare values:
 // with `==` and the other methods of equality and hashing, as set elements and map keys, in operations that look
 // elements up by equality, against stable identifiers in patterns, and in assertions.
-private[analysis] class Comparisons(symbols: Symbols, classes: () => Iterable[Symbol], lines: Lines) {
+private class Comparisons(symbols: Symbols, classes: () => Iterable[Symbol], lines: Lines) {
   import Comparisons.*
   import symbols.*
 

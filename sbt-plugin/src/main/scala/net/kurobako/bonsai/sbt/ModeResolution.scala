@@ -1,6 +1,6 @@
 package net.kurobako.bonsai.sbt
 
-private[sbt] object ModeResolution {
+private object ModeResolution {
   val Modes: Seq[String] = Seq("relaxed", "strict", "audit")
 
   def parse(raw: String, source: String): Either[String, String] = {

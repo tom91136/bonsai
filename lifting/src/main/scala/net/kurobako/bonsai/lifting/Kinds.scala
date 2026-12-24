@@ -7,7 +7,7 @@ import dotty.tools.dotc.core.Types.Type
 import net.kurobako.bonsai.collections.*
 
 // What the laws need to know of a type, read from the type itself.
-private[lifting] class Kinds(using Context) {
+private class Kinds(using Context) {
   private val ArrayOps     = Classes.required("scala.collection.ArrayOps")
   private val StringOps    = Classes.required("scala.collection.StringOps")
   private val IterableOnce = Classes.required("scala.collection.IterableOnce")

@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference
 // console is scoped to the attempt, and the platform's streams, which the compiler writes stack traces to, are routed
 // by thread, so a thread the attempt starts is held back too and no other thread is. The text travels as UTF-8 and is
 // printed through the stream it was written to, which encodes it as that stream does.
-private[analysis] object Quiet {
+private object Quiet {
 
   private class Tape {
     private val chunks = AtomicReference[Option[Vector[(PrintStream, String)]]](Some(Vector.empty))

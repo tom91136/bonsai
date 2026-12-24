@@ -2,7 +2,7 @@ package net.kurobako.bonsai.analysis
 
 import scala.annotation.tailrec
 
-private[analysis] object Downstream {
+private object Downstream {
 
   private enum Key {
     case Whole(node: String)

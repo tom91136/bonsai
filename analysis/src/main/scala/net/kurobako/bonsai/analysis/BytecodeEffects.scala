@@ -31,7 +31,7 @@ import scala.reflect.NameTransformer
 //
 // A method is bounded when it runs in constant time: no loop, no array allocation, no recursion, no dynamic call and
 // only bounded callees, leaving out the paths that only lead to a throw and the initialisers.
-private[analysis] object BytecodeEffects {
+private object BytecodeEffects {
 
   /** The effects of one method, as its callers see them, and whether its running time is constant. */
   class Behaviour(found: () => Set[Fact[Nothing]], constant: () => Boolean) {

@@ -20,7 +20,7 @@ import org.objectweb.asm.tree.analysis.Value
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
-private[analysis] object ReceiverFlow {
+private object ReceiverFlow {
 
   /** What a call reaches: every dispatch target of a callee, or the one method it resolves to. */
   enum Reach {
@@ -169,7 +169,7 @@ private[analysis] object ReceiverFlow {
 // of each caller, as far back as the callers go. A field, a call result or an element is open.
 //
 // Nothing is computed until asked, and only the methods on the way back are read.
-private[analysis] class ReceiverFlow(world: ClassWorld, graph: CallGraph) {
+private class ReceiverFlow(world: ClassWorld, graph: CallGraph) {
   import ReceiverFlow.*
 
   private val analysed = mutable.Map.empty[Reference, Vector[Call]]

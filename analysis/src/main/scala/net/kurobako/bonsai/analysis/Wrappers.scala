@@ -10,7 +10,7 @@ import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 import scala.util.control.NonFatal
 
-private[analysis] object Wrappers {
+private object Wrappers {
 
   /** What a wrapper passes on: one of its parameters, a value it fixes, varargs it leaves empty, or the result of
     * another call that is itself made of these.
@@ -56,7 +56,7 @@ private[analysis] object Wrappers {
     }
 
   // A library body is unpickled on first read, and a reference in it to a class the classpath lacks can fail that.
-  private[analysis] def unpickled(symbol: Symbol)(using Context): tpd.Tree =
+  def unpickled(symbol: Symbol)(using Context): tpd.Tree =
     try
       symbol.defTree match {
         case tree: tpd.ValOrDefDef => tree.rhs: Unit; tree
@@ -67,7 +67,7 @@ private[analysis] object Wrappers {
 
 // Finds raw calls that a method of a library the build imports wraps, by the body of that method as the classpath
 // holds it.
-private[analysis] class Wrappers(symbols: Symbols, lines: Lines) {
+private class Wrappers(symbols: Symbols, lines: Lines) {
   import Wrappers.*
   import symbols.*
 

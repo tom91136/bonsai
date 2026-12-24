@@ -18,7 +18,7 @@ private object Branches {
   // they bind: the binders of one tree stand for those of the other in the same position. Definitions of classes and
   // types are never the same, and an inferred type must be equal, so overloads and instantiations that differ keep two
   // trees apart.
-  private[plugin] class Sameness(substitute: Type => Type = identity, passed: Map[Symbol, Symbol] = Map.empty)(using
+  class Sameness(substitute: Type => Type = identity, passed: Map[Symbol, Symbol] = Map.empty)(using
       Context
   ) {
     private val renamed = mutable.Map.empty[Symbol, Symbol]

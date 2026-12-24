@@ -6,7 +6,7 @@ import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
 
 // The classpaths the reads of a manifest's compiles resolve against.
-private[analysis] class Readings(manifest: Manifest) {
+private class Readings(manifest: Manifest) {
   private val built    = manifest.parts.zipWithIndex.toMap
   private val requires = manifest.requires
   private val inside   = (manifest.parts ++ manifest.classpath.keySet).distinct.groupBy(_._1)

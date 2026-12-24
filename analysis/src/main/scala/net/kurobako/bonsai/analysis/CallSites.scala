@@ -106,7 +106,7 @@ private object CallSites {
 
   // A callee of the build: the key its sites are recorded under, its number of parameters, and the name, node, line
   // and suppressions its findings carry. A zero line leaves a finding on the line of its node.
-  private[analysis] case class Callee(
+  case class Callee(
       key: String,
       arity: Int,
       name: String,
@@ -117,7 +117,7 @@ private object CallSites {
 }
 
 // The calls and constructions of the build, counted and classified by what they pass and drop.
-private[analysis] class CallSites(symbols: Symbols, lines: Lines) {
+private class CallSites(symbols: Symbols, lines: Lines) {
   import CallSites.*
   import symbols.*
 

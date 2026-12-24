@@ -10,7 +10,7 @@ import net.kurobako.bonsai.collections.*
 // source alone leaves its record. A record whose source is gone, or that the module no longer compiles, is not read.
 // Every source of Scala a recorded module compiles must have a record made from the contents it has now, as a report
 // with some sources missing would pass for a complete one.
-private[analysis] object Compiled {
+private object Compiled {
   private val Listed = 5
 
   private val Remedy = "the module was not compiled in the audit mode, or a failed or cached compile left the " +

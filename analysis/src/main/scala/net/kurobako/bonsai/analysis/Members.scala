@@ -145,7 +145,7 @@ object Members {
   }
 
   // The members the placement rule would move to another type, from the model of one run.
-  private[analysis] def placement(model: Model, graph: Graph, reach: Reach): Vector[Moves.Offered] = {
+  def placement(model: Model, graph: Graph, reach: Reach): Vector[Moves.Offered] = {
     val (_, plain) = prepared(model, reach)
     misplaced(plain, graph.nodes, node => reach.live(node), graph.edges, graph.bodies)
   }
@@ -318,7 +318,7 @@ object Members {
   // for one of them, and so does a member in a source directory the build keeps for one version beside that of its
   // user, as `scala-3` is beside `scala`: every version has its own. A member whose own references already lead from
   // the destination back to it would close a cycle, so it stays too.
-  private[analysis] def misplaced(
+  def misplaced(
       members: Vector[Member],
       nodes: Map[String, Node],
       live: String => Boolean,

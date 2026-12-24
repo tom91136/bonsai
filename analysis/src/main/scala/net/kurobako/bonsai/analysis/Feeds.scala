@@ -9,7 +9,7 @@ import dotty.tools.dotc.core.Symbols.defn
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-private[analysis] object Feeds {
+private object Feeds {
 
   // the library operations that keep a value in their result, which leaves out those that hand it to other code
   private val Passing = Vector(
@@ -37,7 +37,7 @@ private[analysis] object Feeds {
 
 // The reads of a field that only compute the value a copy or construction of its class gives that field again, which
 // leave it unread.
-private[analysis] class Feeds(callSites: CallSites) {
+private class Feeds(callSites: CallSites) {
   import Feeds.*
 
   private val found = mutable.HashMap.empty[tpd.Tree, Set[Symbol]]

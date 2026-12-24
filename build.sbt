@@ -553,7 +553,7 @@ lazy val sbtBonsai = linted(project.in(file("sbt-plugin")))
         file,
         s"""package net.kurobako.bonsai.sbt
            |
-           |private[sbt] object BonsaiArtifacts {
+           |private object BonsaiArtifacts {
            |  val organization: String       = "${organization.value}"
            |  val version: String            = "${version.value}"
            |  val lines: Seq[String]         = Seq(${scala3Versions.map(version =>

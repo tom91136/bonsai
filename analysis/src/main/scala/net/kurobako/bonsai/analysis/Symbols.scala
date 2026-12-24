@@ -18,7 +18,7 @@ import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 import scala.util.matching.Regex
 
-private[analysis] object Symbols {
+private object Symbols {
 
   /** The references a registry recorded, without the symbols they came from. */
   case class Recorded(
@@ -56,7 +56,7 @@ private[analysis] object Symbols {
 }
 
 // The nodes of the build that its symbols name, and the references between them.
-private[analysis] class Symbols(
+private class Symbols(
     outputs: Vector[Output],
     entries: Map[String, Output],
     libraries: Set[String],

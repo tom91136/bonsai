@@ -32,7 +32,7 @@ object Tuples {
   )
 
   // The type a result is of, and the wrapper around it when it is one the observer follows.
-  private[analysis] def unwrapped(tpe: Type)(using Context): Option[(Option[String], Type)] =
+  def unwrapped(tpe: Type)(using Context): Option[(Option[String], Type)] =
     try {
       val dealiased = tpe.widenDealias
       dealiased match {
@@ -44,7 +44,7 @@ object Tuples {
     } catch { case _: TypeError => None }
 
   // The tuple a result type is, or holds in a known wrapper, where the classpath holds every class it names.
-  private[analysis] def shape(tpe: Type)(using Context): Option[Shape] =
+  def shape(tpe: Type)(using Context): Option[Shape] =
     unwrapped(tpe).flatMap { (wrapper, inner) =>
       Option.when(defn.isTupleNType(inner))(Elements(wrapper, arity(inner)))
     }

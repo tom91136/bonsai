@@ -66,7 +66,7 @@ object ChainMethods {
     "unmodifiableMap"  -> "java.util.Map"
   )
 
-  private[java] val Names
+  val Names
       : Set[String] = (Streams.keySet ++ Collections.keySet ++ Maps.keySet ++ Optionals.keySet).map(_._1) ++
     Factories.values.flatten ++
     Unmodifiable.keySet ++ Set("collect", "reduce", "orElseThrow")

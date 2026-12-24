@@ -124,7 +124,7 @@ object Effects {
     Option.when(go(tree))(Reads(variables.toSet, getters.toSet))
   }
 
-  private[java] def stepping(unary: UnaryTree): Boolean = unary.getKind match {
+  def stepping(unary: UnaryTree): Boolean = unary.getKind match {
     case Tree.Kind.PREFIX_INCREMENT | Tree.Kind.PREFIX_DECREMENT | Tree.Kind.POSTFIX_INCREMENT |
         Tree.Kind.POSTFIX_DECREMENT =>
       true
@@ -390,7 +390,7 @@ object Effects {
     climb(path)
   }
 
-  private[java] object Identities {
+  object Identities {
 
     // scalafix:off NoBoxedPrimitives.boxed-type
     /** A set that holds the trees of a compilation by identity. */

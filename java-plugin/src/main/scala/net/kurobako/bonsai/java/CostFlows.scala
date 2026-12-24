@@ -20,7 +20,7 @@ private object CostFlows {
   }
 
   // The sinks of the expressions of a method.
-  private[java] class CostFlow(sinks: collection.Map[Tree, Sink]) {
+  class CostFlow(sinks: collection.Map[Tree, Sink]) {
     def of(tree: Tree): Sink = sinks.getOrElse(tree, Sink.Returned)
   }
 }

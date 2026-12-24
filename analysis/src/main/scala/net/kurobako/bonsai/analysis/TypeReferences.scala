@@ -6,7 +6,7 @@ import dotty.tools.dotc.core.Types.NamedType
 import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.core.Types.TypeTraverser
 
-private[analysis] class TypeReferences(refer: Symbol => Unit)(using Context) extends TypeTraverser {
+private class TypeReferences(refer: Symbol => Unit)(using Context) extends TypeTraverser {
   def traverse(tpe: Type): Unit = {
     refer(tpe.typeSymbol)
     refer(tpe.termSymbol)

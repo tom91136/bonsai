@@ -113,7 +113,7 @@ private object Keys {
     else name
   }
 
-  private[analysis] def dotted(name: String): String = {
+  def dotted(name: String): String = {
     @annotation.tailrec
     def go(index: Int, code: Boolean, operator: Boolean, out: String): String =
       if (index == name.length) out

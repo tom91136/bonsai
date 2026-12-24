@@ -7,10 +7,9 @@ import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Symbols.requiredClass
 import dotty.tools.dotc.core.Types.Type
 import net.kurobako.bonsai.lifting.*
-import scala.annotation.targetName
 import scala.collection.mutable
 
-private[analysis] object Dispatch {
+private object Dispatch {
 
   object Evidence {
     val empty: Evidence = Evidence(Map.empty, Set.empty, Set.empty, Set.empty, Set.empty)
@@ -27,7 +26,6 @@ private[analysis] object Dispatch {
       objectParents: Set[String],
       asTypes: Set[String]
   ) {
-    @targetName("merge")
     def ++(other: Evidence): Evidence = Evidence(
       Maps.join(implemented, other.implemented)(_ ++ _),
       subclassed ++ other.subclassed,
@@ -40,7 +38,7 @@ private[analysis] object Dispatch {
 
 // The classes of the build, what implements each abstraction, and the calls that dispatch to more than one class.
 // `bodied` tells whether the build holds the body of a method.
-private[analysis] class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set[Output]) {
+private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set[Output]) {
   import symbols.*
 
   private val declared   = mutable.LinkedHashSet.empty[Symbol]

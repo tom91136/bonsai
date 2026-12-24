@@ -604,7 +604,7 @@ object Extraction {
   }
 
   // The purity model of a build whose code has no TASTy to read, from the bytecode summaries of its classes.
-  private[analysis] object BytecodePurity {
+  object BytecodePurity {
 
     /** The methods of the classes of `nodes`, which name the types of the build, with their verdicts. */
     def model(summaries: BytecodeEffects.Summaries, nodes: Map[String, Node]): Purity.Model =

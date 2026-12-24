@@ -12,7 +12,7 @@ import dotty.tools.dotc.core.Types.ConstantType
 import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
-private[analysis] object AffixObserver {
+private object AffixObserver {
   private case class Ends(prefix: Option[String], suffix: Option[String]) {
     def common(other: Ends): Ends =
       Ends(prefix.filter(other.prefix.contains(_)), suffix.filter(other.suffix.contains(_)))
@@ -26,7 +26,7 @@ private[analysis] object AffixObserver {
   )
 }
 
-private[analysis] class AffixObserver(symbols: Symbols, lines: Lines) {
+private class AffixObserver(symbols: Symbols, lines: Lines) {
   import AffixObserver.*
   import symbols.*
 

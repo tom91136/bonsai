@@ -13,9 +13,9 @@ import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
-private[analysis] object ClassSource {
+private object ClassSource {
 
-  private[analysis] case class Target(feature: Int, root: Path)
+  case class Target(feature: Int, root: Path)
 
   private enum RootKind {
     case Directory, Archive, Absent
@@ -49,7 +49,7 @@ private[analysis] object ClassSource {
     Seq("jre/lib/rt.jar", "lib/rt.jar").map(home.resolve(_)).find(Files.isRegularFile(_))
 }
 
-private[analysis] class ClassSource private (
+private class ClassSource private (
     jdk: Option[ClassSource.Target],
     outputs: Vector[Path],
     classpath: Vector[Path]
