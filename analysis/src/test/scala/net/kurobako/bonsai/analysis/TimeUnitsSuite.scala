@@ -61,6 +61,28 @@ class TimeUnitsSuite extends AnalysisSuite {
     assertEquals(found.map(_.node.name.split('.').last).sorted, Vector("Cooldown", "Pace"))
   }
 
+  test("a count read from a call that takes a converted argument has no unit") {
+    val found = findings(extract(Seq(
+      "frontier/Frontier.scala" ->
+        s"""package frontier
+           |$Header
+           |case class Size(waiting: Long, known: Long)
+           |case class Pace(name: String, nextAt: Long)
+           |object Frontier {
+           |  def runRaw(sql: String, parameters: Seq[Long]): Seq[(Long, Long)] = parameters.map(p => (p, p))
+           |  def size(began: Instant): Size = {
+           |    val hops = runRaw("SELECT hops, count(*)", Seq(began.toEpochMilli)).toVector
+           |    Size(waiting = hops.map((waiting, _) => waiting).sum, known = hops.map((_, known) => known).sum)
+           |  }
+           |  def pace(interval: FiniteDuration, now: Instant): Pace = {
+           |    val start = math.max(ChronoUnit.MICROS.between(Instant.EPOCH, now), 0L)
+           |    Pace("upstream", start + interval.toMicros)
+           |  }
+           |}""".stripMargin
+    )))
+    assertEquals(found.map(_.detail), Vector.empty)
+  }
+
   test("fields of one unit, other types, other packages, named units, and unknown units are left alone") {
     val found = findings(extract(Seq(
       "same/Same.scala" ->

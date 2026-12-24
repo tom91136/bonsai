@@ -1,7 +1,6 @@
 package net.kurobako.bonsai.analysis
 
 import dotty.tools.dotc.ast.tpd
-import dotty.tools.dotc.ast.tpd.TreeOps
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.Symbols.defn
@@ -55,12 +54,16 @@ private object TimeFields {
 
   private val Depth = 3
 
+  // operations whose result keeps the unit of their operands
+  private val Kept = Set("+", "-", "*", "/", "%", "unary_-", "min", "max", "abs", "toLong", "toInt", "toDouble")
+
   private def declared(field: String): Boolean =
     field.split("(?<=[a-z0-9])(?=[A-Z])|_").exists(word => Named(word.toLowerCase))
 }
 
 // The time unit each argument of a construction of a case class gives to a `Long` parameter, where the argument is
-// built from one unit conversion of a duration, an instant, or the system clock.
+// built from one unit conversion of a duration, an instant, or the system clock through arithmetic, branches, and
+// local values.
 private[analysis] class TimeFields(symbols: Symbols, callSites: CallSites) {
   import TimeFields.*
   import symbols.*
@@ -99,17 +102,29 @@ private[analysis] class TimeFields(symbols: Symbols, callSites: CallSites) {
     Option.when(found.sizeIs == 1)(found.head)
   }
 
-  private def units(tree: tpd.Tree, depth: Int)(using Context): Set[String] =
-    tree.filterSubTrees {
-      case tpd.Select(_, _) | tpd.Ident(_) => true
-      case _                               => false
-    }.flatMap {
-      case select @ tpd.Select(_, _) => converted(select).toSet
-      case ident @ tpd.Ident(_)      =>
-        val origin = callSites.origin(ident)
-        if (depth > 0 && (origin ne ident)) units(origin, depth - 1) else Set.empty
-      case _ => Set.empty
-    }.toSet
+  private def units(tree: tpd.Tree, depth: Int)(using Context): Set[String] = Calls.unconverted(tree) match {
+    case ident @ tpd.Ident(_) =>
+      val origin = callSites.origin(ident)
+      if (depth > 0 && (origin ne ident)) units(origin, depth - 1) else Set.empty
+    case select @ tpd.Select(qualifier, name) =>
+      converted(select).fold(if (Kept(name.toString)) units(qualifier, depth) else Set.empty)(Set(_))
+    case tpd.Apply(function, arguments) =>
+      val receiver = function match {
+        case select @ tpd.Select(qualifier, _) => converted(select).toRight(List(qualifier))
+        case _                                 => Left(Nil)
+      }
+      receiver.fold(
+        operands =>
+          if (Kept(function.symbol.name.toString)) (operands ++ arguments).flatMap(units(_, depth)).toSet
+          else Set.empty,
+        Set(_)
+      )
+    case tpd.If(_, positive, negative) => units(positive, depth) ++ units(negative, depth)
+    case tpd.Match(_, cases)           => cases.flatMap(branch => units(branch.body, depth)).toSet
+    case tpd.Block(_, expression)      => units(expression, depth)
+    case tpd.Inlined(_, _, expansion)  => units(expansion, depth)
+    case _                             => Set.empty
+  }
 
   private def converted(select: tpd.Select)(using Context): Option[String] = {
     val name     = select.name.toString
