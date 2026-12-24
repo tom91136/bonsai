@@ -3,6 +3,13 @@
 > listed RemoveUnused
 > unlisted ExplicitResultTypes
 > flagged -Wunused:all
+# an unused local is left for the compiler to warn about, unless the build's own configuration says otherwise
+$ copy-file changes/Local.scala src/main/scala/demo/Local.scala
+> scalafixAll --check
+$ copy-file changes/locals.conf .scalafix.conf
+-> scalafixAll --check
+$ delete .scalafix.conf
+$ delete src/main/scala/demo/Local.scala
 # an unused import fails the check, though fatal warnings would fail the compile on it
 > set ThisBuild / scalacOptions += "-Werror"
 $ copy-file changes/Unused.scala src/main/scala/demo/Unused.scala

@@ -89,6 +89,13 @@ class ScalafixTest {
   }
 
   @Test
+  void anUnusedLocalIsNotRewritten() throws IOException {
+    String scalafix = Scalafix.configuration(configuration(), ids(), SUPPORT, SCALA);
+
+    assertTrue(scalafix.contains("RemoveUnused.locals = false"), scalafix);
+  }
+
+  @Test
   void unusedCodeCanBeLeftOut() throws IOException {
     String scalafix = Scalafix.configuration(configuration("disabled\tRemoveUnused"), ids(), SUPPORT, SCALA);
 

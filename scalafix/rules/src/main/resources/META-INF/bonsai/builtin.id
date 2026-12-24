@@ -10,6 +10,7 @@ DisableSyntax.noXml|noXml
 DisableSyntax.noFinalize|noFinalize
 ExplicitResultTypes.fetchScala3CompilerArtifactsOnVersionMismatch = true
 RedundantSyntax.stringInterpolator = false
+RemoveUnused.locals = false
 -Wunused:all
 -Wconf:id=E198:i
 -Wconf:msg=^(unused|unset)\s.*:i
