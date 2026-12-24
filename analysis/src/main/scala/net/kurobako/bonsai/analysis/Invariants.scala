@@ -178,7 +178,7 @@ object Invariants {
 
   // Constructions outside the product and its companion while a validating factory exists, with those sites.
   private def bypasses(subject: Subject, sites: Vector[Algebra.Site]) = subject.product.access match {
-    case Access.Factory(factories) =>
+    case Access.Factory(factories) if !subject.product.checked =>
       val outside = sites.filterNot(_.own)
       Option.when(outside.nonEmpty)(
         s"${subject.name}: ${outside.size} of ${sites.size} constructions bypass ${factories.mkString(", ")}: " +

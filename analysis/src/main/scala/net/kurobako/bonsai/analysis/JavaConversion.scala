@@ -363,10 +363,11 @@ private[analysis] object JavaConversion {
       product.copy(
         invariant = predicate(construction.guard, product.fields),
         access = construction.access match {
-          case "private" => Algebra.Access.Private
-          case "factory" => Algebra.Access.Factory(construction.factories)
-          case _         => Algebra.Access.Open
-        }
+          case "private"             => Algebra.Access.Private
+          case "factory" | "checked" => Algebra.Access.Factory(construction.factories)
+          case _                     => Algebra.Access.Open
+        },
+        checked = construction.access == "checked"
       )
     }
 

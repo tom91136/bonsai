@@ -215,8 +215,8 @@ object Model {
   }
 
   /** How a type is constructed: who may call its constructors (`open`, `private` for a type whose constructors are all
-    * private, or `factory` for a type with the static `factories` that return an `Optional` of it), and the guard its
-    * constructor starts with.
+    * private, or `factory` for a type with the static `factories` that return an `Optional` of it, which is `checked`
+    * when the constructors validate too), and the guard its constructor starts with.
     */
   case class Construction(owner: String, access: String, factories: Vector[String], guard: Guard)
 

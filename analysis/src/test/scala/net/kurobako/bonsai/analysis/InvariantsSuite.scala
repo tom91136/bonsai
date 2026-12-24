@@ -107,6 +107,20 @@ class InvariantsSuite extends AnalysisSuite {
     assertEquals(found.filter(_.rule.id == "parallel-collections").map(_.node.name), Vector("Strict"))
   }
 
+  test("a factory beside a constructor that validates skips no check, so constructing directly bypasses nothing") {
+    def port(name: String, body: String) =
+      s"$name.scala" ->
+        s"case class $name(number: Int) $body\nobject $name { def of(number: Int): Option[$name] = Some(new $name(number)) }"
+    val found = findings(
+      port("Required", "{ require(number > 0) }"),
+      port("Asserted", "{ assert(number > 0) }"),
+      port("Thrown", "{ val half: Int = if (number > 0) number / 2 else throw new IllegalArgumentException }"),
+      port("Later", "{ def check(): Unit = require(number > 0) }"),
+      "Main.scala" -> "object Main { def all = (Required(1), Asserted(1), Thrown(1), Later(1)) }"
+    )
+    assertEquals(found.filter(_.rule == Finding.Rule.BypassedFactory).map(_.node.name), Vector("Later"))
+  }
+
   test("constructions outside the companion bypass a validating factory") {
     val found = findings(
       "Port.scala" ->

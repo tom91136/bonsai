@@ -474,7 +474,52 @@ class JavaFactsSuite extends AnalysisSuite {
     )
 
     assertEquals(product(result, "demo.Range").access, Algebra.Access.Factory(Vector("Range.of")))
+    assertNoFinding(invariants(result))(_.rule == Finding.Rule.BypassedFactory)
+  }
+
+  test("a factory of a type whose constructor checks nothing is bypassed") {
+    val result = read(
+      record(
+        "Range",
+        "int low, int high",
+        """  public static Optional<Range> of(int low, int high) {
+          |    return low > high ? Optional.empty() : Optional.of(new Range(low, high));
+          |  }""".stripMargin
+      ),
+      "demo/Main.java" ->
+        "package demo;\npublic class Main { Range one = new Range(1, 2); Range two = new Range(2, 3); }\n"
+    )
+
     assertFinding(invariants(result), "bypassed-factory", "Range: 2 of 3 constructions bypass Range.of")
+  }
+
+  test("a factory beside a constructor that throws after storing its fields is not bypassed") {
+    val result = read(
+      "demo/Range.java" ->
+        """package demo;
+          |
+          |import java.util.Optional;
+          |
+          |public class Range {
+          |  private final int low;
+          |
+          |  Range(int low) {
+          |    this.low = low;
+          |    for (int bit = 0; bit < 8; bit++) {
+          |      if (low == 1 << bit) throw new IllegalArgumentException();
+          |    }
+          |  }
+          |
+          |  public static Optional<Range> of(int low) {
+          |    return low < 0 ? Optional.empty() : Optional.of(new Range(low));
+          |  }
+          |}
+          |""".stripMargin,
+      "demo/Main.java" -> "package demo;\npublic class Main { Range one = new Range(3); Range two = new Range(5); }\n"
+    )
+
+    assertEquals(product(result, "demo.Range").access, Algebra.Access.Factory(Vector("Range.of")))
+    assertNoFinding(invariants(result))(_.rule == Finding.Rule.BypassedFactory)
   }
 
   test("a type whose factory has other parameters is not bypassed") {

@@ -2,6 +2,7 @@ package net.kurobako.bonsai.java
 
 import com.sun.source.tree.*
 import com.sun.source.util.TreePath
+import com.sun.source.util.TreeScanner
 import com.sun.source.util.Trees
 import javax.lang.model.`type`.DeclaredType
 import javax.lang.model.`type`.TypeKind
@@ -47,6 +48,21 @@ private object Guards {
   private def instantiable(owner: TypeElement): Boolean =
     owner.getKind == ElementKind.CLASS || owner.getKind == ElementKind.RECORD
 
+  // Whether a constructor throws or asserts, outside the classes it declares.
+  private object Raises extends TreeScanner[Boolean, Unit] {
+    override def reduce(first: Boolean, second: Boolean): Boolean     = first || second
+    override def visitThrow(tree: ThrowTree, unused: Unit): Boolean   = true
+    override def visitAssert(tree: AssertTree, unused: Unit): Boolean = true
+    override def visitClass(tree: ClassTree, unused: Unit): Boolean   = false
+  }
+
+  // Whether every constructor that does not delegate to another one checks what it is given, so that constructing
+  // around a factory skips no check.
+  private def checks(trees: Trees, owner: TypeElement, constructors: Vector[(TreePath, ExecutableElement)]): Boolean = {
+    val own = constructors.flatMap((path, element) => Reader(trees, owner, path, element).guard.map(path -> _))
+    own.nonEmpty && own.forall((path, guard) => guard != Guard.Known(true) || Raises.scan(path.getLeaf, ()))
+  }
+
   /** The construction of the class or record at the path, unless it is built freely with nothing required of it. */
   def construction(trees: Trees, path: TreePath): Option[Model.Construction] =
     (path.getLeaf, trees.getElement(path)) match {
@@ -55,7 +71,11 @@ private object Guards {
         val restricted   = constructors.nonEmpty && constructors.forall(_._2.getModifiers.contains(Modifier.PRIVATE))
         val factories    = if (restricted) Vector.empty else factoriesOf(owner)
         val guard        = guardOf(trees, owner, constructors)
-        val access       = if (restricted) "private" else if (factories.nonEmpty) "factory" else "open"
+        val access       =
+          if (restricted) "private"
+          else if (factories.isEmpty) "open"
+          else if (checks(trees, owner, constructors)) "checked"
+          else "factory"
         Option.when(access != "open" || guard != Guard.Known(true))(
           Model.Construction(Collector.qualified(owner)(using trees), access, factories, guard)
         )

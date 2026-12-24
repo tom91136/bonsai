@@ -73,7 +73,9 @@ object Algebra {
     case Written, Exported, Derived
   }
 
-  /** A case class, or a method whose parameters stand in for fields when it has a precondition. */
+  /** A case class, or a method whose parameters stand in for fields when it has a precondition; `checked` when the
+    * constructor itself validates, so that constructing around a factory skips no check.
+    */
   case class Product(
       name: String,
       key: String,
@@ -83,7 +85,8 @@ object Algebra {
       invariant: Predicate,
       access: Access,
       origin: Origin,
-      returns: Set[String] = Set.empty
+      returns: Set[String] = Set.empty,
+      checked: Boolean = false
   ) {
     def validated: Boolean = access != Access.Open || invariant != Predicate.Known(true)
 

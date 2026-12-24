@@ -736,7 +736,8 @@ private[analysis] class Collector(
           invariant,
           access(cls, fields),
           Algebra.Origin.of(exported(cls) && exported(cls.primaryConstructor)),
-          returns = returns
+          returns = returns,
+          checked = validates(template.body)
         )
       } else if (cls.is(Flags.Sealed)) {
         val variants = cls.children.map { child =>
@@ -1143,6 +1144,27 @@ private[analysis] class Collector(
     statements
       .takeWhile(statement => asserted(statement).isDefined || rejected(statement).isDefined || declares(statement))
       .flatMap(rejected(_)).map(_.select(defn.Boolean_!))
+
+  // Whether a constructor statement throws, asserts or requires, outside the classes it defines.
+  private object Failing extends tpd.TreeAccumulator[Boolean] {
+    def apply(found: Boolean, tree: tpd.Tree)(using Context): Boolean = found ||
+      (tree match {
+        case tpd.TypeDef(_, _)                                => false
+        case tpd.Apply(function, _) if fails(function.symbol) => true
+        case _                                                => foldOver(found, tree)
+      })
+
+    private def fails(symbol: Symbol)(using Context): Boolean = {
+      val name = symbol.name.toString
+      symbol == defn.throwMethod || name == "assertFailed" ||
+      (name == "require" || name == "assert") && symbol.owner == defn.ScalaPredefModule.moduleClass
+    }
+  }
+
+  private def validates(statements: List[tpd.Tree])(using Context): Boolean = statements.exists {
+    case tpd.DefDef(_, _, _, _) => false
+    case statement              => !statement.symbol.is(Flags.Lazy) && Failing(found = false, statement)
+  }
 
   private def declaration(statement: tpd.Tree): Boolean = statement.isDef || statement.isInstanceOf[tpd.Import]
 
