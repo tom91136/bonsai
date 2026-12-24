@@ -100,18 +100,22 @@ class BannedSyntax private (classpath: CompileClasspath) extends SemanticRule("B
       def packaged(pkg: Pkg): Boolean = {
         val path = (pkg :: ancestry.ancestors(pkg)).reverse.collect { case outer: Pkg => outer }
           .flatMap(outer => PackageNaming.segments(outer.ref)).map(_ + "/").mkString
-        classpath.defines(s"$path$name$$") && Symbol(s"$path$name.") != companion
+        classpath.defines(s"$path$name$$")
       }
       scopes.view.flatMap(scope => scope :: scope.children).collectFirst {
         case module: Defn.Object if module.name.value == name => module.name.symbol != companion
         case cls: Defn.Class if cls.name.value == name && definitions.has[Mod.Case](cls.mods) =>
           cls.name.symbol != created
         case enumeration: Defn.Enum if enumeration.name.value == name => enumeration.name.symbol != created
-      }.getOrElse(scopes.exists {
+      }.getOrElse(proxied(created, companion) && scopes.exists {
         case pkg: Pkg => packaged(pkg)
         case _        => false
       })
     }
+
+  private def proxied(created: Symbol, companion: Symbol)(using SemanticDocument): Boolean =
+    !isCase(created) && definitions.info(companion).isEmpty &&
+      !(companion.isGlobal && classpath.defines(definitions.binaryName(companion.value) + "$"))
 
   // A case class's synthetic apply takes the constructor's arguments, so outside its companion creator application
   // reaches the same code, while inside a companion with a custom apply only new reaches the constructor.

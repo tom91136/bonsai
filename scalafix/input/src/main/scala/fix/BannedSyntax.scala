@@ -135,6 +135,15 @@ object NestedObjects {
   val dim    = new Lantern(5)
 }
 
+object Imports {
+  case class Courier(id: Int)
+}
+
+object ImportedOverPackage {
+  import Imports.Courier
+  val courier = new Courier(1) // assert: BannedSyntax.explicit-new
+}
+
 object CompanionsElsewhere {
   val pallet  = new Pallet(1, Set(0))
   val crate   = new Crate(2, Set(0))
