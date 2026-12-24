@@ -265,7 +265,9 @@ private class Effects(checks: Checks)(using Context) {
       case value: tpd.ValDef if value.symbol.is(Flags.Lazy) => ()
       case value: tpd.ValDef                                =>
         val symbol = value.symbol
-        if (symbol.exists && !symbol.owner.isClass && !symbol.is(Flags.Mutable) && Calls.allocates(value.rhs))
+        if (
+          symbol.exists && !symbol.owner.isClass && !symbol.is(Flags.Mutable) && Calls.allocates(value.rhs, allocated)
+        )
           allocated += symbol
         traverseChildren(tree)
       case tpd.Assign(target, value) =>

@@ -7,6 +7,7 @@ import dotty.tools.dotc.core.NameKinds.DefaultGetterName
 import dotty.tools.dotc.core.Symbols.NoSymbol
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
+import dotty.tools.dotc.core.Types.Type
 import net.kurobako.bonsai.effects.*
 
 object Calls {
@@ -87,10 +88,12 @@ object Calls {
   // Packages whose companions build collections that can be mutated.
   private val MutablePackages = Vector("scala.collection.mutable.", "java.util.", "java.nio.")
 
-  /** Whether `tree` builds a new object, mutable collection, array or iterator, which no one else holds yet. */
+  /** Whether `tree` builds a new object, mutable collection, array or iterator, which no one else holds yet; `fresh`
+    * holds for the locals of the method that hold a value it allocated.
+    */
   @annotation.tailrec
-  def allocates(tree: tpd.Tree)(using Context): Boolean = peel(tree) match {
-    case tpd.Block(classes, expression) if classes.forall(_.isInstanceOf[tpd.TypeDef]) => allocates(expression)
+  def allocates(tree: tpd.Tree, fresh: Symbol => Boolean)(using Context): Boolean = peel(tree) match {
+    case tpd.Block(classes, expression) if classes.forall(_.isInstanceOf[tpd.TypeDef]) => allocates(expression, fresh)
     case peeled                                                                        =>
       val function = spine(peeled).function
       val method   = function.symbol
@@ -102,8 +105,83 @@ object Calls {
       method.isConstructor || Set("iterator", "toArray", "toBuffer", "clone")(name) || splits(method) ||
       factory &&
       Set("apply", "empty", "from", "ofDim", "fill", "tabulate", "newBuilder", "allocate", "allocateDirect")(name) ||
-      configures(function)
+      configures(function, fresh) || iterates(peeled, fresh)
   }
+
+  private val Iterators = "scala.collection.Iterator"
+
+  private val Factories =
+    Set("apply", "continually", "empty", "fill", "from", "iterate", "range", "single", "tabulate", "unfold")
+
+  // The methods of a collection that walk it with an iterator of its own.
+  private val Walks = Set(
+    "combinations",
+    "grouped",
+    "inits",
+    "keysIterator",
+    "linesIterator",
+    "permutations",
+    "reverseIterator",
+    "sliding",
+    "tails",
+    "valuesIterator"
+  )
+
+  // The methods of an iterator that give another over it.
+  private val Wrappers = Set(
+    "++",
+    "buffered",
+    "collect",
+    "concat",
+    "distinct",
+    "distinctBy",
+    "drop",
+    "dropWhile",
+    "filter",
+    "filterNot",
+    "flatMap",
+    "flatten",
+    "grouped",
+    "map",
+    "padTo",
+    "patch",
+    "scanLeft",
+    "slice",
+    "sliding",
+    "take",
+    "takeWhile",
+    "tapEach",
+    "withFilter",
+    "zip",
+    "zipAll",
+    "zipWithIndex"
+  )
+
+  // An iterator that reads another is new only where that one is, as consuming the one consumes the other.
+  private def iterates(tree: tpd.Tree, fresh: Symbol => Boolean)(using Context): Boolean = {
+    val Spine(function, nodes) = spine(tree)
+    val name                   = function.symbol.name.toString
+    def held(part: tpd.Tree)   = peel(part) match {
+      case reference: tpd.Ident if fresh(reference.symbol) => true
+      case other                                           => allocates(other, fresh)
+    }
+    selected(function).map(select => unconverted(select.qualifier)).exists { qualifier =>
+      val received = qualifier.tpe.widen
+      val source   =
+        if (Classes.derives(received, Iterators)) Wrappers(name) && held(qualifier)
+        else if (qualified(received.classSymbol) == Iterators) Factories(name)
+        else Walks(name) && qualified(function.symbol.owner).startsWith("scala.collection.")
+      source && nodes.collect { case application: tpd.Apply => application.args }.flatten.forall { argument =>
+        val value = lambda(argument).fold(argument)(_.rhs)
+        !consumed(value.tpe) || held(value)
+      }
+    }
+  }
+
+  // Whether reading a value of `tpe` may use it up.
+  private def consumed(tpe: Type)(using Context): Boolean =
+    Classes.derives(tpe.widenDealias, Iterators) ||
+      tpe.widenDealias.classSymbol == Classes.required("scala.collection.IterableOnce")
 
   private val Texts = Set("java.lang.String", "scala.collection.StringOps")
 
@@ -111,9 +189,9 @@ object Calls {
     method.exists && Texts(qualified(method.owner)) && method.info.finalResultType.widen.classSymbol == defn.ArrayClass
 
   // A buffer is configured and filled by chained calls on itself.
-  private def configures(function: tpd.Tree)(using Context): Boolean =
+  private def configures(function: tpd.Tree, fresh: Symbol => Boolean)(using Context): Boolean =
     selected(function).map(_.qualifier).exists(qualifier =>
-      Classes.derives(qualifier.tpe.widen, "java.nio.Buffer") && allocates(qualifier)
+      Classes.derives(qualifier.tpe.widen, "java.nio.Buffer") && allocates(qualifier, fresh)
     )
 
   /** What a call on `qualifier` acts on; `fresh` holds for the locals of the method that hold a value it allocated. */
@@ -123,7 +201,7 @@ object Calls {
       case Some(reference: tpd.Ident) if fresh(reference.symbol)            => Receiver.Fresh
       case Some(reference: tpd.Ident) if reference.symbol.is(Flags.Mutable) => Receiver.Other(None)
       case Some(reference: tpd.Ident)                                       => Receiver.Other(Some(reference.symbol))
-      case Some(allocation) if allocates(allocation)                        => Receiver.Fresh
+      case Some(allocation) if allocates(allocation, fresh)                 => Receiver.Fresh
       case Some(_)                                                          => Receiver.Other(None)
     }
 

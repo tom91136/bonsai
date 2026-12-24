@@ -87,6 +87,48 @@ class PuritySuite extends AnalysisSuite {
     )
   }
 
+  test("an iterator built and consumed within a method is no effect of it, one it was given or holds is") {
+    val walked = extract(Seq(
+      "Main.scala"   -> "object Main { def main(args: Array[String]): Unit = println(Walked) }",
+      "Walked.scala" ->
+        """object Walked {
+          |  private val shared = Iterator.from(0)
+          |  def chained(error: Throwable): List[Throwable] =
+          |    Iterator.iterate(Option(error))(_.flatMap(e => Option(e.getCause))).take(16).takeWhile(_.isDefined).flatten
+          |      .toList
+          |  def looped(x: Int): Int = { val it = Iterator(x, x); var n = 0; while (it.hasNext) n += it.next(); n }
+          |  def held(xs: List[Int]): Int = { val it = xs.iterator.filter(_ > 0); it.next() + it.next() }
+          |  def taken: List[Int] = { val it = Iterator.from(0); it.take(3).toList }
+          |  def summed(xs: List[Int]): Int = xs.iterator.map(_ + 1).zip(xs).map(_ + _).sum
+          |  def windows(xs: List[Int]): Int = xs.grouped(2).size + xs.sliding(2).map(_.sum).max
+          |  def passed(it: Iterator[Int]): Int = it.next()
+          |  def mappedGiven(it: Iterator[Int]): Int = it.map(_ + 1).sum
+          |  def zippedGiven(it: Iterator[Int]): Int = Iterator.from(0).zip(it).size
+          |  def joinedGiven(it: Iterator[Int]): Int = (Iterator(1) ++ it).sum
+          |  def flattenedShared(xs: List[Int]): Int = xs.iterator.flatMap(_ => shared).next()
+          |  def fromField: List[Int] = shared.take(2).toList
+          |  def first(all: List[Iterator[Int]]): Int = all.head.next()
+          |}""".stripMargin
+    ))
+    def pure(name: String) = walked.purity.verdicts.get(s"Walked.$name").contains(Purity.Verdict.Pure)
+    assertEquals(
+      Vector("chained", "looped", "held", "taken", "summed", "windows").filterNot(pure(_)),
+      Vector.empty[String]
+    )
+    assertEquals(
+      Vector(
+        "passed",
+        "mappedGiven",
+        "zippedGiven",
+        "joinedGiven",
+        "flattenedShared",
+        "fromField",
+        "first"
+      ).filter(pure(_)),
+      Vector.empty[String]
+    )
+  }
+
   test("a function stored in a mutable collection after it is built is not lost") {
     val stored = extract(Seq(
       "Main.scala"   -> "object Main { def main(args: Array[String]): Unit = println(Stored) }",

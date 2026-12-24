@@ -1960,7 +1960,9 @@ object Purity {
           val symbol = value.symbol
           if (symbol.exists && !symbol.owner.isClass && !symbol.is(Flags.Mutable)) locals(symbol) = value.rhs
           if (Calls.lambda(value.rhs).isEmpty) {
-            if (symbol.exists && !symbol.owner.isClass && !symbol.is(Flags.Mutable) && Calls.allocates(value.rhs))
+            if (
+              symbol.exists && !symbol.owner.isClass && !symbol.is(Flags.Mutable) && Calls.allocates(value.rhs, fresh)
+            )
               fresh += symbol
             traverse(value.rhs)
           }
