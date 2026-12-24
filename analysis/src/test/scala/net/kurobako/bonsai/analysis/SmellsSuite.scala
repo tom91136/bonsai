@@ -1778,12 +1778,6 @@ class SmellsSuite extends AnalysisSuite {
     assertFinding(found, "single-implementation", "lib.Codec has a single implementation, lib.Hex")
   }
 
-  private val JsStandIns =
-    """package scala.scalajs.js
-      |trait Any
-      |class Object extends Any
-      |class native extends scala.annotation.StaticAnnotation""".stripMargin
-
   test("Scala.js facades are not abstractions") {
     val found = findings(
       "Js.scala"      -> JsStandIns,

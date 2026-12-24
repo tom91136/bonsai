@@ -224,7 +224,7 @@ object Members {
             )
           else if (!member.inherited && running.forall(tests(_)))
             at(nodes, member, Finding.Rule.TestOnlyMember, s"${member.short} is reachable only from tests")
-              .filterNot(found => support(found.node.module))
+              .filterNot(found => support(found.node.module) || found.node.native)
           else
             Option.when(
               member.public && !member.overriding && !member.deferred && !member.inherited &&
@@ -340,7 +340,7 @@ object Members {
     }
     val moves = members.filter(member =>
       member.detachable && member.public && !member.test && !member.overriding &&
-        !member.inherited && live(member.node)
+        !member.inherited && live(member.node) && !nodes.get(member.node).exists(_.native)
     ).flatMap { member =>
       member.users.map(_.node).toVector match {
         case Vector(user)

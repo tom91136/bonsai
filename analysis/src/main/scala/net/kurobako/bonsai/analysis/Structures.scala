@@ -206,7 +206,7 @@ object Structures {
   // group holding an entry point or a type others name, which a package change would break, is not offered a move.
   private def packages(graph: Graph): Vector[Finding] = {
     val nodes          = graph.nodes
-    val files          = nodes.values.filterNot(_.test).groupBy(node => pkg(node.name, nodes))
+    val files          = nodes.values.filterNot(node => node.test || node.native).groupBy(node => pkg(node.name, nodes))
     val edgesByPackage = graph.edges.toVector.flatMap { (from, targets) =>
       nodes.get(from).collect { case node if !node.test => pkg(node.name, nodes) -> (from -> targets) }
     }.groupMap(_._1)(_._2)
@@ -427,7 +427,7 @@ object Structures {
     }
     def hostable(node: Node)(host: String) = nodes(host).module == node.module
     val alone = nodes.values.filter(_.outer.isEmpty).groupBy(_.source).values.view.map(_.toVector).collect {
-      case Vector(node) if !node.test && !node.exported => node
+      case Vector(node) if !node.test && !node.exported && !node.native => node
     }
     val moves = alone.toVector.sortBy(_.name).flatMap { node =>
       val by    = collapse(node.name, users.getOrElse(node.name, Vector.empty))

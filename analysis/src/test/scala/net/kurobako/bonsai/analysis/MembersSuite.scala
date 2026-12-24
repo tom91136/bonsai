@@ -1517,6 +1517,27 @@ class MembersSuite extends AnalysisSuite {
     assertEquals(lines, Set(Vector(10)))
   }
 
+  test("the members of a Scala.js native facade mirror its module, and are neither moved nor test-only") {
+    val found = findings(
+      Seq(
+        "Js.scala" -> JsStandIns,
+        entry("println(Worker().run + Pair().run)"),
+        "Tools.scala" ->
+          """import scala.scalajs.js
+            |@js.native object fs extends js.Object { def read: Int = ???; def close: Int = ??? }
+            |trait os
+            |@js.native object os extends js.Object { def arch: Int = ??? }
+            |object Tools { def helper: Int = 1; def probe: Int = 2; def shared: Int = 3 }
+            |class Worker { def run: Int = fs.read + os.arch + Tools.helper + Tools.shared }
+            |class Pair { def run: Int = Tools.shared }""".stripMargin
+      ),
+      Seq("ToolsCheck.scala" -> "class ToolsCheck { val value = Tools.probe + fs.close }")
+    )
+    assertFinding(found, "misplaced-member", "Tools.helper is used only by Worker")
+    assertFinding(found, "test-only-member", "Tools.probe is reachable only from tests")
+    assertNoFinding(found)(finding => finding.detail.startsWith("fs.") || finding.detail.startsWith("os."))
+  }
+
   test("members used only by tests are test-only") {
     assertFinding(
       findings(

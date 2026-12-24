@@ -51,7 +51,8 @@ case class Node(
     generated: Boolean,
     exported: Boolean,
     outer: Option[String],
-    suppressed: Set[String] = Set.empty
+    suppressed: Set[String] = Set.empty,
+    native: Boolean = false
 ) {
   def test: Boolean = scope == Output.Scope.Test
 }

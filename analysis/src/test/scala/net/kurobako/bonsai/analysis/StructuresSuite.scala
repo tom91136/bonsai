@@ -142,6 +142,23 @@ class StructuresSuite extends AnalysisSuite {
     "Z.scala" -> "package app\nclass Z { def x: X = X() }"
   )
 
+  test("Scala.js native facades mirror a JavaScript API, whose layout and nesting they keep") {
+    val natives = (core ++ ui).map((name, source) =>
+      s"facade/$name" -> source.replace("package app\nclass", "package facade\n@scala.scalajs.js.native class")
+    )
+    val found = findings(
+      core ++ ui ++ natives ++ Seq(
+        "Js.scala"     -> JsStandIns,
+        "Dirent.scala" -> "package node\n@scala.scalajs.js.native trait Dirent",
+        "Shape.scala"  -> "package node\ntrait Shape",
+        "Disk.scala"   -> "package node\nclass Disk { def entry: Dirent = ???\n  def shape: Shape = ??? }"
+      )
+    )
+    assertFinding(found, "package-split-candidate", "in app, 3 files (X.scala, Y.scala, Z.scala)")
+    assertFinding(found, "satellite-type", "Shape is 1 line in a file of its own, used only by Disk")
+    assertNoFinding(found)(finding => finding.detail.contains("facade") || finding.detail.startsWith("Dirent"))
+  }
+
   test("files of a package that depend on the rest, never the other way, can be a subpackage") {
     val split = findings(core ++ ui)
     assertEquals(

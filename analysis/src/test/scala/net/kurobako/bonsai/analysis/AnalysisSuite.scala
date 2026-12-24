@@ -250,6 +250,12 @@ trait AnalysisSuite extends FunSuite {
   )
 
   /** The pattern a build passes to mark `src/generated` as generated. */
+  protected val JsStandIns: String =
+    """package scala.scalajs.js
+      |trait Any
+      |class Object extends Any
+      |class native extends scala.annotation.StaticAnnotation""".stripMargin
+
   protected val GeneratedSources: Vector[String] = Vector("**/src/generated/**")
 
   protected def assertFinding(found: Vector[Finding], rule: String, fragments: String*)(using

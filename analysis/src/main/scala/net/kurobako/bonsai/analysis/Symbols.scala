@@ -32,9 +32,13 @@ private[analysis] object Symbols {
 
   // A Scala.js facade describes a JavaScript API, which Scala does not implement; the library may be off the classpath.
   def facade(cls: Symbol)(using Context): Boolean = {
-    val native = Classes.named("scala.scalajs.js.native")
-    val any    = Classes.named("scala.scalajs.js.Any")
-    native.exists && cls.hasAnnotation(native) || any.exists && cls.derivesFrom(any)
+    val any = Classes.named("scala.scalajs.js.Any")
+    native(cls) || any.exists && cls.derivesFrom(any)
+  }
+
+  private def native(symbol: Symbol)(using Context): Boolean = {
+    val annotation = Classes.named("scala.scalajs.js.native")
+    annotation.exists && symbol.hasAnnotation(annotation)
   }
 
   def facadeFactory(method: Symbol)(using Context): Boolean = method.owner.is(Flags.Module) && {
@@ -297,6 +301,9 @@ private[analysis] class Symbols(
               Generated.Annotations(annotation.symbol.fullName.toString)
             ) ||
             outer.exists(nodes.get(_).exists(_.generated))
+          val js = (symbol :: List(symbol.sourceModule, symbol.companionModule).filter(_.exists)).exists(
+            Symbols.native(_)
+          ) || outer.exists(nodes.get(_).exists(_.native))
           val entry =
             Node(
               name,
@@ -307,7 +314,8 @@ private[analysis] class Symbols(
               isGenerated,
               exported,
               outer,
-              suppressions(symbol)
+              suppressions(symbol),
+              js
             )
           // Inline expansion summons givens after pickling, so a given lives whenever its owner does.
           val instance = symbol.is(Flags.Given) || symbol.is(Flags.ModuleClass) && symbol.sourceModule.is(Flags.Given)
