@@ -61,7 +61,8 @@ object Extraction {
       timeUnits: TimeUnits.Model = TimeUnits.Model.empty,
       typeTests: TypeTests.Model = TypeTests.Model.empty,
       repetitions: Repetitions.Model = Repetitions.Model.empty,
-      restricted: PackagePrivate.Model = PackagePrivate.Model.empty
+      restricted: PackagePrivate.Model = PackagePrivate.Model.empty,
+      orphans: Vector[OrphanGivens.Instance] = Vector.empty
   )
 
   private[analysis] case class Settings(
@@ -365,7 +366,9 @@ object Extraction {
         concluded.flatMap(_.problems)
       val notes = head.notes ++ errors ++ twinRuns.flatMap(_.notes) ++
         groupRuns.zip(concluded).flatMap { case ((_, _, found), closed) => found ++ closed.notes }
-      val graph = JavaConversion.merge(head.graph, java)
+      val graph   = JavaConversion.merge(head.graph, java)
+      val asJvm   = jvmTwin(manifest)
+      val orphans = OrphanGivens.movable(readers.flatMap(_.orphans).map(_.twinned(asJvm)), manifest)
       // A platform twin replaces some sources with its own of the same name, so the types in them cannot move.
       val twinned = manifest.sources.filter(source => manifest.platforms(source.module)).groupMap(_.module)(_.path)
         .values.map(paths => (paths.toSet, paths.map(_.getFileName).toSet)).toVector
@@ -502,7 +505,8 @@ object Extraction {
           joined(head.typeTests, _.typeTests, _.joined(_), _.excluding(_)),
           joined(head.repetitions, _.repetitions, _.joined(_)),
           readers.map(_.restricted).foldLeft(PackagePrivate.Model.empty)(_.joined(_))
-            .twinned(jvmTwin(manifest)).calledFromJava(java.callers, java.edges, java.bodies, graph.nodes)
+            .twinned(asJvm).calledFromJava(java.callers, java.edges, java.bodies, graph.nodes),
+          orphans
         ))
       }
     }

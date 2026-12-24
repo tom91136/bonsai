@@ -3,8 +3,8 @@ package net.kurobako.bonsai.scalafix
 import scala.meta.*
 import scalafix.v1.*
 
-/** Public givens defined where the implicit scope cannot find them, givens of types too common to mean one thing, and
-  * implicit conversions outside the companions they convert between. Private givens never leave their owner.
+/** Public givens of types too common to mean one thing, and implicit conversions outside the companions they convert
+  * between. Private givens never leave their owner.
   */
 class GivenPlacement extends SemanticRule("GivenPlacement") {
   private val ambient = Set(
@@ -52,13 +52,6 @@ class GivenPlacement extends SemanticRule("GivenPlacement") {
       )
     else if (constructor.value == "scala/Conversion#" && !companions.contains(owner))
       lint("conversion-placement", "define implicit conversions in a companion of the types they convert", tree.pos)
-    else if (arguments.nonEmpty && !companions.contains(owner))
-      lint(
-        "orphan-given",
-        "an instance outside the companions of its types must be imported and may differ between call sites; " +
-          "for types the project does not own, suppress with `// scalafix:ok GivenPlacement`",
-        tree.pos
-      )
     else Patch.empty
   }.asPatch
 

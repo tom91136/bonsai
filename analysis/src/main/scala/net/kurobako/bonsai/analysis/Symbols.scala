@@ -1,5 +1,6 @@
 package net.kurobako.bonsai.analysis
 
+import dotty.tools.dotc.CompilationUnit
 import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.ast.tpd.TreeOps
 import dotty.tools.dotc.core.Annotations.Annotation
@@ -344,6 +345,18 @@ private class Symbols(
       if (canonical.isAllOf(Flags.EnumCase)) node(canonical.owner) else canonical
     } else node(symbol.owner)
 
+  def located(unit: CompilationUnit)(using Context): Option[(Output, String)] =
+    first(unit.tpdTree).flatMap(symbol => output(symbol).map(_ -> sourcePath(symbol)))
+
+  private def first(tree: tpd.Tree)(using Context): Option[Symbol] = tree match {
+    case tpd.PackageDef(_, statements) => statements.view.flatMap(first(_)).headOption
+    case definition: tpd.MemberDef     => Some(definition.symbol)
+    case _                             => None
+  }
+
+  def declaration(symbol: Symbol, name: String, file: String)(using Context): Option[Declared] =
+    key(symbol).map(node => Declared(node, name, file, lineOf(symbol), suppressions(symbol)))
+
   private val outputsOf = mutable.HashMap.empty[String, Option[Output]]
 
   def output(symbol: Symbol)(using Context): Option[Output] =
@@ -358,7 +371,7 @@ private class Symbols(
     Iterator.iterate(Option(Path.of(file).toAbsolutePath.normalize))(_.flatMap(path => Option(path.getParent)))
       .takeWhile(_.isDefined).flatten.flatMap(rooted.get(_)).minByOption(_._1).map(_._2)
 
-  def sourcePath(symbol: Symbol)(using Context): String =
+  private def sourcePath(symbol: Symbol)(using Context): String =
     if (symbol.source.exists) symbol.source.path
     else Option(symbol.compilationUnitInfo).flatMap(_.tastyInfo).flatMap(_.attributes.sourceFile).getOrElse("")
 

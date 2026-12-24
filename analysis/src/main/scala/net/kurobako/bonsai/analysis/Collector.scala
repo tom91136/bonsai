@@ -111,7 +111,8 @@ private object Collector {
       timeUnits: TimeUnits.Model = TimeUnits.Model.empty,
       typeTests: TypeTests.Model = TypeTests.Model.empty,
       repetitions: Repetitions.Model = Repetitions.Model.empty,
-      restricted: PackagePrivate.Model = PackagePrivate.Model.empty
+      restricted: PackagePrivate.Model = PackagePrivate.Model.empty,
+      orphans: Vector[OrphanGivens.Instance] = Vector.empty
   ) {
 
     /** The file and line the node of the given name is declared at. */
@@ -239,6 +240,7 @@ private class Collector(
   private val enumerating = CaseArguments(symbols, callSites)
   private val timing      = TimeFields(symbols, callSites)
   private val restricting = PackagePrivateObserver(symbols)
+  private val orphaning   = OrphanGivenObserver(symbols)
   import symbols.*
 
   private val products       = mutable.Map.empty[Symbol, Algebra.Product]
@@ -334,6 +336,7 @@ private class Collector(
         repetitions.observe(unit.tpdTree)
         repeatedModels += repetitions.model
         restricting.observe(unit)
+        orphaning.observe(unit)
         placing.traverse(unit.tpdTree)
       } catch { case NonFatal(error) => failed(s"${lines.path(unit.source.path)} could not be analysed", error) }
     }
@@ -509,7 +512,8 @@ private class Collector(
     timing.model,
     typeTestModels.foldLeft(TypeTests.Model.empty)(_.joined(_)),
     repeatedModels.foldLeft(Repetitions.Model.empty)(_.joined(_)),
-    restricting.model
+    restricting.model,
+    orphaning.model
   )
 
   /** The nodes with an edge to each node, with those of the runs this collector absorbed. */

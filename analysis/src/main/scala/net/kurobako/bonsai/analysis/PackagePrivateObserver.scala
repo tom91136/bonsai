@@ -21,15 +21,7 @@ private class PackagePrivateObserver(symbols: Symbols) {
   def model: PackagePrivate.Model = PackagePrivate.Model(declarations.toVector, references.toSet)
 
   def observe(unit: CompilationUnit)(using Context): Unit =
-    first(unit.tpdTree).foreach(symbol =>
-      symbols.output(symbol).foreach(output => Walk(output, symbols.sourcePath(symbol)).traverse(unit.tpdTree))
-    )
-
-  private def first(tree: tpd.Tree)(using Context): Option[Symbol] = tree match {
-    case tpd.PackageDef(_, statements) => statements.view.flatMap(first(_)).headOption
-    case definition: tpd.MemberDef     => Some(definition.symbol)
-    case _                             => None
-  }
+    symbols.located(unit).foreach((output, file) => Walk(output, file).traverse(unit.tpdTree))
 
   // The compiler records a plain `private` of a top-level definition as private to its package, so only the source
   // tells it from the written qualifier.
@@ -107,18 +99,14 @@ private class PackagePrivateObserver(symbols: Symbols) {
         restricted(symbol) && !symbol.isOneOf(Flags.Synthetic | Flags.Artifact | Flags.Exported) && !symbol.isSetter &&
         !(symbol.is(Flags.Module) && symbol.isTerm) && !(symbol.is(Flags.Param) && !symbol.is(Flags.ParamAccessor)) &&
         qualified(definition)
-      ) symbols.key(symbol).foreach { node =>
+      ) symbols.declaration(symbol, shown(symbol), file).foreach { declared =>
         declarations += PackagePrivate.Declaration(
           keyed(symbol),
-          node,
-          shown(symbol),
+          declared,
           symbol.privateWithin.fullName.toString,
           output.module,
-          file,
-          symbols.lineOf(symbol),
           if (symbol.isClass || symbol.isType) Vector.empty
-          else (Keys.of(symbol) ++ Option.when(symbol.is(Flags.Mutable))(symbol.setter).flatMap(Keys.of(_))).toVector,
-          symbols.suppressions(symbol)
+          else (Keys.of(symbol) ++ Option.when(symbol.is(Flags.Mutable))(symbol.setter).flatMap(Keys.of(_))).toVector
         ): Unit
       }
     }

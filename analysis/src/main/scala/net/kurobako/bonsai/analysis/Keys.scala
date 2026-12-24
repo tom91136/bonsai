@@ -105,7 +105,7 @@ private object Keys {
     }
   }
 
-  private[analysis] def binary(cls: Symbol)(using Context): String = {
+  def binary(cls: Symbol)(using Context): String = {
     val owner = cls.owner
     val name  = NameTransformer.encode(cls.name.toString)
     if (owner.is(Flags.Package)) { if (owner.isEffectiveRoot) name else s"${binary(owner)}.$name" }

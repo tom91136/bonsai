@@ -84,6 +84,7 @@ object Finding {
     val ComplementCount: Rule         = rule("complement-count")
     val WeakerAccess: Rule            = rule("weaker-access")
     val PackagePrivate: Rule          = rule("package-private", fatal = true)
+    val OrphanGiven: Rule             = rule("orphan-given", fatal = true)
     val VarCouldBeVal: Rule           = rule("var-could-be-val", fatal = true)
     val UnstableEquality: Rule        = rule("unstable-equality", fatal = true)
     val RegistryDrift: Rule           = rule("registry-drift")

@@ -105,7 +105,8 @@ object Report {
       () => Validators.findings(result.designs, result.purity, nodes),
       () => JavaLints.findings(result.lints, nodes),
       () => Nesting.findings(result.nesting, nesting),
-      () => PackagePrivate.findings(result.restricted, nodes, tiers)
+      () => PackagePrivate.findings(result.restricted, nodes, tiers),
+      () => OrphanGivens.findings(result.orphans, nodes)
     )
     parallel.map(rules)(_()).flatten
   }

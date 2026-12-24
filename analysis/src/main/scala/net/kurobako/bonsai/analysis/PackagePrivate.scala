@@ -8,17 +8,7 @@ object PackagePrivate {
 
   private val Message = "use plain private, no modifier, or a private namespace instead of package-qualified private"
 
-  case class Declaration(
-      key: String,
-      node: String,
-      name: String,
-      qualifier: String,
-      module: String,
-      file: String,
-      line: Int,
-      calls: Vector[String],
-      suppressed: Set[String]
-  )
+  case class Declaration(key: String, at: Declared, qualifier: String, module: String, calls: Vector[String])
 
   case class Reference(key: String, module: String, scope: Output.Scope, file: String)
 
@@ -64,21 +54,12 @@ object PackagePrivate {
   def findings(model: Model, nodes: Map[String, Node], tiers: Set[String]): Vector[Finding] = {
     val uses                                = model.references.groupBy(_.key)
     def onlyTests(declaration: Declaration) = {
-      val outside = uses.getOrElse(declaration.key, Set.empty).filter(_.file != declaration.file)
+      val outside = uses.getOrElse(declaration.key, Set.empty).filter(_.file != declaration.at.file)
       outside.nonEmpty &&
       outside.forall(use => use.scope == Output.Scope.Test && use.module == declaration.module)
     }
-    model.declarations.distinctBy(declaration => (declaration.file, declaration.line, declaration.name))
-      .filterNot(declaration => tiers(declaration.qualifier) || onlyTests(declaration))
-      .flatMap(declaration =>
-        nodes.get(declaration.node).map(node =>
-          Finding(
-            Finding.Rule.PackagePrivate,
-            node.copy(line = declaration.line),
-            s"${declaration.name}: $Message",
-            suppressed = declaration.suppressed
-          )
-        )
-      )
+    val reported =
+      model.declarations.filterNot(declaration => tiers(declaration.qualifier) || onlyTests(declaration))
+    Declared.findings(Finding.Rule.PackagePrivate, Message, reported.map(_.at), nodes)
   }
 }

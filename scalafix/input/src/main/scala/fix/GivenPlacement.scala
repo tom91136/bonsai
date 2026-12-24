@@ -12,16 +12,13 @@ object GivenPlacement {
   }
 
   object Instances {
-    given Ordering[Celsius]           = Ordering.by(-_.value)          /* assert: GivenPlacement.orphan-given
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-an instance outside the companions of its types must be imported and may differ between call sites; for types the project does not own, suppress with `// scalafix:ok GivenPlacement`
-*/
+    given Ordering[Celsius]           = Ordering.by(-_.value)
     given Int                         = 42                             // assert: GivenPlacement.ambient-given
     given Conversion[String, Celsius] = text => Celsius(text.toDouble) // assert: GivenPlacement.conversion-placement
   }
 
   object Bodies {
-    given Ordering[Kelvin] with { // assert: GivenPlacement.orphan-given
+    given Ordering[Kelvin] with {
       def compare(left: Kelvin, right: Kelvin): Int = left.value.compare(right.value)
     }
     given Conversion[String, Kelvin] with { // assert: GivenPlacement.conversion-placement
@@ -42,7 +39,7 @@ an instance outside the companions of its types must be imported and may differ 
     val derived: SqliteType[Text] = summon[SqliteType[Text]]
   }
   object Elsewhere {
-    given [A <: TextColumn]: SqliteType[A] = SqliteType[A]() // assert: GivenPlacement.orphan-given
+    given [A <: TextColumn]: SqliteType[A] = SqliteType[A]()
   }
 
   object Internal {

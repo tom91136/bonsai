@@ -83,7 +83,8 @@ class CLISuite extends FunSuite {
       "purity-regression",
       "effect-policy",
       "unstable-equality",
-      "package-private"
+      "package-private",
+      "orphan-given"
     ) ++ LintId.chains
     assertEquals(
       CLI.parse(List("--mode", "strict", "--error", "complexity")).map(_.failing),
