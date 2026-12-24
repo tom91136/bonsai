@@ -1262,7 +1262,8 @@ private class Loops(
     val (head, lists) = unapplied(application)
     val method        = head.symbol
     for {
-      definition    <- recursive.get(method).filterNot(_ => method.isConstructor)
+      definition <-
+        recursive.get(method).filter(found => !method.isConstructor && searches(found.rhs, method))
       (variants, _) <- recursion(definition)
       parameters = Calls.termClauses(method)
       if parameters.map(_.size) == lists.map(_.size)
@@ -1279,6 +1280,74 @@ private class Loops(
       s"${method.name} walks ${Trees.text(root)} on every iteration; build an index of it first",
       application.srcPos
     )
+  }
+
+  // Members whose result is one of the results they are given or hold, or a union or disjunction of them.
+  private val Unions = Set(
+    "||",
+    "|",
+    "exists",
+    "find",
+    "collect",
+    "collectFirst",
+    "map",
+    "flatMap",
+    "flatten",
+    "++",
+    ":::",
+    "::",
+    "+:",
+    ":+",
+    "concat",
+    "union",
+    "orElse",
+    "getOrElse",
+    "headOption",
+    "lastOption",
+    "isDefined",
+    "nonEmpty",
+    "view",
+    "iterator",
+    "distinct",
+    "toList",
+    "toSeq",
+    "toSet",
+    "toVector"
+  )
+
+  // Whether the results of the calls of `method` in `tree` are only united, as a search unites them, which an index of
+  // the structure can answer. Evaluating a predicate tree, which `&&`, `forall` or `!` combine, has to walk it.
+  private def searches(tree: tpd.Tree, method: Symbol)(using Context): Boolean = {
+    def recurs(part: tpd.Tree) = references(part, method)
+    def search(part: tpd.Tree) = searches(part, method)
+    !recurs(tree) || Calls.lambda(tree).map(closure => search(closure.rhs)).getOrElse(Calls.unconverted(tree) match {
+      case tpd.Block(statements, expression) => !statements.exists(recurs) && search(expression)
+      case tpd.If(condition, left, right)    => !recurs(condition) && search(left) && search(right)
+      case tpd.Match(selector, cases)        =>
+        !recurs(selector) && cases.forall(clause => !recurs(clause.guard) && search(clause.body))
+      case tpd.SeqLiteral(elements, _) => elements.forall(search(_))
+      case application: tpd.Apply      =>
+        val (head, lists) = unapplied(application)
+        val arguments     = lists.flatten
+        if (head.symbol == method) !arguments.exists(recurs)
+        else
+          head match {
+            case tpd.Select(receiver, name) =>
+              Unions(name.toString) && search(receiver) && arguments.forall(search(_)) &&
+              !(recurs(receiver) && arguments.exists(negates(_)))
+            case _ => false
+          }
+      case tpd.TypeApply(function, _)          => search(function)
+      case select @ tpd.Select(receiver, name) =>
+        select.symbol == method || Unions(name.toString) && search(receiver)
+      case reference => reference.symbol == method
+    })
+  }
+
+  private def negates(tree: tpd.Tree)(using Context): Boolean = tree.existsSubTree {
+    case tpd.Select(_, name)  => name.toString == "unary_!" || name.toString == "!="
+    case tpd.Literal(literal) => literal.value == false
+    case _                    => false
   }
 
   // Whether a value of the type is a single thing to look up by, rather than a collection, a function or a structure.

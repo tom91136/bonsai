@@ -281,6 +281,69 @@ class LoopsSuite extends FunSuite {
     )
   }
 
+  test("evaluating a predicate tree per element needs the walk, searching a tree does not") {
+    val found = warnings(
+      """enum C {
+        |  case Leaf(n: String)
+        |  case All(xs: List[C])
+        |  case Both(left: C, right: C)
+        |  case Not(inner: C)
+        |}
+        |object Lints {
+        |  def matches(wanted: C, n: String): Boolean = wanted match {
+        |    case C.Leaf(x)           => x == n
+        |    case C.All(xs)           => xs.forall(matches(_, n))
+        |    case C.Both(left, right) => matches(left, n) && matches(right, n)
+        |    case C.Not(inner)        => !matches(inner, n)
+        |  }
+        |  def none(wanted: C, n: String): Boolean = wanted match {
+        |    case C.Leaf(x)           => x != n
+        |    case C.All(xs)           => !xs.exists(x => !none(x, n))
+        |    case C.Both(left, right) => !(!none(left, n) || !none(right, n))
+        |    case C.Not(inner)        => none(inner, n) == false
+        |  }
+        |  def negated(wanted: C, n: String): Boolean = wanted match {
+        |    case C.Leaf(x)           => x == n
+        |    case C.All(xs)           => xs.map(negated(_, n)).exists(!_)
+        |    case C.Both(left, right) => if (negated(left, n)) negated(right, n) else false
+        |    case C.Not(inner)        => negated(inner, n)
+        |  }
+        |  def holds(tree: C, n: String): Boolean = tree match {
+        |    case C.Leaf(x)           => x == n
+        |    case C.All(xs)           => xs.exists(holds(_, n))
+        |    case C.Both(left, right) => holds(left, n) || holds(right, n)
+        |    case C.Not(inner)        => holds(inner, n)
+        |  }
+        |  def paths(tree: C, n: String): List[C] = tree match {
+        |    case C.Leaf(x)           => if (x == n) List(tree) else Nil
+        |    case C.All(xs)           => xs.flatMap(paths(_, n))
+        |    case C.Both(left, right) => paths(left, n) ++ paths(right, n)
+        |    case C.Not(inner)        => tree :: paths(inner, n)
+        |  }
+        |  def first(tree: C, n: String): Option[C] = tree match {
+        |    case C.Leaf(x)           => Option.when(x == n)(tree)
+        |    case C.All(xs)           => xs.map(first(_, n)).find(_.isDefined).flatten
+        |    case C.Both(left, right) => first(left, n).orElse(first(right, n))
+        |    case C.Not(inner)        => xs(inner).view.flatMap(first(_, n)).headOption
+        |  }
+        |  def xs(tree: C): List[C] = List(tree)
+        |  def all(wanted: C, names: Vector[String]): Vector[Boolean] = names.filter(matches(wanted, _)).map(none(wanted, _))
+        |  def other(wanted: C, names: Vector[String]): Vector[Boolean] = names.map(negated(wanted, _))
+        |  def searched(tree: C, names: Vector[String]): Vector[String] = names.filter(holds(tree, _))
+        |  def listed(tree: C, names: Vector[String]): Vector[List[C]] = names.map(paths(tree, _))
+        |  def located(tree: C, names: Vector[String]): Vector[Option[C]] = names.map(first(tree, _))
+        |}""".stripMargin
+    )
+    assertEquals(
+      tagged(found, "linear-in-loop").filter(_.contains("walks")),
+      List(
+        "first walks tree on every iteration",
+        "holds walks tree on every iteration",
+        "paths walks tree on every iteration"
+      )
+    )
+  }
+
   test("a call that descends a chain of wrappers for a value of the loop reads constant-time data") {
     val found = warnings(
       """sealed trait Source
