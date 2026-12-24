@@ -4409,7 +4409,7 @@ class LintSuite extends FunSuite {
         |  }
         |}""".stripMargin
     val found = tagged(warnings(source), "mutable-collection")
-    assertEquals(found.size, 7, found.mkString("\n"))
+    assertEquals(found.size, 6, found.mkString("\n"))
     assert(found.contains("mutable.Map is a mutable collection"), found.mkString("\n"))
     assert(found.contains("java.util.ArrayList is a mutable collection"), found.mkString("\n"))
     assert(found.contains("mutable.Buffer is a mutable collection"), found.mkString("\n"))
@@ -4431,6 +4431,35 @@ class LintSuite extends FunSuite {
         |  def hex(bytes: Array[Byte]): String = bytes.map(byte => f"$byte%02x").mkString
         |}""".stripMargin
     assertEquals(tagged(warnings(source), "mutable-collection"), Nil)
+  }
+
+  test("library accessors of mutable collections and concurrent collections are not reported, creations are") {
+    val found = tagged(
+      warnings(
+        """import scala.collection.mutable
+          |import scala.jdk.CollectionConverters.*
+          |object Lints {
+          |  def library(list: java.util.List[Int], exchange: com.sun.net.httpserver.HttpExchange): Int = {
+          |    sys.props.get("a")
+          |    System.getProperties
+          |    exchange.getRequestHeaders.size + list.asScala.size
+          |  }
+          |  def concurrent(): Int = {
+          |    val queue                                                    = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+          |    val map: java.util.concurrent.ConcurrentHashMap[Int, String] = null
+          |    queue.size
+          |  }
+          |  def created(xs: List[Int]): Int =
+          |    mutable.Buffer(1).size + mutable.Map.empty[Int, Int].size + xs.toBuffer.size +
+          |      new java.util.ArrayList[Int]().size + java.util.HashMap.newHashMap[Int, Int](1).size
+          |}""".stripMargin
+      ),
+      "mutable-collection"
+    )
+    assertEquals(
+      found.map(_.takeWhile(_ != ' ')),
+      List("java.util.ArrayList", "java.util.HashMap", "mutable.Buffer", "mutable.Buffer", "mutable.Map")
+    )
   }
 
   test("a written mutable type and the creation of its right-hand side give one warning") {
