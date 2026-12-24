@@ -3274,6 +3274,68 @@ class LintSuite extends FunSuite {
     assertEquals(tagged(found, "regex-in-def"), List("\"a+\".r compiles the pattern on every call"))
   }
 
+  test("the guard of a for-comprehension sees what its body changes") {
+    val found = tagged(
+      warnings(
+        """object Lints {
+          |  def guarded(kinds: Vector[Int], pages: Vector[Int]): Set[Int] = {
+          |    var found = Set.empty[Int]
+          |    for (page <- pages if kinds.exists(kind => !found.contains(kind))) found += page
+          |    found
+          |  }
+          |  def paired(kinds: Vector[Int], pages: Vector[(Int, Int)]): Set[Int] = {
+          |    var found = Set.empty[Int]
+          |    for ((page, _) <- pages if kinds.exists(kind => !found.contains(kind)) && page > 0) found += page
+          |    found
+          |  }
+          |  def fixed(kinds: Vector[Int], pages: Vector[Int]): Set[Int] = {
+          |    var found = Set.empty[Int]
+          |    for (page <- pages if kinds.exists(kind => kind > 0)) found += page
+          |    found
+          |  }
+          |}""".stripMargin
+      ),
+      "invariant-in-loop"
+    )
+    assertEquals(found, List("kinds.exists(kind => kind > 0) does not depend on the loop"))
+  }
+
+  test("a value a kept closure changes is not invariant in a loop that may run it") {
+    val code = """import scala.collection.mutable
+                 |final class Field(onText: String => Unit) { def fire(text: String): Unit = onText(text) }
+                 |object Journal {
+                 |  val names: Vector[String] = Vector("a")
+                 |  def add(name: String): Unit = ()
+                 |}
+                 |object Lints {
+                 |  def observed(states: Vector[String]): Unit = {
+                 |    val seen  = mutable.ArrayBuffer.empty[String]
+                 |    val field = new Field(text => { seen += text; () })
+                 |    for (state <- states) {
+                 |      field.fire(state)
+                 |      assert(seen.toList == Nil, state)
+                 |    }
+                 |  }
+                 |  def filled(states: Vector[String]): Unit = {
+                 |    val seen = mutable.ArrayBuffer.empty[String]
+                 |    seen ++= states
+                 |    for (state <- states) assert(seen.toList == Nil, state)
+                 |  }
+                 |  def journalled(states: Vector[String]): Unit = {
+                 |    val field = new Field(text => Journal.add(text))
+                 |    for (state <- states) {
+                 |      field.fire(state)
+                 |      assert(Journal.names.toList == Nil, state)
+                 |    }
+                 |  }
+                 |}""".stripMargin
+    val reported = Compilations.run(Seq("Lints.scala" -> code), Nil) { (result, _) =>
+      assertEquals(result.allErrors.map(_.message).toList, Nil)
+      result.allWarnings.toList.filter(_.message.endsWith("[bonsai:invariant-in-loop]")).map(_.pos.line + 1).sorted
+    }
+    assertEquals(reported, List(19, 25))
+  }
+
   test("tuples of literals and stable references inside a loop are not reported as invariant") {
     val safe =
       """object Weights {

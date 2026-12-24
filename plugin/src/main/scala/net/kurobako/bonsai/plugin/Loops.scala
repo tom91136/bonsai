@@ -120,6 +120,7 @@ private class Loops(
 
   def run(tree: tpd.Tree): Unit = {
     Callers().traverse(tree)
+    written ++= keptWrites(tree)
     traverse(tree)
     memberships.report()
   }
@@ -188,6 +189,8 @@ private class Loops(
         if traversal(function) ||
           arguments.indices.exists(index => closure(arguments(index)) && inlined(application, index)) =>
       visit(application)
+      // the guard of a for-comprehension runs between the iterations of its body
+      if (filtered(function)) written ++= arguments.flatMap(writes(_))
       traverse(function)
       arguments.zipWithIndex.foreach { (argument, index) =>
         if (closure(argument) && (traversal(function) || inlined(application, index))) {
@@ -631,6 +634,28 @@ private class Loops(
       )
     case _ => ()
   }
+
+  // What closures change outside themselves, when the call taking one may keep it and run it during any later loop.
+  private def keptWrites(tree: tpd.Tree)(using Context): List[Symbol] = tree.filterSubTrees {
+    case tpd.Apply(function, _) => !traversal(function) && !Trees.eager(function)
+    case _                      => false
+  }.flatMap {
+    case tpd.Apply(_, arguments) =>
+      arguments.flatMap(argument => Calls.lambda(argument)).flatMap { closure =>
+        val own = Loops.defined(closure).toSet
+        // calling `add` or `set` on an object is no change to what the object names
+        writes(closure.rhs).filterNot(symbol => own(symbol) || symbol.isOneOf(Flags.Module | Flags.Package))
+      }
+    case _ => Nil
+  }
+
+  private def filtered(function: tpd.Tree)(using Context): Boolean =
+    Calls.selected(function).exists(select =>
+      Calls.peelInlined(select.qualifier) match {
+        case tpd.Apply(filter, _) => Calls.selected(filter).exists(_.name.toString == "withFilter")
+        case _                    => false
+      }
+    )
 
   // The variables a tree assigns, and the receivers of the updates it makes, through the methods it reaches.
   private def writes(tree: tpd.Tree)(using Context): List[Symbol] = {
