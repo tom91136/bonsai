@@ -114,6 +114,27 @@ object UnshadowedNew {
   def Other(raw: String): Link = make(raw)
 }
 
+class Depot(val bays: Int)
+object Depot {
+  val Single: Int = 1
+}
+class Lantern(val watts: Int)
+
+object NestedProxies {
+  private class Courier(val id: Int)
+  private class Depot(val id: Int)
+  private class Lantern(val id: Int)
+  def courier: Int = new Courier(1).id
+  def depot: Int   = new Depot(1).id
+  def lantern: Int = new Lantern(1).id // assert: BannedSyntax.explicit-new
+}
+
+object NestedObjects {
+  object Lantern
+  val bright = new _root_.fix.Lantern(60) // assert: BannedSyntax.explicit-new
+  val dim    = new Lantern(5)
+}
+
 object ArrayAllocations {
   val sized: Array[Long]                = new Array[Long](4) // assert: BannedSyntax.explicit-new-array
   val ofDim: Array[Long]                = Array.ofDim[Long](4)

@@ -1,5 +1,6 @@
 package net.kurobako.bonsai.scalafix
 
+import metaconfig.Configured
 import scala.meta.*
 import scala.meta.tokens.Token
 import scalafix.v1.*
@@ -9,7 +10,14 @@ private object BannedSyntax {
 }
 
 /** Syntax and member bans. Allocation exemptions read the symbol information of the constructed type. */
-class BannedSyntax extends SemanticRule("BannedSyntax") {
+class BannedSyntax private (classpath: CompileClasspath) extends SemanticRule("BannedSyntax") {
+  def this() = this(CompileClasspath(Nil))
+
+  override def withConfiguration(config: Configuration): Configured[Rule] =
+    Configured.Ok(BannedSyntax(CompileClasspath(config.scalacClasspath)))
+
+  override def afterComplete(): Unit = classpath.close()
+
   private val messages = Map(
     "explicit-new"       -> "use Scala 3 creator application syntax instead of explicit new",
     "explicit-new-array" -> "use Array.ofDim[T](n)",
@@ -77,6 +85,25 @@ class BannedSyntax extends SemanticRule("BannedSyntax") {
     )
   )
 
+  private def reachesAnother(term: Term.New, created: Symbol, companion: Symbol)(using SemanticDocument): Boolean =
+    named(term).exists { name =>
+      val scopes                      = ancestry.ancestors(term)
+      def packaged(pkg: Pkg): Boolean = {
+        val path = (pkg :: ancestry.ancestors(pkg)).reverse.collect { case outer: Pkg => outer }
+          .flatMap(outer => PackageNaming.segments(outer.ref)).map(_ + "/").mkString
+        classpath.defines(s"$path$name$$") && Symbol(s"$path$name.") != companion
+      }
+      scopes.view.flatMap(scope => scope :: scope.children).collectFirst {
+        case module: Defn.Object if module.name.value == name => module.name.symbol != companion
+        case cls: Defn.Class if cls.name.value == name && definitions.has[Mod.Case](cls.mods) =>
+          cls.name.symbol != created
+        case enumeration: Defn.Enum if enumeration.name.value == name => enumeration.name.symbol != created
+      }.getOrElse(scopes.exists {
+        case pkg: Pkg => packaged(pkg)
+        case _        => false
+      })
+    }
+
   // A case class's synthetic apply takes the constructor's arguments, so outside its companion creator application
   // reaches the same code, while inside a companion with a custom apply only new reaches the constructor.
   private def constructs(term: Term.New)(using SemanticDocument): Boolean = {
@@ -86,7 +113,7 @@ class BannedSyntax extends SemanticRule("BannedSyntax") {
       case owner: Defn.Object => owner.name.symbol == companion
       case _                  => false
     }
-    shadowed(term) || reachable && definesApply(companion)
+    shadowed(term) || reachesAnother(term, created, companion) || reachable && definesApply(companion)
   }
 
   private def arrayAllocation(term: Term.New): Boolean = term.init.tpe match {
