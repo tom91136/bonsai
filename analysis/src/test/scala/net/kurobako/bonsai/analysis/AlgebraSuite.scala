@@ -199,6 +199,24 @@ class AlgebraSuite extends AnalysisSuite {
     assertNoFinding(found)(_.rule == Finding.Rule.DuplicateShape)
   }
 
+  test("duplicate-shape compares only types of the same module, as the layers of two keep their own") {
+    val result = extract(
+      Seq(
+        "Api.scala"   -> "case class StepView(id: String, n: Long)\ncase class StepCard(id: String, n: Long)",
+        "Store.scala" ->
+          "case class StepState(id: String, n: Long)\ncase class Wide(a: Long, b: Long, c: Long, d: Long, e: Long)",
+        "Wire.scala" -> "case class Frame(v: Long, w: Long, x: Long, y: Long, z: Long)"
+      )
+    )
+    val server = Set("StepState", "Wide")
+    val nodes  = result.graph.nodes.map((key, node) => key -> (if (server(key)) node.copy(module = "server") else node))
+    val found  = Algebra.findings(result.algebra, nodes).filter(_.rule == Finding.Rule.DuplicateShape)
+    assertEquals(
+      found.map(_.detail.takeWhile(_ != ';')),
+      Vector("2 types with the same field names of shape Long*String: StepCard, StepView")
+    )
+  }
+
   test("duplicate-shape is silent for private types in independent modules") {
     val result = extract(
       main = Seq(

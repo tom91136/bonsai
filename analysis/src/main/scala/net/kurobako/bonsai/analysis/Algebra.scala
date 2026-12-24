@@ -264,21 +264,13 @@ object Algebra {
       if (first.length > 1 && first.forall(c => c.isLower || c == '_')) Some(first) else None
     }
 
-    def moduleOf(product: Product): (Option[String], Option[String]) =
-      (nodes.get(product.node).map(_.module), topPackage(product.name))
-
     def compatibleGroups(group: Vector[Product]): Vector[Vector[Product]] = {
       val isAllPublic = group.forall(_.access != Access.Private)
-      val isOneModule = {
-        val modules = group.map(moduleOf(_)._1).distinct
-        val pkgs    = group.flatMap(p => topPackage(p.name)).distinct
-        modules.size <= 1 && pkgs.size <= 1
-      }
-      if (isAllPublic || isOneModule) Vector(group)
+      if (isAllPublic || group.flatMap(p => topPackage(p.name)).distinct.size <= 1) Vector(group)
       else {
         val publics = Option.when(group.count(_.access != Access.Private) > 1)(group.filter(_.access != Access.Private))
-        val byModule = group.groupBy(moduleOf(_)).values.filter(_.size > 1).toVector
-        (publics.toVector ++ byModule).distinct
+        val byPackage = group.groupBy(p => topPackage(p.name)).values.filter(_.size > 1).toVector
+        (publics.toVector ++ byPackage).distinct
       }
     }
 
@@ -293,7 +285,7 @@ object Algebra {
       model.products.sortBy(_.name).filter(product =>
         product.parents.isEmpty && product.shape.weight >= MinimumDuplicateWeight && !builder(product)
       )
-        .groupBy(_.shape.key).values.view
+        .groupBy(product => (nodes.get(product.node).map(_.module), product.shape.key)).values.view
         .flatMap { group =>
           val named = group.groupBy(_.fields.map(_.name).sorted).values.view.flatMap(compatibleGroups(_)).collect {
             case named if named.size > 1 => true -> named
