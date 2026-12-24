@@ -187,14 +187,24 @@ private class Exceptions(
 
   private def finalizerIndex(application: tpd.Apply)(using Context): Option[Int] = {
     val method = application.symbol
-    if (!cats(method)) None
-    else if (Finalizers(method.name.toString)) Some(0)
-    else if (ResourceMakers(method.name.toString) && Calls.qualified(method.owner).contains("Resource")) {
+    val name   = method.name.toString
+    if (!cats(method) && !fs2(method)) None
+    else if (Finalizers(name)) {
+      // the finaliser follows the effect it guards, as in `guarantee(fa, finaliser)`
+      val explicit = Calls.termClauses(method).filterNot(_.head.isOneOf(Flags.GivenOrImplicit))
+      Option.when(explicit.lastOption.contains(Trees.parameters(application)))(application.args.size - 1)
+    } else if (
+      ResourceMakers(name) && Calls.qualified(method.owner).contains("Resource") ||
+      name == "bracket" && Calls.qualified(method.owner) == "fs2.Stream"
+    ) {
       if (application.args.size == 2) Some(1)
       else if (application.args.size == 1 && application.fun.isInstanceOf[tpd.Apply]) Some(0)
       else None
     } else None
   }
+
+  private def fs2(symbol: Symbol)(using Context): Boolean = symbol.exists &&
+    Calls.qualified(symbol).startsWith("fs2.")
 
   private def within(result: Option[Type])(body: => Unit): Unit = {
     handlers.push(Nil)

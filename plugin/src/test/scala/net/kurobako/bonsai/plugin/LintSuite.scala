@@ -495,6 +495,45 @@ class LintSuite extends FunSuite {
     assertEquals(tagged(found, "discarded-effect-value"), Nil, found.mkString("\n"))
   }
 
+  test("the release of an fs2 bracket or finaliser and the finaliser of a guarantee may drop errors") {
+    val found = tagged(
+      warnings(
+        """package cats.effect {
+          |  class IO[+A] { def handleErrorWith[B >: A](f: Throwable => IO[B]): IO[B] = this }
+          |  object IO { val unit: IO[Unit] = new IO[Unit] }
+          |  trait MonadCancel[F[_]] {
+          |    def guarantee[A](fa: F[A], fin: F[Unit]): F[A]
+          |    def guaranteeCase[A](fa: F[A])(fin: Int => F[Unit]): F[A]
+          |  }
+          |}
+          |package fs2 {
+          |  class Stream[F[_], O] { def onFinalize(f: F[Unit]): Stream[F, O] = this }
+          |  object Stream { def bracket[F[_], R](acquire: F[R])(release: R => F[Unit]): Stream[F, R] = ??? }
+          |}
+          |package app {
+          |  import cats.effect.{IO, MonadCancel}
+          |  import fs2.Stream
+          |  object Cleanup {
+          |    def bracketed(open: IO[Int], close: Int => IO[Unit]): Stream[IO, Int] =
+          |      Stream.bracket(open)(handle => close(handle).handleErrorWith(_ => IO.unit))
+          |    def finalised(stream: Stream[IO, Int], close: IO[Unit]): Stream[IO, Int] =
+          |      stream.onFinalize(close.handleErrorWith(_ => IO.unit))
+          |    def guarded(m: MonadCancel[IO], run: IO[Int], close: IO[Unit]): IO[Int] =
+          |      m.guarantee(run, close.handleErrorWith(_ => IO.unit))
+          |    def cased(m: MonadCancel[IO], run: IO[Int], close: IO[Unit]): IO[Int] =
+          |      m.guaranteeCase(run)(_ => close.handleErrorWith(_ => IO.unit))
+          |    def acquiring(open: IO[Unit], close: IO[Unit]): Stream[IO, Unit] =
+          |      Stream.bracket(open.handleErrorWith(_ => IO.unit))(_ => close)
+          |    def running(m: MonadCancel[IO], run: IO[Unit], close: IO[Unit]): IO[Unit] =
+          |      m.guarantee(run.handleErrorWith(_ => IO.unit), close)
+          |  }
+          |}""".stripMargin
+      ),
+      "discarded-effect-error"
+    )
+    assertEquals(found, List.fill(2)("handleErrorWith drops the error and yields a unit"))
+  }
+
   test("a Resource.allocated release action that is projected away, bound to a wildcard, or dropped is reported") {
     val source =
       """package cats.effect {
