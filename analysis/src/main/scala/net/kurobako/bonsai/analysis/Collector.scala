@@ -811,9 +811,16 @@ private[analysis] class Collector(
         tested = Some(tested(method, body)),
         folded = folded(method, body),
         line = lines.line(method.sourcePos),
-        entry = entry(method)
+        entry = entry(method),
+        extern = extern(method)
       )
     }
+
+  // A Scala Native extern member binds a C function; the library may be off the classpath.
+  private def extern(method: Symbol)(using Context): Boolean = {
+    val annotation = Classes.named("scala.scalanative.unsafe.extern")
+    annotation.exists && (method.hasAnnotation(annotation) || method.owner.hasAnnotation(annotation))
+  }
 
   private def commandLine(method: Symbol)(using Context): Boolean =
     method.annotations.exists(_.symbol.fullName.toString == "mainargs.main")

@@ -12,7 +12,7 @@ object Smells {
     * those its first statement branches on or its body only forwards to calls, when the body is known; an `inline`
     * method folds the literals it is passed at each expansion; `shared` marks an abstract method with several
     * implementations, whose literal arguments pick a layout the instances share; `entry` holds the annotated parameters
-    * of a command line entry point, each as written.
+    * of a command line entry point, each as written; C fixes the parameters of an `extern` method.
     */
   case class Method(
       name: String,
@@ -32,7 +32,8 @@ object Smells {
       tested: Option[Set[Int]] = None,
       folded: Map[Int, String] = Map.empty,
       line: Int = 0,
-      entry: Vector[String] = Vector.empty
+      entry: Vector[String] = Vector.empty,
+      extern: Boolean = false
   ) {
     def short: String = Finding.short(name)
   }
@@ -195,9 +196,10 @@ object Smells {
       // Parameters of recursive methods carry state, so callers fixing their initial value is the usual idiom.
       model.sites.get(method.key).filter(sites => !sites.exists(_.own) && sites.size >= MinimumCalls).toVector.flatMap {
         sites =>
-          parameters(method, sites, fixedDefaults).map((rule, detail, parameter, level) =>
-            (method, sites, rule, detail, parameter, level)
-          )
+          parameters(method, sites, fixedDefaults).collect {
+            case (rule, detail, parameter, level) if !(method.extern && rule == Finding.Rule.ConstantArgument) =>
+              (method, sites, rule, detail, parameter, level)
+          }
       }
     }.toVector
     val arguments = checked.flatMap { (method, sites, rule, detail, _, level) =>

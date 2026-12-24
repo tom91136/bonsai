@@ -66,6 +66,34 @@ class SmellsSuite extends AnalysisSuite {
     )
   }
 
+  test("a parameter of a Scala Native extern member, whose signature C fixes, is no constant argument") {
+    val result = extract(
+      Seq(
+        "Sockets.scala" ->
+          """import scala.scalanative.unsafe.*
+            |@extern object Sockets { def receive(socket: Int, flags: Int): Int = ??? }
+            |object Closing { @extern def shut(socket: Int, how: Int): Int = ??? }
+            |object Plain { def send(socket: Int, flags: Int): Int = socket + flags }""".stripMargin,
+        "Main.scala" ->
+          """object Main {
+            |  def run(a: Int, b: Int): Int =
+            |    Sockets.receive(a, 0) + Sockets.receive(b, 0) + Closing.shut(a, 2) + Closing.shut(b, 2) +
+            |      Plain.send(a, 0) + Plain.send(b, 0)
+            |}""".stripMargin
+      ),
+      dependencies = Seq(
+        "scala/scalanative/unsafe/extern.scala" ->
+          "package scala.scalanative.unsafe\nclass extern extends scala.annotation.StaticAnnotation"
+      )
+    )
+    assertEquals(
+      Smells.findings(result.smells, result.algebra.products, result.graph.nodes).collect {
+        case finding if finding.rule == Finding.Rule.ConstantArgument => finding.detail
+      },
+      Vector("Plain.send(socket, flags).flags is always 0 across 2 calls")
+    )
+  }
+
   test("a constant passed to an abstract method with several implementations picks a layout they share") {
     val found = findings(
       "Machines.scala" ->
