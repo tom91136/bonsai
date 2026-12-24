@@ -207,10 +207,17 @@ private class Effects(checks: Checks)(using Context) {
                     } =>
                   val message =
                     if (failure(value))
-                      s"map over $constructor ignores its ${value.widen.show}; handle the error instead of replacing it"
+                      Some(
+                        s"map over $constructor ignores its ${value.widen.show}; handle the error instead of " +
+                          "replacing it"
+                      )
                     else
-                      s"map over $constructor ignores its argument; use .as(...) to replace the value or drop the effect"
-                  checks(Check.DiscardedEffectValue, message, application.srcPos)
+                      // `.as` evaluates its argument before the effect runs
+                      Option.when(Pures(lambda.rhs))(
+                        s"map over $constructor ignores its argument; use .as(...) to replace the value or drop the " +
+                          "effect"
+                      )
+                  message.foreach(checks(Check.DiscardedEffectValue, _, application.srcPos))
                 case _ => ()
               }
             }

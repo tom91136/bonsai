@@ -3909,6 +3909,30 @@ class LintSuite extends FunSuite {
     assert(messages.forall(_.contains("handle the error or mark a best-effort call")), messages.mkString("\n"))
   }
 
+  test("map over an effect suggests .as only for a value that is safe to evaluate before the effect runs") {
+    val found = tagged(
+      warnings(
+        """package cats.effect {
+          |  trait IO[+A] { def map[B](f: A => B): IO[B] }
+          |}
+          |package app {
+          |  import cats.effect.IO
+          |  object Digest {
+          |    private var seen = 0
+          |    def impure(update: IO[Int], source: java.security.MessageDigest): IO[Int] =
+          |      update.map(_ => source.digest().length)
+          |    def mutable(update: IO[Int]): IO[Int]                          = update.map(_ => seen)
+          |    def literal(update: IO[Int]): IO[String]                       = update.map(_ => "ok")
+          |    def value(update: IO[Int], name: String): IO[String]           = update.map(_ => name)
+          |    def wrapped(update: IO[Int], name: String): IO[Option[String]] = update.map(_ => Some(name))
+          |  }
+          |}""".stripMargin
+      ),
+      "discarded-effect-value"
+    )
+    assertEquals(found, List.fill(3)("map over IO ignores its argument"))
+  }
+
   test("an Either of two units carries no failure, so dropping it is accepted") {
     val found = tagged(
       warnings(
