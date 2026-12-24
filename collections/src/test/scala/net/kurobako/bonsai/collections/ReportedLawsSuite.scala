@@ -26,22 +26,25 @@ class ReportedLawsSuite extends munit.FunSuite {
       chain("list", step(filter, fn("_ > 0")), step(check))
     }
 
-  for (end <- List("headOption", "lastOption"))
-    report(
-      s"filter then $end",
-      "filter-head-option",
-      s"filter then $end traverses every element; find stops at the first match"
-    ) {
-      chain("list", step("filter", fn("_ > 0")), step(end))
-    }
+  report(
+    "filter then headOption",
+    "filter-head-option",
+    "filter then headOption traverses every element; find stops at the first match"
+  ) {
+    chain("list", step("filter", fn("_ > 0")), step("headOption"))
+  }
 
-  for (end <- List("headOption", "lastOption"))
-    report(
-      s"collect then $end",
-      "collect-head-option",
-      s"collect then $end traverses every element; collectFirst stops at the first match"
-    ) {
-      chain("list", step("collect", fn("{ case v if v > 0 => v }")), step(end))
+  report(
+    "collect then headOption",
+    "collect-head-option",
+    "collect then headOption traverses every element; collectFirst stops at the first match"
+  ) {
+    chain("list", step("collect", fn("{ case v if v > 0 => v }")), step("headOption"))
+  }
+
+  for (first <- List(step("filter", fn("_ > 0")), step("collect", fn("{ case v if v > 0 => v }"))))
+    test(s"${first.method} then lastOption takes the last match, so gives nothing") {
+      assertEquals(Laws.outcomes(chain("list", first, step("lastOption"))), Vector.empty)
     }
 
   val guard = "a partial function with a guard filters and maps in one pass"

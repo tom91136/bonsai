@@ -270,10 +270,10 @@ private[collections] object Catalogue {
 
   private def firstMatch(id: String, method: String, into: String): Law = Law(
     id,
-    Vector(Set(method), Set("headOption", "lastOption")),
+    Vector(Set(method), Set("headOption")),
     into = into,
     idiom = true,
-    message = hit => s"$method then ${hit.method(1)} traverses every element; $into stops at the first match"
+    message = _ => s"$method then headOption traverses every element; $into stops at the first match"
   )
 
   // `contains` of the one argument, negated when step `at` is the method `negated`.

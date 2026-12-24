@@ -181,11 +181,6 @@ class ExactLawsSuite extends munit.FunSuite {
       k => chain("list", on(k, "filter", fn("_ > 0")), on(k, "headOption"))
     ),
     (
-      "filter then lastOption",
-      "filter-head-option",
-      k => chain("list", on(k, "filter", fn("_ > 0")), on(k, "lastOption"))
-    ),
-    (
       "collect then headOption",
       "collect-head-option",
       k => chain("list", on(k, "collect", fn("pf")), on(k, "headOption"))
