@@ -150,7 +150,7 @@ private object LintPhase {
           select.nameSpan,
           position
         )
-      else
+      else if (Checkability.testable(select.qualifier.tpe.widen, target, select.span))
         report(
           Check.AsInstanceOf,
           "asInstanceOf casts are disabled, use pattern matching instead",

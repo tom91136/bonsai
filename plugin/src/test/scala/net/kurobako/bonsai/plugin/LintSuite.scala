@@ -1797,10 +1797,31 @@ class LintSuite extends FunSuite {
         9  -> "anonymous-allocation",
         10 -> "anonymous-allocation",
         13 -> "as-instance-of",
-        14 -> "as-instance-of",
         15 -> "as-instance-of-matchable"
       )
     )
+  }
+
+  test("a cast to a type no pattern match can test at run time is accepted, one to a testable type is reported") {
+    val found = tagged(
+      warnings(
+        """trait Visitor[-T, R]
+          |trait Source[+A]
+          |final class Held
+          |object Casts {
+          |  def visitor(m: java.util.IdentityHashMap[Visitor[?, ?], Visitor[?, ?]], v: Visitor[?, ?]): Visitor[?, Any] =
+          |    m.get(v).asInstanceOf[Visitor[?, Any]]
+          |  def function(field: Option[AnyRef]): Held => Option[Int] = field.get.asInstanceOf[Held => Option[Int]]
+          |  def erased[A](value: Any): A             = value.asInstanceOf[A]
+          |  def int(value: Any): Int                 = value.asInstanceOf[Int]
+          |  def text(value: Any): String             = value.asInstanceOf[String]
+          |  def wildcard(value: Any): Option[?]      = value.asInstanceOf[Option[?]]
+          |  def covariant(source: Source[?]): Source[Any] = source.asInstanceOf[Source[Any]]
+          |}""".stripMargin
+      ),
+      "as-instance-of"
+    )
+    assertEquals(found.size, 4, found.mkString("\n"))
   }
 
   test("the fatal checks are those whose findings have been real wherever they fired, and judgement calls warn") {
