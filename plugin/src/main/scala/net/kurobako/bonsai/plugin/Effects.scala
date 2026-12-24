@@ -164,7 +164,15 @@ private class Effects(checks: Checks)(using Context) {
       widened.baseType(defn.OptionClass).argInfos.headOption.exists(argument =>
         argument <:< defn.ThrowableType && !argument.isRef(defn.NothingClass) && !argument.isRef(defn.NullClass)
       )
-    else Classes.derives(widened, "scala.util.Either", "scala.util.Try")
+    else !raced(widened) && Classes.derives(widened, "scala.util.Either", "scala.util.Try")
+  }
+
+  // `Either[Unit, Unit]`, as racing two effects of unit gives, only says which side finished.
+  private def raced(tpe: Type)(using Context): Boolean = tpe.widen.dealias match {
+    case AppliedType(constructor, sides) =>
+      constructor.typeSymbol.fullName.toString == "scala.util.Either" &&
+      sides.forall(_.dealias.isRef(defn.UnitClass))
+    case _ => false
   }
 
   private class Discarded extends tpd.TreeTraverser {
@@ -188,7 +196,7 @@ private class Effects(checks: Checks)(using Context) {
       arguments match {
         case List(argument) =>
           mappedEffect(function).filter((_, value) =>
-            !value.widen.dealias.isRef(defn.UnitClass) && !value.widen.dealias.isRef(defn.NothingClass)
+            !value.widen.dealias.isRef(defn.UnitClass) && !value.widen.dealias.isRef(defn.NothingClass) && !raced(value)
           ).foreach { (constructor, value) =>
             Calls.lambda(argument).foreach { lambda =>
               lambda.termParamss.flatten match {

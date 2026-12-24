@@ -3909,6 +3909,39 @@ class LintSuite extends FunSuite {
     assert(messages.forall(_.contains("handle the error or mark a best-effort call")), messages.mkString("\n"))
   }
 
+  test("an Either of two units carries no failure, so dropping it is accepted") {
+    val found = tagged(
+      warnings(
+        """package cats.effect {
+          |  trait IO[+A] {
+          |    def map[B](f: A => B): IO[B]
+          |    def void: IO[Unit]
+          |    def as[B](b: B): IO[B]
+          |    def productR[B](that: IO[B]): IO[B]
+          |  }
+          |  object IO { def race[A, B](a: IO[A], b: IO[B]): IO[Either[A, B]] = ??? }
+          |}
+          |package app {
+          |  import cats.effect.IO
+          |  final class Broken extends RuntimeException
+          |  object Racing {
+          |    def either(a: IO[Unit], b: IO[Unit]): IO[Unit]         = IO.race(a, b).void
+          |    def next(a: IO[Unit], b: IO[Unit]): IO[Unit]           = IO.race(a, b).productR(a)
+          |    def replaced(a: IO[Unit], b: IO[Unit]): IO[Unit]       = IO.race(a, b).as(())
+          |    def mapped(a: IO[Unit], b: IO[Unit]): IO[Unit]         = IO.race(a, b).map(_ => ())
+          |    def failing(saved: IO[Either[Broken, Unit]]): IO[Unit] = saved.void
+          |    def valued(saved: IO[Either[Unit, Int]]): IO[Unit]     = saved.void
+          |  }
+          |}""".stripMargin
+      ),
+      "discarded-effect-value"
+    )
+    assertEquals(
+      found,
+      List("void over IO drops Either[Unit, Int]", "void over IO drops Either[app.Broken, Unit]")
+    )
+  }
+
   test("an effect keeping or handling its error value, or dropping a plain value, is not reported") {
     val source =
       """package cats.effect {
