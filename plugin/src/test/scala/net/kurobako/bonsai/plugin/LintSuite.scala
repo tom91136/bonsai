@@ -3499,6 +3499,35 @@ class LintSuite extends FunSuite {
     )
   }
 
+  test("mutating an object a case class apply or ujson built in the call is no side effect") {
+    val library = """package ujson
+                    |final class Obj { def update(key: String, value: String): Unit = () }
+                    |object Obj { def apply(items: (String, String)*): Obj = new Obj }""".stripMargin
+    val code = """trait Monad[F[_]] { def pure[A](a: A): F[A] }
+                 |final case class Tally(var seen: Int)
+                 |object Answers {
+                 |  private val shared = ujson.Obj()
+                 |  def error(token: Boolean): ujson.Obj = {
+                 |    val body = ujson.Obj("message" -> "bad")
+                 |    if (token) body("reaction") = "missing"
+                 |    body
+                 |  }
+                 |  def tally(): Tally     = { val counted = Tally(0); counted.seen = 1; counted }
+                 |  def leaky(): ujson.Obj = { shared("message") = "bad"; shared }
+                 |  def answer[F[_]](m: Monad[F]): F[ujson.Obj] = m.pure(error(true))
+                 |  def counted[F[_]](m: Monad[F]): F[Tally]    = m.pure(tally())
+                 |  def shares[F[_]](m: Monad[F]): F[ujson.Obj] = m.pure(leaky())
+                 |}""".stripMargin
+    val reported = Compilations.run(Seq("Obj.scala" -> library, "Lints.scala" -> code), Nil) { (result, _) =>
+      assertEquals(result.allErrors.map(_.message).toList, Nil)
+      Warnings.tagged(result.allWarnings.map(_.message).toList, "eager-effect")
+    }
+    assertEquals(
+      reported,
+      List("shares returns F but calls leaky, which calls update when called, not when the F runs")
+    )
+  }
+
   test("side effects the shared tables describe are eager in a method returning an effect") {
     val found = warnings(
       """import java.util.concurrent.atomic.AtomicInteger

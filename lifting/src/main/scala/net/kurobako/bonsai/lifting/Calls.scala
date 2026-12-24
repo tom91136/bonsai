@@ -4,6 +4,7 @@ import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.NameKinds.DefaultGetterName
+import dotty.tools.dotc.core.StdNames.nme
 import dotty.tools.dotc.core.Symbols.NoSymbol
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
@@ -87,6 +88,7 @@ object Calls {
 
   // Packages whose companions build collections that can be mutated.
   private val MutablePackages = Vector("scala.collection.mutable.", "java.util.", "java.nio.")
+  private val MutableModules  = Set("ujson.Obj", "ujson.Arr")
 
   /** Whether `tree` builds a new object, mutable collection, array or iterator, which no one else holds yet; `fresh`
     * holds for the locals of the method that hold a value it allocated.
@@ -100,9 +102,11 @@ object Calls {
       val name     = method.name.toString
       val factory  = selected(function).map(_.qualifier.symbol).exists(module =>
         module.is(Flags.Module) &&
-          (module == defn.ArrayModule || MutablePackages.exists(qualified(module).startsWith(_)))
+          (module == defn.ArrayModule || MutableModules(qualified(module)) ||
+            MutablePackages.exists(qualified(module).startsWith(_)))
       )
-      method.isConstructor || Set("iterator", "toArray", "toBuffer", "clone")(name) || splits(method) ||
+      method.isConstructor || method.name == nme.apply && method.is(Flags.Synthetic) ||
+      Set("iterator", "toArray", "toBuffer", "clone")(name) || splits(method) ||
       factory &&
       Set("apply", "empty", "from", "ofDim", "fill", "tabulate", "newBuilder", "allocate", "allocateDirect")(name) ||
       configures(function, fresh) || iterates(peeled, fresh)
