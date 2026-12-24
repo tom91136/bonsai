@@ -10,6 +10,7 @@ object FoldIdentity {
   val option: Option[Int] = Some(1)
   val either: Either[String, Int] = Right(1)
   def fallback: Int = 0
+  def next(value: Int): Int = value + 1
 
   class Box[A](value: A) {
     def fold[B](ifEmpty: => B)(f: A => B): B = f(value)
@@ -34,6 +35,14 @@ object FoldIdentity {
   val ChainedFold = option// assert: FoldIdentity.fold-identity
     .fold(0)(x => x)
   val Nested = option.fold(option.fold(0)(x => x))(x => x)// assert: FoldIdentity.fold-identity
+
+  val FromMapFold = option.map(x => x + 1).fold(0)(identity)// assert: FoldIdentity.fold-identity
+  val FromMapPlaceholder = option.map(_ + 1).fold(fallback)(x => x)// assert: FoldIdentity.fold-identity
+  val FromMapMethod = option.map(next).fold(0)(identity)// assert: FoldIdentity.fold-identity
+  val FromMapBlock = option.map { x => x + 1 }.fold(0)(identity)// assert: FoldIdentity.fold-identity
+  val ChainedMapFold = option// assert: FoldIdentity.fold-identity
+    .map(x => x + 1)
+    .fold(0)(identity)
 
   val Applied = option.fold(0)(x => x + 1)
   val Placeholder = option.fold(0)(_ + 1)
