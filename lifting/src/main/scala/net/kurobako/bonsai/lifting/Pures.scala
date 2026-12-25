@@ -1,4 +1,4 @@
-package net.kurobako.bonsai.plugin
+package net.kurobako.bonsai.lifting
 
 import dotty.tools.dotc.ast.tpd
 import dotty.tools.dotc.ast.tpd.TreeOps
@@ -7,12 +7,11 @@ import dotty.tools.dotc.core.Flags
 import dotty.tools.dotc.core.Symbols.Symbol
 import dotty.tools.dotc.core.Symbols.defn
 import dotty.tools.dotc.core.Types.Type
-import net.kurobako.bonsai.lifting.*
 
 // Expressions that read immutable values and call the standard library without effects, which evaluating later, once
 // or not at all changes nothing: no variable, mutable collection or iterator is involved, and no method that fails on
 // some input, such as `get` and `head`, or division by anything but a literal, is called.
-private object Pures {
+object Pures {
   private val Failing = Set(
     "get",
     "head",
