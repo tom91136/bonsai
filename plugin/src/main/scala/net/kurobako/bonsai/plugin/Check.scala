@@ -105,6 +105,7 @@ private object Check {
   val EmbeddedDocument: Check        = check("embedded-document")
   val BuildOutputPath: Check         = check("build-output-path")
   val UniformTuple: Check            = check("uniform-tuple")
+  val WideTuple: Check               = check("wide-tuple", severity = Check.Severity.Info)
 
   private lazy val byLaw: Map[String, Check] =
     Laws.ids.map(id => id -> Check(id, true, Severity.Warning)).toMap

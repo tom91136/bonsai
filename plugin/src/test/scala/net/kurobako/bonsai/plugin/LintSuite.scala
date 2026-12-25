@@ -214,6 +214,19 @@ class LintSuite extends FunSuite {
     assert(found.head.contains("acquire"), found.head)
   }
 
+  test("a tuple of three or more elements whose types do not repeat is wide, and a pair is never reported") {
+    val found = diagnostics(
+      """object Lints {
+        |  def triple(parts: (Int, Long, Double)): Unit = ()
+        |  def names(parts: (String, String, String)): Unit = ()
+        |  def pair(parts: (Int, Long)): Unit = ()
+        |}""".stripMargin
+    ).filter(_.contains("[bonsai:wide-tuple]"))
+    assertEquals(found.size, 1, found.mkString("\n"))
+    assert(found.head.startsWith("info: "), found.head)
+    assert(found.head.contains("3 elements names its parts by position only"), found.head)
+  }
+
   test("partial calls inside a handler are reported, and a Try around one with a total alternative is redundant") {
     val source =
       """import scala.util.control.NonFatal

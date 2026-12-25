@@ -12,7 +12,7 @@ import net.kurobako.bonsai.lifting.*
 import scala.collection.mutable
 
 private object Tuples {
-  val Checks: Set[Check] = Set(Check.UniformTuple)
+  val Checks: Set[Check] = Set(Check.UniformTuple, Check.WideTuple)
 }
 
 private class Tuples(checks: Checks)(using Context) {
@@ -62,14 +62,27 @@ private class Tuples(checks: Checks)(using Context) {
     private def report(application: tpd.AppliedTypeTree)(using Context): Unit =
       if (reported.add(application.span)) {
         val types = application.args.map(_.tpe.dealiasKeepOpaques)
-        types.map(element => element -> types.count(same(element, _))).find(_._2 >= 3).foreach { (element, count) =>
-          checks(Check.UniformTuple, uniform(element, count), application.srcPos)
+        tally(types).find(_._2 >= 3) match {
+          case Some((element, count)) => checks(Check.UniformTuple, uniform(element, count), application.srcPos)
+          case None                   => checks(Check.WideTuple, wide(types.size), application.srcPos)
         }
+      }
+
+    private def tally(types: List[Type])(using Context): Vector[(Type, Int)] =
+      types.foldLeft(Vector.empty[(Type, Int)]) { (groups, element) =>
+        if (groups.exists { case (representative, _) => same(representative, element) })
+          groups.map { case (representative, count) =>
+            (representative, if (same(representative, element)) count + 1 else count)
+          }
+        else groups :+ (element -> 1)
       }
 
     private def uniform(element: Type, count: Int)(using Context): String =
       s"$count elements of this tuple have type ${element.show}, so swapping two of them still compiles; " +
         s"use $fix so each part has a name"
+
+    private def wide(arity: Int): String =
+      s"this tuple of $arity elements names its parts by position only; use $fix so each part has a name"
 
     private def fix: String = if (local && namedTuples) "a named tuple" else "a case class"
   }
