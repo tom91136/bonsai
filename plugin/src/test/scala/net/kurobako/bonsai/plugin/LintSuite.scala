@@ -4975,7 +4975,8 @@ class LintSuite extends FunSuite {
       "missing-public-type" -> "val inferred = 1",
       "untyped-json"        -> "val payload: String = \"{\\\"id\\\":1}\"",
       "embedded-document"   -> "val page: String = \"<!DOCTYPE html>\\n<html></html>\"",
-      "build-output-path"   -> "val asset: String = \"target/out/jvm/classes/app.js\""
+      "build-output-path"   -> "val asset: String = \"target/out/jvm/classes/app.js\"",
+      "uniform-tuple"       -> "def names(parts: (String, String, String)): Unit = ()"
     )
     val heated = Set("regex-in-def", "tuple-destructure-in-loop")
     bodies.filter((id, _) => id != "unused-private-param" || Compilations.minor >= 7).foreach { (id, body) =>
