@@ -129,7 +129,7 @@ object ChainLifter {
     }
 
   private def named(invocation: MethodInvocationTree): Boolean =
-    Call.selected(invocation.getMethodSelect).exists((_, name) => ChainMethods.Names(name))
+    Call.selected(invocation.getMethodSelect).exists { case Call.Selection(_, name) => ChainMethods.Names(name) }
 
   // The call that is made on the result of the call at the path, if any.
   private def called(path: TreePath): Option[TreePath] =

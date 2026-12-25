@@ -42,10 +42,10 @@ private object Compiled {
       sources: Vector[Path]
   ): Either[Vector[String], Vector[Finding]] = {
     val files      = directories.flatMap(Recorded.all(_))
-    val unreadable = files.collect { case (file, None) =>
+    val unreadable = files.collect { case Recorded.Listing(file, None) =>
       s"$module has a record of compiler findings that cannot be read: ${manifest.relative(file)}"
     }
-    val records  = files.flatMap(_._2).groupBy(_.source)
+    val records  = files.flatMap(_.record).groupBy(_.source)
     val expected = sources.filter(_.toString.endsWith(".scala")).map(path => Recorded.key(root, path) -> path).toMap
     val absent   = expected.view.filterKeys(!records.contains(_)).keys.toVector.sorted
     val roots    = manifest.generated.map(_.toAbsolutePath.normalize).toSet

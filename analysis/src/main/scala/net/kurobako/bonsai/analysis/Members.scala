@@ -124,7 +124,7 @@ object Members {
       reach: Reach,
       support: Set[String] = Set.empty,
       edges: Map[String, Set[String]] = Map.empty,
-      texts: Vector[(String, String)] = Vector.empty
+      texts: Vector[Structures.Sql] = Vector.empty
   ): Vector[Finding] = {
     val (derived, plain) = prepared(model, reach)
     val live             = reach.live(_)
@@ -247,7 +247,7 @@ object Members {
       live: String => Boolean,
       support: Set[String],
       edges: Map[String, Set[String]],
-      texts: Vector[(String, String)]
+      texts: Vector[Structures.Sql]
   ): Vector[Finding] = {
     def main(node: String)      = !nodes.get(node).isTest
     def selected(field: Member) = field.inherited || field.users.exists(use => !use.feeding && main(use.node))
@@ -257,7 +257,8 @@ object Members {
       source          <- nodes.get(from).filterNot(_.test).view
       target          <- targets if nodes.get(target).exists(_.module != source.module)
     } yield target).toSet
-    val sql = texts.flatMap((text, key) => nodes.get(key).filterNot(_.test).map(_.module -> text)).groupMap(_._1)(_._2)
+    val sql = texts.flatMap(found => nodes.get(found.node).filterNot(_.test).map(_.module -> found.text))
+      .groupMap(_._1)(_._2)
     fields.view.filter(field =>
       !field.test && !field.rooted && !selected(field) && live(field.node) &&
         (read(field.node) || shared(field.node))

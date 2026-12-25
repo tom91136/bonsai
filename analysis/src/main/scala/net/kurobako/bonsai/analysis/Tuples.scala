@@ -31,21 +31,23 @@ object Tuples {
     "scala.util.Either"
   )
 
+  case class Unwrapped(wrapper: Option[String], inner: Type)
+
   // The type a result is of, and the wrapper around it when it is one the observer follows.
-  def unwrapped(tpe: Type)(using Context): Option[(Option[String], Type)] =
+  def unwrapped(tpe: Type)(using Context): Option[Unwrapped] =
     try {
       val dealiased = tpe.widenDealias
       dealiased match {
         case AppliedType(constructor, arguments) if Wrappers(Calls.qualified(constructor.typeSymbol)) =>
           val wrapper = Calls.qualified(constructor.typeSymbol)
-          arguments.lastOption.map(inner => (Some(wrapper), inner.widenDealias))
-        case _ => Some((None, dealiased))
+          arguments.lastOption.map(inner => Unwrapped(Some(wrapper), inner.widenDealias))
+        case _ => Some(Unwrapped(None, dealiased))
       }
     } catch { case _: TypeError => None }
 
   // The tuple a result type is, or holds in a known wrapper, where the classpath holds every class it names.
   def shape(tpe: Type)(using Context): Option[Shape] =
-    unwrapped(tpe).flatMap { (wrapper, inner) =>
+    unwrapped(tpe).flatMap { case Unwrapped(wrapper, inner) =>
       Option.when(defn.isTupleNType(inner))(Elements(wrapper, arity(inner)))
     }
 

@@ -44,9 +44,9 @@ class ManifestLinesSuite extends munit.FunSuite {
     assertEquals(
       ManifestLines.depends(
         Seq(
-          "app"  -> Seq("app", "core", "stray"),
-          "app"  -> Seq("core"),
-          "core" -> Seq("core")
+          ManifestLines.Requirement("app", Seq("app", "core", "stray")),
+          ManifestLines.Requirement("app", Seq("core")),
+          ManifestLines.Requirement("core", Seq("core"))
         )
       ),
       Seq("depends\tapp\tcore")

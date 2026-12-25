@@ -22,12 +22,14 @@ object Fixtures {
   def omitted[A <: AnyRef]: A = null.asInstanceOf[A]
   // scalafix:on DisableSyntax.null
 
+  case class Source(name: String, text: String)
+
   /** Writes each named source as a Java file of the `demo` package under the root, and returns the files. */
-  def write(root: Path, sources: Seq[(String, String)]): Seq[Path] = {
-    val files = sources.map((name, _) => root.resolve(s"demo/$name.java"))
-    files.zip(sources).foreach { case (file, (_, source)) =>
+  def write(root: Path, sources: Seq[Source]): Seq[Path] = {
+    val files = sources.map(source => root.resolve(s"demo/${source.name}.java"))
+    files.zip(sources).foreach { case (file, source) =>
       Files.createDirectories(file.getParent)
-      Files.writeString(file, source)
+      Files.writeString(file, source.text)
     }
     files
   }
@@ -62,7 +64,7 @@ object Fixtures {
   /** Compiles the sources in a directory of its own, and returns the model the collector made of them. */
   def collect(sources: (String, String)*): Model.Model = {
     val root    = Scratch.directory("bonsai-java")
-    val files   = Fixtures.write(root, sources)
+    val files   = Fixtures.write(root, sources.map((name, text) => Source(name, text)))
     val classes = root.resolve("classes")
     Files.createDirectories(classes)
 

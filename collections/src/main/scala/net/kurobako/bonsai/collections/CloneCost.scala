@@ -32,13 +32,15 @@ object CloneCost {
   // The most statements in a run reported as a copy.
   private val MaximumWindow: Int = 20
 
+  case class Span(start: Int, end: Int)
+
   /** The runs of statements, given the cost of each, that are worth reporting as copies: every run of two or more
     * statements, no more than `MaximumWindow` of them, that reaches the window cost, as the position it starts at and
     * the position after it ends. Longer runs are kept beside the shortest, so the longest copy covers those within it.
     */
-  def windows(costs: IndexedSeq[Int]): Iterator[(Int, Int)] =
+  def windows(costs: IndexedSeq[Int]): Iterator[Span] =
     Iterator.range(0, costs.size).flatMap { start =>
       val totals = costs.slice(start, start + MaximumWindow).scanLeft(0)(_ + _)
-      Iterator.range(2, totals.size).filter(totals(_) >= Window).map(length => (start, start + length))
+      Iterator.range(2, totals.size).filter(totals(_) >= Window).map(length => Span(start, start + length))
     }
 }

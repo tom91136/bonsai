@@ -280,8 +280,8 @@ class Fragments(lines: Lines)(using Context) {
     tree match {
       case block @ tpd.Block(statements, expression) if !lifted(block) =>
         val items = (statements :+ expression).zip(shapes).toVector
-        CloneCost.windows(items.map(_._2.cost)).foreach { (start, end) =>
-          val run   = items.slice(start, end)
+        CloneCost.windows(items.map(_._2.cost)).foreach { span =>
+          val run   = items.slice(span.start, span.end)
           val hash  = combine(Seed, run)(_._2.hash)
           val loose = combine(Seed, run)(_._2.loose)
           keep(loose, Piece(run.map(_._1).toList, run.map(_._2.cost).sum, origin, hash, loose, Windowed, None))

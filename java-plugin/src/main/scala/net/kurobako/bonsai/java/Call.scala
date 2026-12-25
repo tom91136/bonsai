@@ -7,15 +7,16 @@ import javax.lang.model.element.ExecutableElement
 
 object Call {
 
-  /** The receiver, if any, and the simple name of the method a call names, bare or through a receiver. */
-  def selected(method: ExpressionTree): Option[(Option[ExpressionTree], String)] = method match {
-    case select: MemberSelectTree   => Some((Some(select.getExpression), select.getIdentifier.toString))
-    case identifier: IdentifierTree => Some((None, identifier.getName.toString))
+  case class Selection(receiver: Option[ExpressionTree], name: String)
+
+  def selected(method: ExpressionTree): Option[Selection] = method match {
+    case select: MemberSelectTree   => Some(Selection(Some(select.getExpression), select.getIdentifier.toString))
+    case identifier: IdentifierTree => Some(Selection(None, identifier.getName.toString))
     case _                          => None
   }
 
   /** Whether the expression names a method of the simple name, called bare or through a receiver. */
-  def named(method: ExpressionTree, name: String): Boolean = selected(method).exists(_._2 == name)
+  def named(method: ExpressionTree, name: String): Boolean = selected(method).exists(_.name == name)
 
   /** Whether the tree is the `this` identifier. */
   def isThis(tree: Tree): Boolean = tree match {
@@ -37,7 +38,7 @@ object Call {
   def of(trees: Trees, path: TreePath): Option[Call] = path.getLeaf match {
     case invocation: MethodInvocationTree =>
       (trees.getElement(path), selected(invocation.getMethodSelect)) match {
-        case (method: ExecutableElement, Some((receiver, name))) =>
+        case (method: ExecutableElement, Some(Selection(receiver, name))) =>
           Some(Call(path, invocation, method, receiver, name, Lints.arguments(invocation)))
         case _ => None
       }

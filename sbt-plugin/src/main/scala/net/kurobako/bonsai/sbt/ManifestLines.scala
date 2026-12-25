@@ -57,12 +57,14 @@ object ManifestLines {
   def classpath(project: String, scope: String, entries: Seq[String]): Seq[String] =
     entries.map(entry => s"classpath\t$project\t$scope\t$entry")
 
+  case class Requirement(project: String, required: Seq[String])
+
   /** The lines naming the analysed projects each project depends on, as the `required` projects the build gives each of
     * its configurations, the analysed projects being those named.
     */
-  def depends(required: Seq[(String, Seq[String])]): Seq[String] = {
-    val analysed = required.map(_._1).toSet
-    required.flatMap { case (project, others) =>
+  def depends(requirements: Seq[Requirement]): Seq[String] = {
+    val analysed = requirements.map(_.project).toSet
+    requirements.flatMap { case Requirement(project, others) =>
       others.filter(other => other != project && analysed(other)).map(project -> _)
     }.distinct.sorted.map { case (project, other) => s"depends\t$project\t$other" }
   }

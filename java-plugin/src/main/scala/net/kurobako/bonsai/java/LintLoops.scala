@@ -210,8 +210,8 @@ object LintLoops {
     def check(context: Context, tree: Tree): Vector[Found] = {
       val declaration = tree.asInstanceOf[VariableTree]
       val found       = for {
-        (statements, index) <- context.siblings
-        created             <- declaration.initializer.collect {
+        Context.Siblings(statements, index) <- context.siblings
+        created                             <- declaration.initializer.collect {
           case created: NewClassTree if created.getArguments.isEmpty && created.classBody.isEmpty => created
         }
         if context.typeOf(created) match {

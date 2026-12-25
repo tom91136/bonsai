@@ -4,7 +4,7 @@ import munit.FunSuite
 
 class AcyclicSuite extends FunSuite {
   private def run(options: List[String], sources: Seq[(String, String)]): (List[String], List[String]) =
-    Compilations.run(sources, options) { (result, _) =>
+    Compilations.run(sources.map((name, text) => Compilations.Source(name, text)), options) { (result, _) =>
       (result.allErrors.map(_.message).toList, result.allWarnings.map(_.message).toList)
     }
 

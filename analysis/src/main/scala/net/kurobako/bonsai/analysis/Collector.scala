@@ -470,7 +470,7 @@ private class Collector(
       )
     )
     purityModel = purity(effects)
-    effects.unanalysed.foreach(failed(_, _))
+    effects.unanalysed.foreach { case Purity.Unanalysed(message, error) => failed(message, error) }
     structure.finish(others.structure)
     comparing.finish()
     if (keepCalls) linked = reached
@@ -628,21 +628,21 @@ private class Collector(
     def site(method: Symbol, tree: tpd.Tree) =
       key(method).map(node => (node, lines.location(tree.sourcePos), lines.line(tree.sourcePos)))
     Purity.Model(
-      effects.pointless.flatMap((method, callee, tree) =>
+      effects.pointless.flatMap { case Purity.Pointless(method, callee, tree) =>
         site(method, tree).map((node, location, line) =>
           Purity.Discard(callee, node, location, line, suppressions(method))
         )
-      ),
-      effects.effectful.flatMap((method, operation, effect, tree, view, clock) =>
+      },
+      effects.effectful.flatMap { case Purity.Elementwise(method, operation, effect, tree, view, clock) =>
         site(method, tree).map((node, location, line) =>
           Purity.Transform(operation, effect, node, location, line, view, clock, suppressions(method))
         )
-      ),
-      effects.shared.flatMap((method, variable, entry, tree) =>
+      },
+      effects.shared.flatMap { case Purity.SharedAssignment(method, variable, entry, tree) =>
         site(method, tree).map((node, location, _) =>
           Purity.SharedWrite(variable, entry, node, location, suppressions(method))
         )
-      ),
+      },
       bodies.keys.view.filter(ownMethod(_)).flatMap(method =>
         key(method).map(node =>
           identified(method) ->
@@ -658,16 +658,16 @@ private class Collector(
         )
       ).toMap,
       effects.library,
-      effects.reordered.flatMap((method, operator, input, pure, whole) =>
+      effects.reordered.flatMap { case Purity.Reordered(method, operator, input, pure, whole) =>
         site(method, whole).map((node, location, line) =>
           Purity.Ordered(short(method), operator, shown(input), shown(pure), node, location, line, suppressions(method))
         )
-      ),
-      effects.invariant.flatMap((method, operation, call) =>
+      },
+      effects.invariant.flatMap { case Purity.Hoistable(method, operation, call) =>
         site(method, call).map((node, location, line) =>
           Purity.Invariant(short(method), operation, shown(call), node, location, line, suppressions(method))
         )
-      ),
+      },
       effects.returns,
       effects.resolved
     )

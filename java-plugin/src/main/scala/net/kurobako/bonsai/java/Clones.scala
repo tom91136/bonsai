@@ -503,8 +503,8 @@ class Clones(trees: Trees) {
                 Model.Roles.Whole,
                 total - statements.map(Clones.cost(nodes, _)).sum
               )
-            CloneCost.windows(statements.map(Clones.cost(nodes, _))).foreach((start, end) =>
-              found += Clones.fragment(nodes, statements.slice(start, end), context, Model.Roles.Whole)
+            CloneCost.windows(statements.map(Clones.cost(nodes, _))).foreach(span =>
+              found += Clones.fragment(nodes, statements.slice(span.start, span.end), context, Model.Roles.Whole)
             )
           }
         case _ => ()

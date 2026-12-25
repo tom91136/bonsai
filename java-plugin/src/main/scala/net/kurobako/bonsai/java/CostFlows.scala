@@ -246,8 +246,8 @@ private class CostFlows(
   private def applied(call: MethodInvocationTree, sink: Sink, depth: Int): Unit = {
     val result    = carried(call, sink)
     val selected  = Call.selected(call.getMethodSelect)
-    val receiver  = selected.flatMap(_._1)
-    val name      = selected.fold("")(_._2)
+    val receiver  = selected.flatMap(_.receiver)
+    val name      = selected.fold("")(_.name)
     val arguments = Lints.arguments(call)
     val kind      = receiver.flatMap(typeOf(_))
     val holder    = kind.exists(CostTrees.collection)

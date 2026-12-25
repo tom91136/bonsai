@@ -9,6 +9,11 @@ import javax.lang.model.util.Elements
 import javax.lang.model.util.Types
 import scala.jdk.CollectionConverters.*
 
+object Context {
+
+  case class Siblings(statements: Vector[StatementTree], index: Int)
+}
+
 /** The code a lint reads, which is the tree it is asked about and the code that holds it.
   *
   * The paths of the code are the ones the walk keeps, so that the lints read the elements and the types of the code the
@@ -74,14 +79,15 @@ class Context(
   def enclosing(kinds: Set[Tree.Kind]): Option[Tree] = ancestors.find(tree => kinds.contains(tree.getKind))
 
   /** The statements of the block that holds the code, with the place of the code among them. */
-  def siblings: Option[(Vector[StatementTree], Int)] =
+  def siblings: Option[Context.Siblings] =
     ancestors.headOption.collect { case block: BlockTree => block.getStatements.asScala.toVector }.flatMap {
-      statements => Some(statements.indexWhere(_ eq tree)).filter(_ >= 0).map(statements -> _)
+      statements =>
+        Some(statements.indexWhere(_ eq tree)).filter(_ >= 0).map(index => Context.Siblings(statements, index))
     }
 
   /** The statement of the block that holds the code, that many places after it, or before it for a negative number. */
   def sibling(offset: Int): Option[StatementTree] =
-    siblings.flatMap((statements, index) => statements.lift(index + offset))
+    siblings.flatMap { case Context.Siblings(statements, index) => statements.lift(index + offset) }
 
   /** Whether the code is in a loop, which the lints that care of the turns of a loop read. */
   def inLoop: Boolean = enclosing(Lints.Loops).isDefined

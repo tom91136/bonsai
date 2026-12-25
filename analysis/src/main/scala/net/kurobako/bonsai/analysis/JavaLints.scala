@@ -20,16 +20,15 @@ object JavaLints {
     */
   def unwritten(
       fields: Vector[Reassignable],
-      written: Set[(String, String)],
-      outside: Set[(String, String)],
+      written: Set[QualifiedName],
+      outside: Set[QualifiedName],
       nodes: Map[String, Node]
   ): Vector[Found] =
     fields.collect {
       case candidate
-          if !(if (candidate.field.initialised) written else outside) ((
-            candidate.field.owner,
-            candidate.field.name
-          )) &&
+          if !(if (candidate.field.initialised) written else outside) (
+            QualifiedName(candidate.field.owner, candidate.field.name)
+          ) &&
             !candidate.field.suppressed(LintId.CanBeFinal.id) &&
             !(candidate.field.exported && nodes.get(candidate.field.owner).exists(_.exported)) =>
         val field = candidate.field

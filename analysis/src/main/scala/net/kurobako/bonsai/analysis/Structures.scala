@@ -12,6 +12,8 @@ object Structures {
   /** A string literal naming `member` of build types called `owner`, none of which has it. */
   case class Mention(text: String, owner: String, member: String, node: String, test: Boolean)
 
+  case class Sql(text: String, node: String)
+
   /** An alias that fills `constructor` with literal arguments. */
   case class Applied(name: String, node: String, scope: String, constructor: String)
 
@@ -88,7 +90,7 @@ object Structures {
       signatures: Vector[Signature],
       traits: Set[String] = Set.empty,
       implementations: Map[String, Set[String]] = Map.empty,
-      texts: Vector[(String, String)] = Vector.empty,
+      texts: Vector[Sql] = Vector.empty,
       constructions: Map[String, Set[String]] = Map.empty,
       vocabulary: Set[String] = Set.empty,
       cases: Map[String, Set[String]] = Map.empty
@@ -110,7 +112,7 @@ object Structures {
       traits.filterNot(named(_)),
       implementations.collect { case (impl, parents) if !named(impl) => impl -> parents.filterNot(named(_)) }
         .filter(_._2.nonEmpty),
-      texts.filterNot((_, node) => named(node)),
+      texts.filterNot(sql => named(sql.node)),
       constructions.filterNot((key, _) => named(key)).view.mapValues(_.filterNot(named(_))).filter(_._2.nonEmpty).toMap,
       vocabulary.filterNot(named(_)),
       cases.filterNot((key, _) => named(key)).view.mapValues(_.filterNot(named(_))).filter(_._2.nonEmpty).toMap

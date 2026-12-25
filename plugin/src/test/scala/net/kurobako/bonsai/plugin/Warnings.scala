@@ -5,7 +5,7 @@ object Warnings {
 
   /** The messages of the warnings, each ending in the id of the check that reported it. */
   def of(source: String, options: String*): List[String] =
-    Compilations.run(Seq("Lints.scala" -> source), options) { (result, _) =>
+    Compilations.run(Seq(Compilations.Source("Lints.scala", source)), options) { (result, _) =>
       val errors = result.allErrors.map(_.message).toList
       assertNoErrors(errors)
       result.allWarnings.map(_.message).toList

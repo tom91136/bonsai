@@ -17,11 +17,11 @@ class RecordSuite extends FunSuite {
   private case class Compiled(errors: List[String], warnings: List[String], records: Vector[Recorded.Record])
 
   private def compile(sources: Seq[(String, String)], options: String*): Compiled =
-    Compilations.run(sources, options) { (result, directory) =>
+    Compilations.run(sources.map((name, text) => Compilations.Source(name, text)), options) { (result, directory) =>
       Compiled(
         result.allErrors.map(_.message).toList,
         result.allWarnings.map(_.message).toList,
-        Recorded.all(directory.resolve("classes")).flatMap(_._2).sortBy(_.source)
+        Recorded.all(directory.resolve("classes")).flatMap(_.record).sortBy(_.source)
       )
     }
 
@@ -72,8 +72,8 @@ class RecordSuite extends FunSuite {
   }
 
   test("a record holds the digest of the source it was made from") {
-    Compilations.run(Seq("Lints.scala" -> source), Seq("mode=audit")) { (_, directory) =>
-      val record = Recorded.all(directory.resolve("classes")).flatMap(_._2).head
+    Compilations.run(Seq(Compilations.Source("Lints.scala", source)), Seq("mode=audit")) { (_, directory) =>
+      val record = Recorded.all(directory.resolve("classes")).flatMap(_.record).head
       assertEquals(record.digest, Recorded.digest(Files.readAllBytes(directory.resolve("Lints.scala"))))
     }
   }

@@ -56,6 +56,8 @@ object RuleCompatibilitySuite {
     def show: String = s"  Key($stage, \"$fixture\", \"$id\")  $detail"
   }
 
+  case class Hunk(gone: Range, made: Range)
+
   case class Rewrite(file: java.nio.file.Path, hunks: List[(Set[Int], Set[Int])]) {
     def removed: Set[Int] = hunks.flatMap(_._1).toSet
     def created: Set[Int] = hunks.flatMap(_._2).toSet
@@ -79,10 +81,10 @@ object RuleCompatibilitySuite {
 
   private def normalise(line: String): String = line.replaceFirst("""\s*//\s*assert:.*$""", "").stripTrailing()
 
-  def hunks(before: Vector[String], after: Vector[String]): List[(Range, Range)] =
+  def hunks(before: Vector[String], after: Vector[String]): List[Hunk] =
     DiffUtils.diff(before.asJava, after.asJava).getDeltas.asScala.toList.map { delta =>
       val (source, target) = (delta.getSource, delta.getTarget)
-      (
+      Hunk(
         source.getPosition until source.getPosition + source.size,
         target.getPosition until target.getPosition + target.size
       )
@@ -361,7 +363,7 @@ class RuleCompatibilitySuite extends AnyFunSuite {
     else {
       val before = sdoc.input.text.linesIterator.toVector
       val after  = result.fixed.linesIterator.toVector
-      val lines  = hunks(before, after).flatMap(hunk => hunk._1.map(_ + 1))
+      val lines  = hunks(before, after).flatMap(hunk => hunk.gone.map(_ + 1))
       (if (lines.isEmpty) List(1) else lines).map(Finding(rule, rule, _, "rewritten", rewrites = true))
     }
   }
@@ -385,7 +387,7 @@ class RuleCompatibilitySuite extends AnyFunSuite {
     val rewritten = Files.readString(file).linesIterator.toVector.map(normalise(_))
     Rewrite(
       file,
-      hunks(body.map(i => normalise(original(i))), rewritten).map { case (gone, made) =>
+      hunks(body.map(i => normalise(original(i))), rewritten).map { case Hunk(gone, made) =>
         (gone.map(body(_) + 1).toSet, made.map(_ + 1).toSet)
       }
     )

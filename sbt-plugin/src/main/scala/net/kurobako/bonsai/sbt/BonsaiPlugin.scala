@@ -717,8 +717,8 @@ object BonsaiPlugin extends AutoPlugin {
         ManifestLines.outputs(entry.project, entry.scope, entry.library, entry.classes)
       )
       val analysedOutputs = kept.map(_.classes).toSet
-      val depends         = ManifestLines.depends(kept.map(entry => entry.project -> entry.required))
-      val libraries       = kept.groupBy(entry => entry.project -> entry.scope).toSeq.sortBy(_._1).map {
+      val depends   = ManifestLines.depends(kept.map(entry => ManifestLines.Requirement(entry.project, entry.required)))
+      val libraries = kept.groupBy(entry => entry.project -> entry.scope).toSeq.sortBy(_._1).map {
         case ((id, scope), group) =>
           val jars = group.flatMap(_.classpath).distinct.filterNot(analysedOutputs)
           (id, scope, jars, jars.collect { case Javalib(version) => version })

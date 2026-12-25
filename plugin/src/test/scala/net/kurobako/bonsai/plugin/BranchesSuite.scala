@@ -5,7 +5,7 @@ import munit.FunSuite
 
 class BranchesSuite extends FunSuite {
   private def run(source: String, options: String*): (List[String], List[String], String) =
-    Compilations.run(Seq("Branches.scala" -> source), options) { (result, directory) =>
+    Compilations.run(Seq(Compilations.Source("Branches.scala", source)), options) { (result, directory) =>
       (
         result.allErrors.map(_.message).toList,
         result.allWarnings.map(_.message).toList,

@@ -60,7 +60,7 @@ class RecordedSuite extends FunSuite {
     val later = record.copy(digest = Recorded.digest("object Other".getBytes("UTF-8")), entries = Nil)
     Recorded.write(directory, later)
     assertEquals(Recorded.read(Recorded.file(directory, record.source)), Some(later))
-    assertEquals(Recorded.all(directory).map(_._2), Vector(Some(later)))
+    assertEquals(Recorded.all(directory).map(_.record), Vector(Some(later)))
   }
 
   output.test("a record that is a link into a store is replaced, and the store is left as it was") { directory =>

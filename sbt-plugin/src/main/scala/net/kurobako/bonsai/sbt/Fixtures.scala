@@ -6,16 +6,18 @@ import sbt.internal.BuildStructure
 
 object Fixtures {
 
+  case class Edge(project: String, mapping: Option[String])
+
   /** The projects that every dependant uses only from its test configurations, from (project, mapping) edges. */
-  def fixtures(dependencies: Seq[(String, Option[String])]): Set[String] =
-    dependencies.groupBy(_._1).collect {
-      case (project, edges) if edges.forall(edge => testMapping(edge._2)) => project
+  def fixtures(dependencies: Seq[Edge]): Set[String] =
+    dependencies.groupBy(_.project).collect {
+      case (project, edges) if edges.forall(edge => testMapping(edge.mapping)) => project
     }.toSet
 
   def fixtures(structure: BuildStructure): Set[String] =
     fixtures(structure.allProjectRefs.flatMap { ref =>
       (ref / thisProject).get(structure.data).toList.flatMap(_.dependencies.map(dependency =>
-        dependency.project.project -> dependency.configuration
+        Edge(dependency.project.project, dependency.configuration)
       ))
     })
 

@@ -92,6 +92,31 @@ object Purity {
   /** An assignment to `variable`, which other threads share, in a function `entry` runs on another thread. */
   case class SharedWrite(variable: String, entry: String, node: String, location: String, suppressed: Set[String])
 
+  object Specificity {
+    given Ordering[Specificity] = Ordering.by(specificity => (specificity.depth, -specificity.wildcards))
+  }
+
+  case class Specificity(depth: Int, wildcards: Int)
+
+  case class Pointless(method: Symbol, callee: String, tree: tpd.Tree)
+
+  case class Elementwise(
+      method: Symbol,
+      operation: String,
+      effect: String,
+      tree: tpd.Tree,
+      view: Boolean,
+      clock: Boolean
+  )
+
+  case class Hoistable(method: Symbol, operation: String, call: tpd.Tree)
+
+  case class SharedAssignment(method: Symbol, variable: String, entry: String, tree: tpd.Tree)
+
+  case class Reordered(method: Symbol, operator: String, input: tpd.Tree, pure: tpd.Tree, whole: tpd.Tree)
+
+  case class Unanalysed(message: String, error: Throwable)
+
   object Policy {
 
     /** The kinds a policy names, by id. */
@@ -122,11 +147,11 @@ object Purity {
     private val segments = prefix.split('.').toVector
 
     /** How specific the policy is for `name`, a qualified method name, when it covers it. */
-    def covers(name: String): Option[(Int, Int)] = {
+    def covers(name: String): Option[Specificity] = {
       val path = name.takeWhile(_ != '(').split('.').toVector
       Option.when(
         segments.size <= path.size && segments.zip(path).forall((segment, part) => segment == "*" || segment == part)
-      )((segments.size, -segments.count(_ == "*")))
+      )(Specificity(segments.size, segments.count(_ == "*")))
     }
   }
 
@@ -796,7 +821,7 @@ object Purity {
       }
 
     /** The methods that could not be inferred, with why, each of which then runs something unknown. */
-    def unanalysed: Vector[(String, Throwable)] = lost.toVector
+    def unanalysed: Vector[Unanalysed] = lost.toVector.map((message, error) => Unanalysed(message, error))
 
     private def unknown(method: Symbol, error: Throwable): Effect = {
       lost.getOrElseUpdate(s"${qualified(method)} could not be inferred", error): Unit
@@ -974,7 +999,7 @@ object Purity {
     /** Dropped calls with no effects at all, or that only read as far as is known, by enclosing method, with the
       * callee's name and the call.
       */
-    def pointless: Vector[(Symbol, String, tpd.Tree)] = discards.toVector.collect {
+    def pointless: Vector[Pointless] = discards.toVector.collect {
       case site
           if {
             val summary = resolve(site.facts, frame(site.method, None), None, keepFresh = true)
@@ -982,7 +1007,7 @@ object Purity {
               effectTable(id).kind == Kind.Reads && !effectTable(id).assumed
             )
           } =>
-        (site.method, site.name, site.tree)
+        Pointless(site.method, site.name, site.tree)
     }
 
     /** Element-wise transformations of collections whose functions themselves write state, perform output, or are
@@ -991,7 +1016,7 @@ object Purity {
       * once per element and hides nothing. Effects that only come through the build's methods they call are often
       * caches, and folds are loops that may stop early, which foreach cannot; neither counts here.
       */
-    def effectful: Vector[(Symbol, String, String, tpd.Tree, Boolean, Boolean)] = {
+    def effectful: Vector[Elementwise] = {
       val observed =
         transforms.toVector.filterNot(site => site.view && consumed.get(site.tree.span).contains(true)).map {
           site =>
@@ -1007,7 +1032,7 @@ object Purity {
         val own     = effects.filterNot(effect => covered((effect.kind, effect.cause)))
         val viewed  = site.view && !consumed.contains(site.tree.span)
         own.minOption.map(effect =>
-          (site.method, site.operation, effect.shown, site.tree, viewed, own.forall(clock(_)))
+          Elementwise(site.method, site.operation, effect.shown, site.tree, viewed, own.forall(clock(_)))
         )
       }
     }
@@ -1016,7 +1041,7 @@ object Purity {
       * its parameters nor anything it binds reach, by enclosing method, with the traversal and the call. A function
       * nested in it that is not a traversal itself may run any number of times, and is left out.
       */
-    def invariant: Vector[(Symbol, String, tpd.Tree)] =
+    def invariant: Vector[Hoistable] =
       transforms.toVector.flatMap { site =>
         val definition = site.definition
         val bound      =
@@ -1026,7 +1051,7 @@ object Purity {
           }.map(_.symbol)).toSet
         val probes = Probes(bound)
         probes.traverse(definition.rhs)
-        probes.found.map(call => (site.method, site.operation, call))
+        probes.found.map(call => Hoistable(site.method, site.operation, call))
       }
 
     private class Probes(bound: Set[Symbol]) extends tpd.TreeTraverser {
@@ -1079,8 +1104,8 @@ object Purity {
     /** Assignments to shared variables by functions other threads run, by enclosing method, with the variable, the
       * method running the function and the assignment.
       */
-    def shared: Vector[(Symbol, String, String, tpd.Tree)] =
-      writes.toVector.map(site => (site.method, site.variable.name.toString, site.entry, site.tree))
+    def shared: Vector[SharedAssignment] =
+      writes.toVector.map(site => SharedAssignment(site.method, site.variable.name.toString, site.entry, site.tree))
 
     private val Observable = Set(Kind.Writes, Kind.Output, Kind.Random)
     private val Acting     = Set(Kind.Writes, Kind.Output, Kind.Random, Kind.Unknown)
@@ -1093,7 +1118,7 @@ object Purity {
     /** Tests in conjunctions and disjunctions that read from outside the program before one that has no effect, by
       * enclosing method, with the operator, the reading test, the pure one and the whole expression.
       */
-    def reordered: Vector[(Symbol, String, tpd.Tree, tpd.Tree, tpd.Tree)] =
+    def reordered: Vector[Reordered] =
       orderings.toVector.distinctBy(_.tree.span).sortBy(site => (site.method.id, site.tree.span.start)).flatMap {
         site =>
           val classified = site.operands.map { (operand, facts) =>
@@ -1110,7 +1135,7 @@ object Purity {
               case index => Some(index)
             }
             pure <- classified.drop(reading + 1).find(_._3)
-          } yield (site.method, site.operator, classified(reading)._1, pure._1, site.tree)
+          } yield Reordered(site.method, site.operator, classified(reading)._1, pure._1, site.tree)
       }
 
     private def clock(effect: Effect): Boolean =

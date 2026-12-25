@@ -56,11 +56,11 @@ private object JavaConversion {
     val products    = mutable.ArrayBuffer.empty[Algebra.Product]
     val required    = mutable.ArrayBuffer.empty[(String, Algebra.Product)]
     val sums        = mutable.ArrayBuffer.empty[Algebra.Sum]
-    val fragments   = mutable.ArrayBuffer.empty[(JavaModel.Fragment, Boolean)]
+    val fragments   = mutable.ArrayBuffer.empty[Clones.JavaFragments.Tested]
     val lints       = mutable.ArrayBuffer.empty[JavaLints.Found]
     val reassigned  = mutable.ArrayBuffer.empty[JavaLints.Reassignable]
-    val written     = mutable.Set.empty[(String, String)]
-    val outside     = mutable.Set.empty[(String, String)]
+    val written     = mutable.Set.empty[QualifiedName]
+    val outside     = mutable.Set.empty[QualifiedName]
     val reflections = mutable.ArrayBuffer.empty[JavaModel.Reflection]
     val costs       = mutable.LinkedHashMap.empty[String, JavaModel.Cost]
     val instances   = mutable.ArrayBuffer.empty[(JavaModel.Instance, Boolean)]
@@ -214,7 +214,7 @@ private object JavaConversion {
             if (edge.method.isEmpty) edges.getOrElseUpdate(edge.from, mutable.LinkedHashSet.empty) += edge.to: Unit
             else bodies.getOrElseUpdate(Use(edge.from, Some(edge.method)), mutable.LinkedHashSet.empty) += edge.to: Unit
           }
-          fragments ++= collected.fragments.map(fragment => fragment -> test): Unit
+          fragments ++= collected.fragments.map(fragment => Clones.JavaFragments.Tested(fragment, test)): Unit
           // The lints of the Java code are reported as findings of their own, with the module and the scope of the
           // model they were found in.
           collected.lints.foreach(lint =>
@@ -230,8 +230,8 @@ private object JavaConversion {
             )
           ): Unit
           collected.writes.foreach { write =>
-            written += write.owner                         -> write.name
-            if (!write.constructor) outside += write.owner -> write.name
+            written += QualifiedName(write.owner, write.name)
+            if (!write.constructor) outside += QualifiedName(write.owner, write.name)
           }
           reflections ++= collected.reflections: Unit
           collected.costs.foreach(cost => costs.getOrElseUpdate(cost.key, cost)): Unit

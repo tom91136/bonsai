@@ -15,7 +15,8 @@ import scala.util.Using
 
 class SharedLoaderSuite extends FunSuite {
   private val sources = Seq(
-    "Lints.scala" ->
+    Compilations.Source(
+      "Lints.scala",
       """object Lints {
         |  def check(left: Array[Int], right: Array[Int]) = left == right
         |  def sum(xs: List[Int]): Int = {
@@ -25,6 +26,7 @@ class SharedLoaderSuite extends FunSuite {
         |    sum
         |  }
         |}""".stripMargin
+    )
   )
 
   private def compile(isolated: Isolated) = isolated.compile(Isolated.jar, sources)

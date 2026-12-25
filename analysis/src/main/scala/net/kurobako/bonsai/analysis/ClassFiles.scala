@@ -38,8 +38,6 @@ private object ClassFiles {
       tag: Int
   )
 
-  case class Dynamic(owner: String, name: String)
-
   case class FieldAccess(owner: String, name: String, descriptor: String, static: Boolean, write: Boolean)
 
   case class Field(name: String, descriptor: String, access: Int) {
@@ -63,7 +61,7 @@ private object ClassFiles {
       invocations: Vector[Invocation],
       instantiated: Set[String],
       lambdas: Vector[Lambda],
-      dynamics: Vector[Dynamic],
+      dynamics: Vector[QualifiedName],
       fields: Vector[FieldAccess]
   ) {
     def isStatic: Boolean    = (access & Opcodes.ACC_STATIC) != 0
@@ -262,7 +260,7 @@ private object ClassFiles {
     private val invocations  = mutable.ArrayBuffer.empty[Invocation]
     private val instantiated = mutable.Set.empty[String]
     private val lambdas      = mutable.ArrayBuffer.empty[Lambda]
-    private val dynamics     = mutable.ArrayBuffer.empty[Dynamic]
+    private val dynamics     = mutable.ArrayBuffer.empty[QualifiedName]
     private val fields       = mutable.ArrayBuffer.empty[FieldAccess]
 
     override def visitTypeInsn(opcode: Int, internalName: String): Unit =
@@ -306,7 +304,7 @@ private object ClassFiles {
             implementation.getDesc,
             implementation.getTag
           ): Unit
-        case None => dynamics += Dynamic(bootstrap.getOwner, bootstrap.getName): Unit
+        case None => dynamics += QualifiedName(bootstrap.getOwner, bootstrap.getName): Unit
       }
 
     override def visitEnd(): Unit =

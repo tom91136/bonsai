@@ -101,9 +101,10 @@ class SpecialisedTwinSuite extends FunSuite {
           |    if (a) Some(name) else if (b) Some(name) else None
           |}""".stripMargin
     )
-    val (errors, warnings) = Compilations.run(sources, Nil)((result, _) =>
-      (result.allErrors.map(_.message).toList, result.allWarnings.map(_.message).toList)
-    )
+    val (errors, warnings) =
+      Compilations.run(sources.map((name, text) => Compilations.Source(name, text)), Nil)((result, _) =>
+        (result.allErrors.map(_.message).toList, result.allWarnings.map(_.message).toList)
+      )
     assertEquals(errors, Nil)
     assertEquals(
       Warnings.tagged(warnings, "specialised-twin"),

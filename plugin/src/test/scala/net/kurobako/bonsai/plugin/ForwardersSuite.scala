@@ -225,7 +225,7 @@ class ForwardersSuite extends FunSuite {
   }
 
   private def run(source: String, options: String*): (List[String], List[String], String) =
-    Compilations.run(Seq("Forwarded.scala" -> source), options) { (result, directory) =>
+    Compilations.run(Seq(Compilations.Source("Forwarded.scala", source)), options) { (result, directory) =>
       (
         result.allErrors.map(_.message).toList,
         result.allWarnings.map(_.message).toList,

@@ -397,7 +397,7 @@ object CostTrees {
 
     private def factory(init: ExpressionTree): Boolean = Lint.unwrapped(init) match {
       case call: MethodInvocationTree =>
-        Call.selected(call.getMethodSelect).exists { (receiver, name) =>
+        Call.selected(call.getMethodSelect).exists { case Call.Selection(receiver, name) =>
           Factories(name) && receiver.exists(target =>
             derives(
               typeOf(target),
@@ -418,8 +418,9 @@ object CostTrees {
     private def extent(tree: ExpressionTree): Option[String] = Lint.unwrapped(tree) match {
       case call: MethodInvocationTree =>
         Call.selected(call.getMethodSelect) match {
-          case Some((Some(receiver), name)) if Views(name) && collection(typeOf(receiver)) => extent(receiver)
-          case Some((Some(_), "asList"))
+          case Some(Call.Selection(Some(receiver), name)) if Views(name) && collection(typeOf(receiver)) =>
+            extent(receiver)
+          case Some(Call.Selection(Some(_), "asList"))
               if call.getArguments.size == 1 && typeOf(call.getArguments.get(0)).getKind == TypeKind.ARRAY =>
             extent(call.getArguments.get(0))
           case _ => None
@@ -437,8 +438,8 @@ object CostTrees {
         reach(select.getExpression)
       case call: MethodInvocationTree if call.getArguments.isEmpty =>
         Call.selected(call.getMethodSelect) match {
-          case Some((Some(receiver), "size" | "length")) if sized(receiver) => reach(receiver)
-          case _                                                            => None
+          case Some(Call.Selection(Some(receiver), "size" | "length")) if sized(receiver) => reach(receiver)
+          case _                                                                          => None
         }
       case identifier: IdentifierTree => Option(elementOf(identifier)).flatMap(lengths.get)
       case binary: BinaryTree
@@ -457,7 +458,7 @@ object CostTrees {
       Lint.unwrapped(condition) match {
         case call: MethodInvocationTree =>
           Call.selected(call.getMethodSelect) match {
-            case Some((Some(receiver), "hasNext")) =>
+            case Some(Call.Selection(Some(receiver), "hasNext")) =>
               counter(receiver).flatMap(found => iterators.get(found).map(_ -> Some(found)))
             case _ => None
           }
@@ -479,14 +480,14 @@ object CostTrees {
     private def stream(tree: ExpressionTree): Option[String] = Lint.unwrapped(tree) match {
       case call: MethodInvocationTree =>
         Call.selected(call.getMethodSelect) match {
-          case Some((Some(receiver), "stream" | "parallelStream")) if collection(typeOf(receiver)) =>
+          case Some(Call.Selection(Some(receiver), "stream" | "parallelStream")) if collection(typeOf(receiver)) =>
             Some(extent(receiver).getOrElse(Unknown))
-          case Some((Some(receiver), "stream"))
+          case Some(Call.Selection(Some(receiver), "stream"))
               if call.getArguments.size == 1 && derives(typeOf(receiver), "java.util.Arrays") =>
             Some(extent(call.getArguments.get(0)).getOrElse(Unknown))
-          case Some((Some(receiver), name)) if Stages(name)     => stream(receiver)
-          case Some((Some(receiver), name)) if Expansions(name) => stream(receiver).map(_ => Unknown)
-          case _                                                => None
+          case Some(Call.Selection(Some(receiver), name)) if Stages(name)     => stream(receiver)
+          case Some(Call.Selection(Some(receiver), name)) if Expansions(name) => stream(receiver).map(_ => Unknown)
+          case _                                                              => None
         }
       case _ => None
     }
@@ -649,11 +650,13 @@ object CostTrees {
         case call: MethodInvocationTree =>
           val args = Lints.arguments(call)
           Call.selected(call.getMethodSelect) match {
-            case Some((Some(receiver), "subList" | "substring")) if args.sizeIs == 2 =>
+            case Some(Call.Selection(Some(receiver), "subList" | "substring")) if args.sizeIs == 2 =>
               cut(receiver, args(0), args(1))
-            case Some((Some(receiver), "substring")) if args.sizeIs == 1 && positive(args(0)) => parameter(receiver)
-            case Some((Some(_), "copyOfRange")) if args.sizeIs == 3 && positive(args(1))      => parameter(args(0))
-            case _                                                                            => None
+            case Some(Call.Selection(Some(receiver), "substring")) if args.sizeIs == 1 && positive(args(0)) =>
+              parameter(receiver)
+            case Some(Call.Selection(Some(_), "copyOfRange")) if args.sizeIs == 3 && positive(args(1)) =>
+              parameter(args(0))
+            case _ => None
           }
         case identifier: IdentifierTree => Option(elementOf(identifier)).flatMap(shrinks.get)
         case _                          => None

@@ -51,7 +51,7 @@ class LintSuite extends FunSuite {
 
   private def report(path: String, source: String, options: String*)
       : (List[String], List[(String, Int, Int, Int)], List[String], String) =
-    Compilations.run(Seq(path -> source), options) { (result, directory) =>
+    Compilations.run(Seq(Compilations.Source(path, source)), options) { (result, directory) =>
       (
         result.allErrors.map(_.message).toList,
         result.allWarnings.map(warning =>
@@ -1773,7 +1773,10 @@ class LintSuite extends FunSuite {
                  |    values.map(f = increment)
                  |  }
                  |}""".stripMargin
-    val (errors, warnings) = Compilations.run(Seq("Library.scala" -> methodValues, "Lints.scala" -> code), Nil) {
+    val (errors, warnings) = Compilations.run(
+      Seq(Compilations.Source("Library.scala", methodValues), Compilations.Source("Lints.scala", code)),
+      Nil
+    ) {
       (result, _) =>
         result.allErrors.map(_.message).toList -> result.allWarnings.toList.collect {
           case warning if warning.message.endsWith("[bonsai:method-value]") => warning.pos.line + 1
@@ -1876,7 +1879,10 @@ class LintSuite extends FunSuite {
                     |  @SuppressWarnings(Array("bonsai:anonymous-allocation", "bonsai:as-instance-of"))
                     |  def allowed    = (new Named {}, value.asInstanceOf[Int])
                     |}""".stripMargin
-    val found = Compilations.run(Seq("Facades.scala" -> facades, "Lints.scala" -> code), Nil) { (result, _) =>
+    val found = Compilations.run(
+      Seq(Compilations.Source("Facades.scala", facades), Compilations.Source("Lints.scala", code)),
+      Nil
+    ) { (result, _) =>
       assertEquals(result.allErrors.map(_.message).toList, Nil)
       val Id = """\[bonsai:(anonymous-allocation|as-instance-of[a-z-]*)\]""".r
       result.allWarnings.toList.flatMap(warning =>
@@ -1959,10 +1965,13 @@ class LintSuite extends FunSuite {
                   |    def compare(left: Int, right: Int): Int = 0
                   |  }
                   |}""".stripMargin
-    val reported = Compilations.run(Seq("Lints.scala" -> code, "Named.scala" -> other), Nil) { (result, _) =>
-      assertEquals(result.allErrors.map(_.message).toList, Nil)
-      result.allWarnings.toList.filter(_.message.endsWith("[bonsai:anonymous-allocation]")).map(_.pos.line + 1).sorted
-    }
+    val reported =
+      Compilations.run(Seq(Compilations.Source("Lints.scala", code), Compilations.Source("Named.scala", other)), Nil) {
+        (result, _) =>
+          assertEquals(result.allErrors.map(_.message).toList, Nil)
+          result.allWarnings.toList.filter(_.message.endsWith("[bonsai:anonymous-allocation]")).map(_.pos.line +
+            1).sorted
+      }
     assertEquals(reported, List(9, 10, 15))
   }
 
@@ -2135,11 +2144,11 @@ class LintSuite extends FunSuite {
         s"the expansion of $name evaluates this argument to value 2 times on some path"
       )
     def reuse(sources: Seq[(String, String)], options: Seq[String]): List[String] =
-      Compilations.run(sources, options)((reporter, _) =>
+      Compilations.run(sources.map((name, text) => Compilations.Source(name, text)), options)((reporter, _) =>
         tagged(reporter.allWarnings.map(_.message).toList, "inline-parameter-reuse")
       )
     assertEquals(reuse(Seq("Harness.scala" -> harness, "Lints.scala" -> use), Nil), expected)
-    Compilations.run(Seq("Harness.scala" -> harness), Nil) { (compiled, directory) =>
+    Compilations.run(Seq(Compilations.Source("Harness.scala", harness)), Nil) { (compiled, directory) =>
       assert(!compiled.hasErrors)
       val classpath = s"${sys.props("bonsai.plugin.classpath")}:${directory.resolve("classes")}"
       assertEquals(reuse(Seq("Lints.scala" -> use), Seq(s"-classpath:$classpath")), expected)
@@ -2152,11 +2161,12 @@ class LintSuite extends FunSuite {
                     |  def side(): Int = { println("x"); 1 }
                     |  def run: Int    = lib.Ops.twice(side())
                     |}""".stripMargin
-    Compilations.run(Seq("Ops.scala" -> library), Nil) { (compiled, directory) =>
+    Compilations.run(Seq(Compilations.Source("Ops.scala", library)), Nil) { (compiled, directory) =>
       assert(!compiled.hasErrors)
       val classpath = s"${sys.props("bonsai.plugin.classpath")}:${directory.resolve("classes")}"
-      def reported  = Compilations.run(Seq("Lints.scala" -> use), Seq(s"-classpath:$classpath")) { (reporter, _) =>
-        reporter.allWarnings.map(_.message).filter(_.endsWith("[bonsai:inline-parameter-reuse]")).toList
+      def reported  = Compilations.run(Seq(Compilations.Source("Lints.scala", use)), Seq(s"-classpath:$classpath")) {
+        (reporter, _) =>
+          reporter.allWarnings.map(_.message).filter(_.endsWith("[bonsai:inline-parameter-reuse]")).toList
       }
       assertEquals(reported.size, 1)
       Files.delete(directory.resolve("Ops.scala"))
@@ -2177,10 +2187,10 @@ class LintSuite extends FunSuite {
         |  def side(): Int = { println("x"); 1 }
         |  def run(ops: lib.Ops[Option]): Option[Int] = ops.task[Int](side())
         |}""".stripMargin
-    Compilations.run(Seq("Ops.scala" -> library), Nil) { (compiled, directory) =>
+    Compilations.run(Seq(Compilations.Source("Ops.scala", library)), Nil) { (compiled, directory) =>
       assert(!compiled.hasErrors)
       val classpath = s"${sys.props("bonsai.plugin.classpath")}:${directory.resolve("classes")}"
-      Compilations.run(Seq("Lints.scala" -> use), Seq(s"-classpath:$classpath")) { (reporter, _) =>
+      Compilations.run(Seq(Compilations.Source("Lints.scala", use)), Seq(s"-classpath:$classpath")) { (reporter, _) =>
         assert(!reporter.hasErrors)
       }
     }
@@ -3422,7 +3432,7 @@ class LintSuite extends FunSuite {
                  |    }
                  |  }
                  |}""".stripMargin
-    val reported = Compilations.run(Seq("Lints.scala" -> code), Nil) { (result, _) =>
+    val reported = Compilations.run(Seq(Compilations.Source("Lints.scala", code)), Nil) { (result, _) =>
       assertEquals(result.allErrors.map(_.message).toList, Nil)
       result.allWarnings.toList.filter(_.message.endsWith("[bonsai:invariant-in-loop]")).map(_.pos.line + 1).sorted
     }
@@ -3720,10 +3730,12 @@ class LintSuite extends FunSuite {
                  |  def counted[F[_]](m: Monad[F]): F[Tally]    = m.pure(tally())
                  |  def shares[F[_]](m: Monad[F]): F[ujson.Obj] = m.pure(leaky())
                  |}""".stripMargin
-    val reported = Compilations.run(Seq("Obj.scala" -> library, "Lints.scala" -> code), Nil) { (result, _) =>
-      assertEquals(result.allErrors.map(_.message).toList, Nil)
-      Warnings.tagged(result.allWarnings.map(_.message).toList, "eager-effect")
-    }
+    val reported =
+      Compilations.run(Seq(Compilations.Source("Obj.scala", library), Compilations.Source("Lints.scala", code)), Nil) {
+        (result, _) =>
+          assertEquals(result.allErrors.map(_.message).toList, Nil)
+          Warnings.tagged(result.allWarnings.map(_.message).toList, "eager-effect")
+      }
     assertEquals(
       reported,
       List("shares returns F but calls leaky, which calls update when called, not when the F runs")

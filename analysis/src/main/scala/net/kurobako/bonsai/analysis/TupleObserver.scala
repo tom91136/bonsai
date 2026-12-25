@@ -109,7 +109,7 @@ private class TupleObserver(symbols: Symbols)(using Context) {
 
   // The case class a result type is, with the wrapper around it, where the build declares the class.
   private def resultFields(tpe: Type)(using Context): Option[(Option[String], Symbol)] =
-    Tuples.unwrapped(tpe).flatMap { (wrapper, inner) =>
+    Tuples.unwrapped(tpe).flatMap { case Tuples.Unwrapped(wrapper, inner) =>
       val cls = inner.classSymbol
       Option.when(cls.exists && output(cls).isDefined && cls.is(Flags.CaseClass) && !cls.is(Flags.ModuleClass))(
         (wrapper, cls)

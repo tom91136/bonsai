@@ -34,7 +34,7 @@ class LintSuite extends munit.FunSuite {
   // Compiles the sources with the extra options of the compiler, such as the release, and the lints enabled.
   private def compileWith(options: Seq[String], enabled: Vector[String], sources: (String, String)*): Model.Model = {
     val root    = Scratch.directory("bonsai-lint")
-    val files   = Fixtures.write(root, sources)
+    val files   = Fixtures.write(root, sources.map((name, text) => Fixtures.Source(name, text)))
     val classes = root.resolve("classes")
     Files.createDirectories(classes)
     val output = root.resolve("model.tsv")

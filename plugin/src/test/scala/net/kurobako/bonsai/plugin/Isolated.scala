@@ -56,13 +56,13 @@ class Isolated private (val loader: URLClassLoader) {
     .asInstanceOf[Function[Array[String], java.util.Map[String, AnyRef]]]
 
   /** Compiles `sources` with the plugin of `jar`. */
-  def compile(jar: Path, sources: Seq[(String, String)], options: String*): Isolated.Compiled =
+  def compile(jar: Path, sources: Seq[Compilations.Source], options: String*): Isolated.Compiled =
     Scratch.using("bonsai-isolated-") { directory =>
       val output = Files.createDirectory(directory.resolve("classes"))
-      val files  = sources.map { (name, source) =>
-        val file = directory.resolve(name)
+      val files  = sources.map { source =>
+        val file = directory.resolve(source.name)
         Files.createDirectories(file.getParent)
-        Files.writeString(file, source).toString
+        Files.writeString(file, source.text).toString
       }
       val result = probe(
         Array(

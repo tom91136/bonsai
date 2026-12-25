@@ -161,7 +161,7 @@ private class StructureObserver(
   private val caseParents  = mutable.Map.empty[String, mutable.Set[String]]
   private val named        = mutable.ArrayBuffer.empty[(String, String, String, String, Node)]
   private val typed        = mutable.ArrayBuffer.empty[(String, Node)]
-  private val strings      = mutable.ArrayBuffer.empty[(String, String)]
+  private val strings      = mutable.ArrayBuffer.empty[Structures.Sql]
   private val mirrors      = mutable.ArrayBuffer.empty[Counterparts.Mirror]
   private val caseMatches  = mutable.ArrayBuffer.empty[Algebra.CaseMatch]
   private val signed       = mutable.Set.empty[Structures.Signature]
@@ -660,7 +660,7 @@ private class StructureObserver(
       val text = pieces.collect {
         case tpd.Literal(constant) if constant.tag == Constants.StringTag => constant.stringValue
       }.mkString(" ")
-      if (SqlText.findFirstIn(text).isDefined) from.foreach(owner => strings += ((text, owner)))
+      if (SqlText.findFirstIn(text).isDefined) from.foreach(owner => strings += Structures.Sql(text, owner))
       spliced ++= pieces.drop(1).collect {
         case literal @ tpd.Literal(constant)
             if constant.tag == Constants.StringTag && constant.stringValue.headOption.exists(_.isLetterOrDigit) =>
@@ -668,7 +668,7 @@ private class StructureObserver(
       }
     case tpd.Literal(constant) if constant.tag == Constants.StringTag && !spliced(tree.span) =>
       if (SqlText.findFirstIn(constant.stringValue).isDefined)
-        from.foreach(owner => strings += ((constant.stringValue, owner)))
+        from.foreach(owner => strings += Structures.Sql(constant.stringValue, owner))
       if (Identifier.matches(constant.stringValue))
         from.foreach(spelled.getOrElseUpdate(constant.stringValue, mutable.Set.empty) += _)
       constant.stringValue match {
@@ -842,7 +842,7 @@ private class StructureObserver(
       signed.toVector,
       traits,
       implementations,
-      strings.toVector.distinct.sorted,
+      strings.toVector.distinct.sortBy(sql => (sql.text, sql.node)),
       Maps.join(builtBy.view.mapValues(_.toSet).toMap, others.builtBy)(_ ++ _),
       Maps.join(vocabulary.toMap, others.vocabulary)(_ && _).collect { case (name, true) => name }.toSet,
       Maps.join(caseParents.view.mapValues(_.toSet).toMap, others.cases)(_ ++ _)

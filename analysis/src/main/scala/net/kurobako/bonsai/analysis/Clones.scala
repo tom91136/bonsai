@@ -551,11 +551,13 @@ object Clones {
     */
   object JavaFragments {
 
+    case class Tested(fragment: JavaModel.Fragment, test: Boolean)
+
     /** The groups of copies the fragments of the Java code make, which the rules read alike with those of the Scala
       * code.
       */
-    def groups(fragments: Seq[(JavaModel.Fragment, Boolean)], path: String => String): Vector[Clones.Group] =
-      Clones.groups(fragments.toVector.map((fragment, test) => candidate(fragment, test, path)))
+    def groups(fragments: Seq[Tested], path: String => String): Vector[Clones.Group] =
+      Clones.groups(fragments.toVector.map(tested => candidate(tested.fragment, tested.test, path)))
 
     private def candidate(fragment: JavaModel.Fragment, test: Boolean, path: String => String): Clones.Candidate = {
       def has(role: Int): Boolean = (fragment.roles & role) != 0

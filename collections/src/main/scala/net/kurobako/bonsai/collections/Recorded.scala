@@ -31,6 +31,8 @@ object Recorded {
   /** The findings of the source named `source` as it was with the content `digest`. */
   case class Record(source: String, digest: String, entries: List[Entry])
 
+  case class Listing(file: Path, record: Option[Record])
+
   /** The digest of the content of a source. */
   def digest(content: Array[Byte]): String = hex(MessageDigest.getInstance("SHA-256").digest(content))
 
@@ -83,12 +85,12 @@ object Recorded {
     if (Files.isRegularFile(file)) parse(Files.readString(file, UTF_8)) else None
 
   /** Every record file of an output directory in name order, with the record it holds if it holds one. */
-  def all(output: Path): Vector[(Path, Option[Record])] = {
+  def all(output: Path): Vector[Listing] = {
     val directory = output.resolve(Directory)
     if (!Files.isDirectory(directory)) Vector.empty
     else
       Using.resource(Files.list(directory))(_.toList.asScala.toVector).filter(_.getFileName.toString.endsWith(".tsv"))
-        .sorted.map(file => file -> read(file))
+        .sorted.map(file => Listing(file, read(file)))
   }
 
   private def hex(bytes: Array[Byte]): String = bytes.map(byte => f"$byte%02x").mkString
