@@ -160,7 +160,12 @@ private class References(components: Components, fragments: Fragments)(using Con
 
   private lazy val tryClass = requiredClass("scala.util.Try")
 
-  def traverse(tree: tpd.Tree)(using Context): Unit = tree match {
+  def traverse(tree: tpd.Tree)(using Context): Unit = {
+    if (!synthetic.top) callSites.drop(tree, owner, innermostMethod)
+    recorded(tree)
+  }
+
+  private def recorded(tree: tpd.Tree)(using Context): Unit = tree match {
     case imported: tpd.Import =>
       recorder.mention(importedSymbols(imported))
       val targets = importedSymbols(imported).flatMap(symbols.key(_))

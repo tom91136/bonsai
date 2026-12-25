@@ -128,6 +128,7 @@ private class CallSites(symbols: Symbols, lines: Lines) {
   private val results   = mutable.Map.empty[Symbol, Option[String]]
   private val counted   = mutable.Map.empty[Symbol, Map[String, Count]]
   private val accessed  = mutable.Map.empty[Symbol, Symbol]
+  private val drops     = mutable.ArrayBuffer.empty[Smells.Dropped]
   private val negations = mutable.Set.empty[tpd.Tree]
   private val unwraps   = mutable.Set.empty[tpd.Tree]
   private val called    = mutable.Set.empty[tpd.Tree]
@@ -522,6 +523,30 @@ private class CallSites(symbols: Symbols, lines: Lines) {
     }
     tally(invoked(dropped), from)(Count(_, calls = 0, tests = 0, discards = 1, negated = 0, unwrapped = 0))
   }
+
+  def drop(tree: tpd.Tree, from: Option[String], within: Option[Symbol])(using Context): Unit =
+    for {
+      node  <- from
+      found <- Discards(tree) if !found.replaceable && unread(found.value)
+      method = Calls.spine(Calls.peelInlined(found.effect)).function.symbol
+      if method.is(Flags.Method) && symbols.output(method).isDefined
+    } drops += Smells.Dropped(
+      node,
+      Finding.short(symbols.qualifiedName(method)),
+      found.operation,
+      found.constructor,
+      found.value.widen.show,
+      within.fold(Set.empty[String])(symbols.suppressions(_)),
+      lines.line(tree.sourcePos)
+    )
+
+  private def unread(value: Type)(using Context): Boolean = {
+    val widened = value.widen.dealias
+    widened.isRef(defn.BooleanClass) ||
+    !widened.isRef(defn.NothingClass) && widened.derivesFrom(defn.OptionClass) && !Discards.failure(widened)
+  }
+
+  def dropped: Vector[Smells.Dropped] = drops.toVector
 
   @annotation.tailrec
   private def invoked(tree: tpd.Tree)(using Context): Symbol = Calls.peel(tree) match {

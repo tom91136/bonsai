@@ -104,6 +104,16 @@ object Smells {
       field: Boolean = false
   )
 
+  case class Dropped(
+      node: String,
+      method: String,
+      operation: String,
+      constructor: String,
+      result: String,
+      suppressed: Set[String],
+      line: Int
+  )
+
   /** The instantiations that several runs record of one type parameter, as one. */
   def merged(found: Vector[Instantiation]): Vector[Instantiation] =
     found.groupBy(instantiation => (instantiation.owner, instantiation.node, instantiation.parameter)).values.map(
@@ -126,7 +136,8 @@ object Smells {
       moduleUses: Vector[Modules.Use] = Vector.empty,
       spares: Vector[Spare] = Vector.empty,
       comparedLiterals: Map[(String, String), Set[String]] = Map.empty,
-      throwers: Throwers.Model = Throwers.Model.empty
+      throwers: Throwers.Model = Throwers.Model.empty,
+      dropped: Vector[Dropped] = Vector.empty
   ) {
 
     /** The model without what it records of the types `named`, which another declaration of the name stands for. */
@@ -137,7 +148,8 @@ object Smells {
       instantiations = instantiations.filterNot(found => named(found.node)),
       defaults = defaults.filterNot(found => named(found.node)),
       spares = spares.filterNot(found => named(found.node)),
-      throwers = throwers.excluding(named)
+      throwers = throwers.excluding(named),
+      dropped = dropped.filterNot(found => named(found.node))
     )
 
     /** The model with the fixed defaults that read one of the constants `read` as tuning, which a caller or a test may
@@ -157,7 +169,8 @@ object Smells {
       moduleUses ++ other.moduleUses,
       spares ++ other.spares,
       Maps.join(comparedLiterals, other.comparedLiterals)(_ ++ _),
-      throwers.joined(other.throwers)
+      throwers.joined(other.throwers),
+      dropped ++ other.dropped
     )
   }
 
@@ -234,6 +247,18 @@ object Smells {
         line = usage.method.line
       )
     }.toVector
+    val dropped = model.dropped.flatMap { drop =>
+      val detail = s"${drop.method}: ${drop.operation} over ${drop.constructor} drops its ${drop.result} result; " +
+        s"use the result, or have the method return ${drop.constructor}[Unit]"
+      Finding.at(
+        nodes,
+        drop.node,
+        Finding.Rule.IgnoredEffectResult,
+        detail,
+        suppressed = drop.suppressed,
+        line = drop.line
+      )
+    }
     val unwrappedTries = model.usages.view.filter(usage =>
       !usage.method.overriding && !usage.method.exported && usage.result.startsWith("scala.util.Try[") &&
         usage.calls - usage.testCalls >= MinimumCalls && usage.unwrapped == usage.calls - usage.testCalls
@@ -355,7 +380,8 @@ object Smells {
         Finding.at(nodes, method.node, Finding.Rule.FoldedNone, detail, Finding.Level.Info, line = method.line)
       }
     }
-    arguments ++ results ++ unwrappedTries ++ unused ++ inverted ++ modules ++ implementations ++ fixed ++ redundant ++
+    arguments ++ results ++ dropped ++ unwrappedTries ++ unused ++ inverted ++ modules ++ implementations ++ fixed ++
+      redundant ++
       folds ++
       spare ++
       stringEnums(model, reviewed, products, nodes, fixedDefaults) ++

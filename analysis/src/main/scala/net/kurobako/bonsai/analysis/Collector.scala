@@ -594,6 +594,7 @@ private class Collector(
       defaults,
       spares = callSites.spared(defaults),
       comparedLiterals = callSites.comparedLiterals,
+      dropped = callSites.dropped,
       throwers = if (deferred || foreign.nonEmpty) Throwers.Model.empty else throwing.finished
     )
   }

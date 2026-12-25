@@ -2436,4 +2436,106 @@ class SmellsSuite extends AnalysisSuite {
     )
     assertEquals(found.filter(_.rule == Finding.Rule.ConstantArgument).map(_.detail), Vector.empty)
   }
+
+  private val EffectStubs = Seq(
+    "IO.scala" ->
+      """package cats.effect {
+        |  trait IO[+A] {
+        |    def map[B](f: A => B): IO[B]
+        |    def flatMap[B](f: A => IO[B]): IO[B]
+        |    def void: IO[Unit]
+        |    def as[B](b: B): IO[B]
+        |    def productR[B](that: IO[B]): IO[B]
+        |  }
+        |}
+        |package syntax {
+        |  import cats.effect.IO
+        |  trait ApplyOps[A] { def >>[B](that: IO[B]): IO[B]; def *>[B](that: IO[B]): IO[B] }
+        |  trait TraverseOps[A] { def traverse_[B](f: A => IO[B]): IO[Unit] }
+        |  object all {
+        |    implicit def toApplyOps[A](fa: IO[A]): ApplyOps[A]                       = ???
+        |    implicit def toTraverseOps[A](all: scala.List[A]): TraverseOps[A] = ???
+        |  }
+        |  trait Deferred { def complete(value: Int): IO[Boolean] }
+        |}""".stripMargin
+  )
+
+  test("a Boolean or an Option that an effect of the build gives is reported where an effect operation drops it") {
+    val result = extract(
+      Seq(
+        "Jobs.scala" ->
+          """import cats.effect.IO
+            |import syntax.all.*
+            |object Store {
+            |  def claim(id: Int): IO[Boolean]        = ???
+            |  def owner: IO[Option[String]]          = ???
+            |  def next: IO[Unit]                     = ???
+            |}
+            |object Jobs {
+            |  def chained: IO[Unit]                  = Store.claim(1) >> Store.next
+            |  def starred: IO[Unit]                  = Store.owner *> Store.next
+            |  def product: IO[Unit]                  = Store.claim(2).productR(Store.next)
+            |  def voided: IO[Unit]                   = Store.claim(3).void
+            |  def replaced: IO[String]               = Store.claim(4).as("done")
+            |  def traversed(ids: List[Int]): IO[Unit] = ids.traverse_(id => Store.claim(id))
+            |  def mapped: IO[Int]                    = Store.claim(5).map(_ => scala.util.Random.nextInt())
+            |}""".stripMargin
+      ),
+      dependencies = EffectStubs
+    )
+    val found = Report.findings(result).filter(_.rule.id == "ignored-effect-result")
+    assertEquals(
+      found.map(finding => finding.node.line -> finding.detail).sorted,
+      Vector(
+        9  -> "Store.claim: >> over IO drops its Boolean result; use the result, or have the method return IO[Unit]",
+        10 ->
+          "Store.owner: *> over IO drops its Option[String] result; use the result, or have the method return IO[Unit]",
+        11 ->
+          "Store.claim: productR over IO drops its Boolean result; use the result, or have the method return IO[Unit]",
+        12 -> "Store.claim: void over IO drops its Boolean result; use the result, or have the method return IO[Unit]",
+        13 -> "Store.claim: as over IO drops its Boolean result; use the result, or have the method return IO[Unit]",
+        14 ->
+          "Store.claim: traverse_ over IO drops its Boolean result; use the result, or have the method return IO[Unit]",
+        15 -> "Store.claim: map over IO drops its Boolean result; use the result, or have the method return IO[Unit]"
+      )
+    )
+    assert(found.forall(_.level == Finding.Level.Warning), found.mkString("\n"))
+    assert(!Finding.Rule.IgnoredEffectResult.fatal)
+  }
+
+  test("a dropped effect of a library, of another payload, or one the compiler plugin reports is not reported") {
+    val result = extract(
+      Seq(
+        "Jobs.scala" ->
+          """import cats.effect.IO
+            |import syntax.all.*
+            |final class Broken extends RuntimeException
+            |object Store {
+            |  val pending: IO[Boolean]                 = ???
+            |  def claim: IO[Boolean]                   = ???
+            |  def load: IO[Either[String, Int]]        = ???
+            |  def failed: IO[Option[Broken]]           = ???
+            |  def count: IO[Int]                       = ???
+            |  def next: IO[Unit]                       = ???
+            |}
+            |object Jobs {
+            |  def library(done: syntax.Deferred): IO[Unit] = done.complete(1) >> Store.next
+            |  def held(flag: IO[Boolean]): IO[Unit]        = flag >> Store.pending >> Store.next
+            |  def suggested: IO[String]                    = Store.claim.map(_ => "ok")
+            |  def either: IO[Unit]                         = Store.load >> Store.next
+            |  def failure: IO[Unit]                        = Store.failed >> Store.next
+            |  def plain: IO[Unit]                          = Store.count >> Store.next >> Store.next
+            |  def used: IO[Unit]                           = Store.claim.flatMap(_ => Store.next)
+            |  @SuppressWarnings(Array("bonsai:ignored-effect-result"))
+            |  def warmUp: IO[Unit]                         = Store.claim >> Store.next
+            |  def reported: IO[Unit]                       = Store.claim >> Store.next
+            |}""".stripMargin
+      ),
+      dependencies = EffectStubs
+    )
+    val found = Report.findings(result).filter(finding =>
+      finding.rule.id == "ignored-effect-result" && !finding.suppressedBy(finding.suppressed)
+    )
+    assertEquals(found.map(_.node.line), Vector(22), found.mkString("\n"))
+  }
 }
