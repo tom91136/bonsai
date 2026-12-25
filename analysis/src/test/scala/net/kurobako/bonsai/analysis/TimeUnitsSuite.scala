@@ -46,6 +46,29 @@ class TimeUnitsSuite extends AnalysisSuite {
     assert(found.forall(_.level == Finding.Level.Warning))
   }
 
+  test("the system clock alone gives milliseconds") {
+    val found = findings(extract(Seq(
+      "pace/Clocks.scala" ->
+        s"""package pace
+           |$Header
+           |case class Token(issuedAt: Long)
+           |case class Session(expiresAt: Long)
+           |object Clocks {
+           |  def issued: Token                   = Token(System.currentTimeMillis())
+           |  def session(until: Instant): Session = Session(until.getEpochSecond)
+           |}""".stripMargin
+    )))
+    assertEquals(
+      found.map(_.detail).sorted,
+      Vector(
+        "Session.expiresAt is a Long of seconds, but the same package keeps Token.issuedAt in milliseconds; keep one " +
+          "unit, or store an Instant or a FiniteDuration",
+        "Token.issuedAt is a Long of milliseconds, but the same package keeps Session.expiresAt in seconds; keep one " +
+          "unit, or store an Instant or a FiniteDuration"
+      )
+    )
+  }
+
   test("a copy that stores a unit counts as a construction") {
     val found = findings(extract(Seq(
       "pace/Rows.scala" ->

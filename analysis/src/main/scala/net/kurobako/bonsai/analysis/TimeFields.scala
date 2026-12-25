@@ -297,7 +297,7 @@ private class TimeFields(symbols: Symbols, callSites: CallSites, lines: Lines) {
     val receiver = select.qualifier
     if (Classes.derives(receiver.tpe.widenDealias, Durations*) && Conversions.contains(name)) Conversions.get(name)
     else if (Classes.derives(receiver.tpe.widenDealias, "java.time.Instant")) Epochs.get(name)
-    else if (name == "currentTimeMillis" && select.symbol.owner.fullName.toString == "java.lang.System")
+    else if (name == "currentTimeMillis" && Calls.qualified(select.symbol.owner) == "java.lang.System")
       Some("milliseconds")
     else if (name == "between" && Classes.derives(receiver.tpe.widenDealias, "java.time.temporal.ChronoUnit"))
       receiver match {
