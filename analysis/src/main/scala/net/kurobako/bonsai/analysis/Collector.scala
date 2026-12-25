@@ -1380,7 +1380,7 @@ private class Collector(
 
   private def qualifiedUses()(using Context): Unit = {
     val byName = dispatching.classes.toVector.groupBy(qualifiedName(_))
-    structure.literals.foreach { (_, path, owner, member, info) =>
+    structure.literals.foreach { case StructureObserver.Naming(_, path, owner, member, info) =>
       if (path.nonEmpty)
         byName.getOrElse(path + owner, Vector.empty).foreach { cls =>
           val names = Vector(termName(member), typeName(member))

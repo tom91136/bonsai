@@ -45,7 +45,7 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
   private val reachable  = mutable.Map.empty[(Symbol, Symbol), Option[Vector[Symbol]]]
   private val subclasses = mutable.Map.empty[Symbol, mutable.ArrayBuffer[Symbol]]
   private val dispatches = mutable.Map.empty[(Symbol, Symbol), (String, Type, Boolean)]
-  private val abstracts  = mutable.Map.empty[Symbol, (String, String, String)]
+  private val abstracts  = mutable.Map.empty[Symbol, Abstract]
   private val implements = mutable.Map.empty[Symbol, mutable.Map[String, Smells.Implementation]]
   private val mixins     = mutable.Set.empty[Symbol]
   private val asTypes    = mutable.Set.empty[Symbol]
@@ -59,6 +59,8 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
   private val apartKinds    = mutable.Map.empty[Kind, mutable.Set[String]]
 
   private enum Kind { case Subclassed, Specialised, ObjectParent, AsType }
+
+  private case class Abstract(name: String, node: String, module: String)
 
   private def elsewhere(symbol: Symbol)(using Context): Option[String] =
     if (foreign.isEmpty || !output(symbol).exists(foreign)) None else key(symbol)
@@ -112,7 +114,7 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
     if (cls.is(Flags.Trait) || cls.is(Flags.Abstract)) {
       // Other builds can implement what a library exports, unless it is sealed.
       if (!cls.is(Flags.Enum) && !info.test && !Symbols.facade(cls) && (cls.is(Flags.Sealed) || !exported(cls))) {
-        abstracts(cls) = (name, key, info.module)
+        abstracts(cls) = Abstract(name, key, info.module)
         if (cls.is(Flags.Trait) && !cls.info.decls.exists(_.is(Flags.Deferred))) mixins += cls
         if (cls.info.decls.exists(_.isOneOf(Flags.Implicit | Flags.Given))) prioritised += cls
       }
@@ -128,7 +130,7 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
   def abstractions: Vector[Smells.Abstraction] = {
     val others = received
     abstracts.toVector.collect {
-      case (symbol, (name, node, module)) if !mixins(symbol) || asTypes(symbol) || others.asTypes(node) =>
+      case (symbol, Abstract(name, node, module)) if !mixins(symbol) || asTypes(symbol) || others.asTypes(node) =>
         val own   = implements.getOrElse(symbol, mutable.Map.empty)
         val found = own.values.toVector ++ others.implemented.getOrElse(node, Map.empty).removedAll(own.keys).values
         Smells.Abstraction(

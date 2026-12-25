@@ -27,6 +27,8 @@ import scala.util.hashing.MurmurHash3
 
 private object StructureObserver {
 
+  case class Naming(text: String, path: String, owner: String, member: String, info: Node)
+
   object Evidence {
     val empty: Evidence =
       Evidence(Map.empty, Map.empty, Vector.empty, Vector.empty, Map.empty, Set.empty, Map.empty, Map.empty, Map.empty)
@@ -39,7 +41,7 @@ private object StructureObserver {
   case class Evidence(
       built: Map[String, Int],
       echoes: Map[(String, String), Set[String]],
-      named: Vector[(String, String, String, String, Node)],
+      named: Vector[Naming],
       typed: Vector[(String, Node)],
       spelled: Map[String, Set[String]],
       classes: Set[String],
@@ -159,7 +161,7 @@ private class StructureObserver(
   private val builtBy      = mutable.Map.empty[String, mutable.Set[String]]
   private val vocabulary   = mutable.Map.empty[String, Boolean]
   private val caseParents  = mutable.Map.empty[String, mutable.Set[String]]
-  private val named        = mutable.ArrayBuffer.empty[(String, String, String, String, Node)]
+  private val named        = mutable.ArrayBuffer.empty[StructureObserver.Naming]
   private val typed        = mutable.ArrayBuffer.empty[(String, Node)]
   private val strings      = mutable.ArrayBuffer.empty[Structures.Sql]
   private val mirrors      = mutable.ArrayBuffer.empty[Counterparts.Mirror]
@@ -201,7 +203,7 @@ private class StructureObserver(
   def receive(others: StructureObserver.Evidence): Unit = received = others
 
   /** The strings naming `Owner.member`, as text, package path, owner, member and the node holding the string. */
-  def literals: Iterable[(String, String, String, String, Node)] = named ++ received.named
+  def literals: Iterable[StructureObserver.Naming] = named ++ received.named
 
   /** The strings naming a type by package and name, with the node holding the string. */
   def typeNames: Iterable[(String, Node)] = typed ++ received.typed
@@ -674,7 +676,7 @@ private class StructureObserver(
       constant.stringValue match {
         case Reference(path, owner, member, _) if !Extensions(member) =>
           from.flatMap(nodes.get(_)).foreach(info =>
-            named += ((constant.stringValue, path, owner, member, info))
+            named += StructureObserver.Naming(constant.stringValue, path, owner, member, info)
           )
         case QualifiedType(_, _) =>
           from.flatMap(nodes.get(_)).foreach(info => typed += ((constant.stringValue, info)))
@@ -755,20 +757,21 @@ private class StructureObserver(
   def finish(others: StructureObserver.Evidence)(using Context): Unit = {
     val types    = classes().toVector.filter(cls => !cls.isAnonymousClass && key(cls).isDefined)
     val byName   = types.groupBy(_.effectiveName.toString)
-    val mentions = (named.toVector ++ others.named).flatMap { (text, path, owner, member, info) =>
-      // A nested type goes by its simple name only inside the type that holds it.
-      def nameable(cls: Symbol) =
-        cls.owner.is(Flags.Package) || key(cls.topLevelClass).exists(Node.within(nodes, info.name, _))
-      val candidates = byName.getOrElse(owner, Vector.empty)
-        .filter(cls => (path.isEmpty || qualifiedName(cls) == path + owner) && nameable(cls))
-      def spells(cls: Symbol) =
-        key(cls).exists(owner =>
-          (spelled.getOrElse(member, Set.empty) ++ others.spelled.getOrElse(member, Set.empty))
-            .exists(Node.within(nodes, _, owner))
-        )
-      Option.when(candidates.nonEmpty && !others.classes(owner) && !candidates.exists(cls =>
-        cls.info.member(termName(member)).exists || cls.info.member(typeName(member)).exists || spells(cls)
-      ))(Structures.Mention(text, owner, member, info.name, info.test))
+    val mentions = (named.toVector ++ others.named).flatMap {
+      case StructureObserver.Naming(text, path, owner, member, info) =>
+        // A nested type goes by its simple name only inside the type that holds it.
+        def nameable(cls: Symbol) =
+          cls.owner.is(Flags.Package) || key(cls.topLevelClass).exists(Node.within(nodes, info.name, _))
+        val candidates = byName.getOrElse(owner, Vector.empty)
+          .filter(cls => (path.isEmpty || qualifiedName(cls) == path + owner) && nameable(cls))
+        def spells(cls: Symbol) =
+          key(cls).exists(owner =>
+            (spelled.getOrElse(member, Set.empty) ++ others.spelled.getOrElse(member, Set.empty))
+              .exists(Node.within(nodes, _, owner))
+          )
+        Option.when(candidates.nonEmpty && !others.classes(owner) && !candidates.exists(cls =>
+          cls.info.member(termName(member)).exists || cls.info.member(typeName(member)).exists || spells(cls)
+        ))(Structures.Mention(text, owner, member, info.name, info.test))
     }
     val concretes = types.view.filterNot(_.is(Flags.Trait)).flatMap(cls =>
       nodeOf(cls).map(info =>

@@ -219,8 +219,12 @@ object Purity {
   private val Priority =
     Vector(Kind.Output, Kind.Input, Kind.Random, Kind.Writes, Kind.Reads, Kind.Unknown, Kind.Throws)
 
-  private def rank(effect: Generic[?]): (Int, String, Boolean, Boolean, Boolean, String) =
-    (Priority.indexOf(effect.kind), effect.told(false), effect.onThis, effect.library, effect.partial, effect.cause)
+  private case class Rank(index: Int, told: String, onThis: Boolean, library: Boolean, partial: Boolean, cause: String)
+
+  private given Ordering[Rank] = Ordering.by(r => (r.index, r.told, r.onThis, r.library, r.partial, r.cause))
+
+  private def rank(effect: Generic[?]): Rank =
+    Rank(Priority.indexOf(effect.kind), effect.told(false), effect.onThis, effect.library, effect.partial, effect.cause)
 
   def ranked[T](effects: Iterable[Generic[T]]): Vector[Generic[T]] =
     effects.map(effect => rank(effect) -> effect).toVector.sortBy(_._1).map(_._2)
@@ -1357,7 +1361,8 @@ object Purity {
         val firsts               = mutable.HashMap.empty[Group, Effect]
         def offer(id: Int): Unit = {
           val effect = effectTable(id)
-          firsts.updateWith((effect.kind, effect.onThis, visible(effect), effect.library || library, effect.assumed)) {
+          val key    = Group(effect.kind, effect.onThis, visible(effect), effect.library || library, effect.assumed)
+          firsts.updateWith(key) {
             case Some(held)
                 if (if (held.partial == effect.partial) held.cause <= effect.cause else !held.partial) =>
               Some(held)
@@ -1398,10 +1403,10 @@ object Purity {
       }
     }
 
-    private type Group = (Kind, Boolean, Option[Symbol], Boolean, Boolean)
+    private case class Group(kind: Kind, onThis: Boolean, target: Option[Symbol], library: Boolean, assumed: Boolean)
 
     private def group(effect: Effect): Group =
-      (effect.kind, effect.onThis, effect.target, effect.library, effect.assumed)
+      Group(effect.kind, effect.onThis, effect.target, effect.library, effect.assumed)
 
     private val possibles = mutable.LongMap.empty[Int]
 

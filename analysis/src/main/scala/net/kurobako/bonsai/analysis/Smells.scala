@@ -106,6 +106,8 @@ object Smells {
       field: Boolean = false
   )
 
+  case class Pinned(node: String, owner: String, parameter: String)
+
   case class Dropped(
       node: String,
       method: String,
@@ -205,7 +207,7 @@ object Smells {
     lazy val referrers = edges.toVector.flatMap((from, targets) => targets.map(_ -> from)).groupMap(_._1)(_._2)
     val reviewed       = model.methods.filterNot(_.overriding)
     val fixedDefaults  = model.spares.collect {
-      case spare if spare.fixed => (spare.node, spare.owner, spare.parameter)
+      case spare if spare.fixed => Pinned(spare.node, spare.owner, spare.parameter)
     }.toSet
     val decoded = products.collect { case product if product.origin == Origin.Derived => product.node }.toSet
     // The callers in this build do not settle the API of a library, which other builds call.
@@ -400,7 +402,7 @@ object Smells {
       reviewed: Vector[Method],
       products: Vector[Algebra.Product],
       nodes: Map[String, Node],
-      fixedDefaults: Set[(String, String, String)]
+      fixedDefaults: Set[Pinned]
   ): Vector[Finding] = {
     val productFindings = products.view.filter(_.origin == Algebra.Origin.Written).flatMap { product =>
       model.sites.get(product.key).filterNot(Algebra.onlyTests(_)).toVector.flatMap { sites =>
@@ -421,7 +423,7 @@ object Smells {
             method.fields,
             sites,
             model.comparedLiterals,
-            name => fixedDefaults((method.node, method.short, name))
+            name => fixedDefaults(Pinned(method.node, method.short, name))
           ).flatMap { (field, values, count) =>
             val shown  = values.map(v => s"\"$v\"").mkString(", ")
             val detail = s"${method.short}.$field is only ever passed $shown across $count calls and " +
@@ -541,7 +543,7 @@ object Smells {
   private def parameters(
       method: Method,
       sites: Vector[Algebra.Site],
-      fixedDefaults: Set[(String, String, String)]
+      fixedDefaults: Set[Pinned]
   ): Vector[(Finding.Rule, String, Option[String], Finding.Level)] = {
     // Java calls are kept at every arity, so a varargs call with another count is not a call of these parameters.
     val calls = sites.filter(_.arguments.size == method.fields.size)
@@ -572,7 +574,7 @@ object Smells {
       states ++ method.fields.zipWithIndex.view.flatMap { (field, index) =>
         val values = columns(index)
         val nulls  = values.count(value => value == Argument.Absent || value == Argument.Null)
-        if (fixedDefaults((method.node, method.short, field.name))) None
+        if (fixedDefaults(Pinned(method.node, method.short, field.name))) None
         else if (
           (field.kind == Kind.Other || field.kind == Kind.Text) && !untyped(field.shape) && !method.shared &&
           nulls >= MinimumNulls && nulls < values.size

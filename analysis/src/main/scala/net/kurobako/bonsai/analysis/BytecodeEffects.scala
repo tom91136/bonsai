@@ -152,13 +152,15 @@ private object BytecodeEffects {
   }
 
   private class Inference(world: ClassWorld, graph: CallGraph) extends Summaries {
+    private case class Covering(owner: String, name: String, instance: Boolean, receiver: String)
+
     private val references = mutable.ArrayBuffer.empty[Reference]
     private val methods    = mutable.ArrayBuffer.empty[(ClassFile, Method)]
     private val ids        = mutable.HashMap.empty[Reference, Option[Int]]
     private val outers     = mutable.HashMap.empty[String, Boolean]
     private val lineages   = mutable.HashMap.empty[String, Set[String]]
     private val shorts     = mutable.HashMap.empty[(String, String), String]
-    private val coverings  = mutable.HashMap.empty[(String, String, Boolean, String), Option[Set[Fact[Nothing]]]]
+    private val coverings  = mutable.HashMap.empty[Covering, Option[Set[Fact[Nothing]]]]
     private val chains     = mutable.HashMap.empty[String, Vector[String]]
     private val reaches    = mutable.HashMap.empty[(Kind, Reference), Reached]
     private val shaped     = mutable.HashMap.empty[Int, Vector[Shape]]
@@ -269,7 +271,7 @@ private object BytecodeEffects {
 
     private def covered(owner: String, name: String, instance: Boolean, receiver: String): Option[Set[Fact[Nothing]]] =
       coverings.getOrElseUpdate(
-        (owner, name, instance, receiver),
+        Covering(owner, name, instance, receiver),
         Option.when(name != "<init>" && name != "<clinit>") {
           val operand = Option.when(instance)(Axioms.Operand(lineage(receiver)))
           Axioms.effects(Axioms.Call(Keys.dotted(owner), NameTransformer.decode(name), receiver = operand))
