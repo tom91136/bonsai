@@ -68,3 +68,25 @@ object PublicWrapped {
   opaque type Batch[A] = List[A]
   def batch(key: String): Batch[(Int, Int)] = ???
 }
+
+object PublicConstructors {
+  case class Store(key: String, value: Any)              // assert: PublicSignatures.any-type
+  case class Span(bounds: (Int, Int))                    // assert: PublicSignatures.tuple-type
+  case class Lenient(key: String, value: Any = null)     // assert: PublicSignatures.any-type
+  case class Feed(pairs: List[(String, Int)])            // assert: PublicSignatures.tuple-type
+  case class Sealed private (key: String, value: Any)
+  case class Options(width: Int, height: Int, depth: Int = 0)
+  case class Point(x: Int, y: Int, z: Int)
+  case class Cuboid(width: Int, height: Int, depth: Int)
+  case class Scoped(name: String)(using scope: Any)
+  case class Named(source: (name: String, size: Int))
+  case class Index(rows: Map[String, (String, Int)])
+  class Shape(width: Int, height: Int, depth: Int)
+  class Holder(value: Any)
+  private case class Hidden(value: Any)
+  private object Vault {
+    case class Slot(width: Int, height: Int, depth: Int)
+  }
+}
+
+private case class Ticket(value: Any)

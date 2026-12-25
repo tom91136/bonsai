@@ -44,10 +44,11 @@ private object definitions {
   def has[M <: Mod](mods: List[Mod])(using tag: scala.reflect.ClassTag[M]): Boolean =
     mods.exists(tag.runtimeClass.isInstance(_))
 
-  def parameters(definition: Defn.Def): List[Term.Param] = explicit(definition.paramClauseGroups)
+  def parameters(definition: Defn.Def): List[Term.Param] =
+    explicit(definition.paramClauseGroups.flatMap(_.paramClauses))
 
-  def explicit(groups: List[Member.ParamClauseGroup]): List[Term.Param] =
-    groups.flatMap(_.paramClauses.flatMap(clause => if (clause.mod.nonEmpty) Nil else clause.values))
+  def explicit(clauses: List[Term.ParamClause]): List[Term.Param] =
+    clauses.flatMap(clause => if (clause.mod.nonEmpty) Nil else clause.values)
 
   /** The symbol of a declared type, looking through application and annotations. */
   @annotation.tailrec

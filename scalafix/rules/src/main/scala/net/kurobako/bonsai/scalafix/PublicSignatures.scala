@@ -4,11 +4,12 @@ import scala.meta.*
 import scalafix.v1.*
 
 /** Public signatures that hide meaning in position or in the absence of a type: `Any` and `AnyRef`, tuples, and runs of
-  * three or more parameters of the same primitive or `String` type, unless they are axes in conventional order. A tuple
-  * counts when it is the whole type of a parameter or result, or a type argument of `Option`, a standard sequence, or
-  * an effect type, at any depth through those, such as `IO[Option[(Name, Int)]]`. Tuples under other type constructors,
-  * such as function types, `Map`, or `Ordering[(A, B)]`, and named tuples, are left alone. Abstract declarations count
-  * as definitions do. Local definitions, and members of private ones, are not public.
+  * three or more parameters of the same primitive or `String` type, unless they are axes in conventional order. Runs
+  * apply to methods only; case class primary constructors are checked for `Any` and tuples. A tuple counts when it is
+  * the whole type of a parameter or result, or a type argument of `Option`, a standard sequence, or an effect type, at
+  * any depth through those, such as `IO[Option[(Name, Int)]]`. Tuples under other type constructors, such as function
+  * types, `Map`, or `Ordering[(A, B)]`, and named tuples, are left alone. Abstract declarations count as definitions
+  * do. Local definitions, and members of private ones, are not public.
   */
 class PublicSignatures extends SemanticRule("PublicSignatures") {
   private val untyped    = Set("scala/Any#", "scala/AnyRef#", "java/lang/Object#")
@@ -49,17 +50,37 @@ class PublicSignatures extends SemanticRule("PublicSignatures") {
   private val axes    = List("x", "y", "z", "w")
 
   override def fix(using document: SemanticDocument): Patch = document.tree.collect {
-    case method: Defn.Def => checked(method, method.mods, method.paramClauseGroups, method.decltpe)
-    case method: Decl.Def => checked(method, method.mods, method.paramClauseGroups, Some(method.decltpe))
+    case method: Defn.Def =>
+      checked(method, method.mods, method.paramClauseGroups.flatMap(_.paramClauses), method.decltpe, methods = true)
+    case method: Decl.Def =>
+      checked(
+        method,
+        method.mods,
+        method.paramClauseGroups.flatMap(_.paramClauses),
+        Some(method.decltpe),
+        methods = true
+      )
+    case definition: Defn.Class if definitions.has[Mod.Case](definition.mods) =>
+      checked(
+        definition,
+        definition.mods ++ definition.ctor.mods,
+        definition.ctor.paramClauses.toList,
+        None,
+        methods = false
+      )
   }.asPatch
 
-  private def checked(method: Tree, mods: List[Mod], groups: List[Member.ParamClauseGroup], result: Option[Type])(using
-      SemanticDocument
-  ): Patch =
-    if (!definitions.public(mods) || !ancestry.reachable(method, mods) || definitions.has[Mod.Override](mods))
+  private def checked(
+      definition: Tree,
+      mods: List[Mod],
+      clauses: List[Term.ParamClause],
+      result: Option[Type],
+      methods: Boolean
+  )(using SemanticDocument): Patch =
+    if (!definitions.public(mods) || !ancestry.reachable(definition, mods) || definitions.has[Mod.Override](mods))
       Patch.empty
     else {
-      val parameters = definitions.explicit(groups)
+      val parameters = definitions.explicit(clauses)
       val types      = parameters.flatMap(_.decltpe) ++ result
       val any        = types.collect {
         case tpe if untyped(definitions.symbol(tpe).value) =>
@@ -68,10 +89,10 @@ class PublicSignatures extends SemanticRule("PublicSignatures") {
       val tuples = types.flatMap(unnamedTuples(_)).map(tuple =>
         lint("tuple-type", "a tuple in a public signature names its parts by position", tuple.pos)
       )
-      val runs = parameters.map(parameter =>
-        parameter.decltpe.filter(_ => parameter.default.isEmpty).map(definitions.symbol(_).value).filter(primitives)
-      )
-        .zip(parameters).sliding(3).collectFirst {
+      val runs = Option.when(methods)(
+        parameters.map(parameter =>
+          parameter.decltpe.filter(_ => parameter.default.isEmpty).map(definitions.symbol(_).value).filter(primitives)
+        ).zip(parameters).sliding(3).collectFirst {
           case Seq((Some(first), leading), (Some(second), middle), (Some(third), last))
               if first == second && second == third &&
                 !axes.containsSlice(List(leading, middle, last).map(_.name.value)) =>
@@ -83,6 +104,7 @@ class PublicSignatures extends SemanticRule("PublicSignatures") {
               last.pos
             )
         }
+      ).flatten
       (any ++ tuples ++ runs).asPatch
     }
 
