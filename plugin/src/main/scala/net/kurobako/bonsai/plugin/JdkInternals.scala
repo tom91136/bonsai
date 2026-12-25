@@ -106,7 +106,7 @@ private class JdkInternals(checks: Checks) extends tpd.TreeTraverser {
         )
       case tpd.Select(_, _)
           if function.symbol.name.toString.startsWith("find") && function.symbol.name.toString != "findClass" &&
-            function.symbol.owner.fullName.toString == "java.lang.invoke.MethodHandles.Lookup" =>
+            Calls.qualified(function.symbol.owner) == "java.lang.invoke.MethodHandles.Lookup" =>
         arguments.headOption.flatMap(argument => receiver(argument)).map((owner, why) =>
           (arguments.lift(1).flatMap(constantOf(_)).getOrElse(function.symbol.name.toString), owner, why)
         )

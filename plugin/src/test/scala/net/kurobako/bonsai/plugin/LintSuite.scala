@@ -862,6 +862,23 @@ class LintSuite extends FunSuite {
     assertEquals(lines(found, "jdk-internal").size, 2, found.mkString("\n"))
   }
 
+  test("method handle lookups in a class named directly are reported") {
+    val found = warnings(
+      """import java.lang.invoke.{MethodHandles, MethodType}
+        |object Lints {
+        |  private val lookup = MethodHandles.lookup()
+        |  def address() =
+        |    lookup.findVirtual(classOf[sun.misc.Unsafe], "addressSize", MethodType.methodType(classOf[Int]))
+        |  def size() = lookup.findVirtual(classOf[String], "length", MethodType.methodType(classOf[Int]))
+        |}""".stripMargin
+    )
+    assertEquals(
+      lines(found, "jdk-internal").count(_.contains("the reflective lookup of addressSize in sun.misc.Unsafe")),
+      1,
+      found.mkString("\n")
+    )
+  }
+
   test("a JDK internal use is suppressed by its check name") {
     val found = warnings(
       """object Lints {
