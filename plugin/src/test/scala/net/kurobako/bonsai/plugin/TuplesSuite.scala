@@ -73,6 +73,23 @@ class TuplesSuite extends FunSuite {
     assertEquals(found.size, 1, found.mkString("\n"))
   }
 
+  test("an opaque type inside a type argument is its own type") {
+    val source = """object Lints {
+      |  opaque type Name = String
+      |  def mixed(parts: (List[Name], List[String], List[String])): Unit = ()
+      |}""".stripMargin
+    assertEquals(Warnings.tagged(Warnings.of(source), "uniform-tuple"), Nil)
+  }
+
+  test("an alias to an opaque type inside a type argument is its own type") {
+    val source = """object Lints {
+      |  opaque type Name = String
+      |  type Alias = Name
+      |  def mixed(parts: (List[Alias], List[String], List[String])): Unit = ()
+      |}""".stripMargin
+    assertEquals(Warnings.tagged(Warnings.of(source), "uniform-tuple"), Nil)
+  }
+
   test("a type alias inside a type argument is dealiased") {
     val source = """object Lints {
       |  type Text = String

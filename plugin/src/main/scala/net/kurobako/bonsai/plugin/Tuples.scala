@@ -96,8 +96,13 @@ private class Tuples(checks: Checks)(using Context) {
     symbol.owner.isTerm || symbol.is(Flags.Private) && !symbol.owner.is(Flags.Package) ||
       symbol.owner.isClass && !symbol.owner.is(Flags.Package) && hidden(symbol.owner)
 
-  private def same(left: Type, right: Type)(using Context): Boolean =
-    if (opaque(left) || opaque(right)) left.typeSymbol == right.typeSymbol else left =:= right
+  private def same(left: Type, right: Type)(using Context): Boolean = {
+    val l = left.dealiasKeepOpaques
+    val r = right.dealiasKeepOpaques
+    if (opaque(l) || opaque(r)) l.typeSymbol == r.typeSymbol
+    else if (l.argInfos.nonEmpty) l.typeSymbol == r.typeSymbol && l.argInfos.corresponds(r.argInfos)(same(_, _))
+    else l =:= r
+  }
 
   private def opaque(tpe: Type)(using Context): Boolean = tpe.typeSymbol.is(Flags.Opaque)
 }
