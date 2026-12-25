@@ -168,6 +168,27 @@ private object definitions {
 
   def arrayType(term: Term)(using SemanticDocument): Boolean = typeSymbol(term).contains("scala/Array#")
 
+  def opaque(symbol: Symbol)(using SemanticDocument): Boolean = info(symbol).exists(_.isOpaque)
+
+  def dealias(symbol: Symbol)(using SemanticDocument): Symbol =
+    if (opaque(symbol)) symbol
+    else
+      info(symbol).map(_.signature) match {
+        case Some(TypeSignature(_, lower, upper)) if lower == upper => resolve(upper, Set(symbol)).getOrElse(symbol)
+        case _                                                      => symbol
+      }
+
+  def abstracted(symbol: Symbol)(using SemanticDocument): Boolean =
+    info(symbol).map(_.signature) match {
+      case Some(TypeSignature(_, lower, upper)) if lower != upper && !opaque(symbol) => !collection(upper)
+      case _                                                                         => false
+    }
+
+  private def collection(bound: SemanticType)(using SemanticDocument): Boolean =
+    resolve(bound, Set.empty).exists(reference =>
+      lineage(List(reference)).contains(Symbol("scala/collection/IterableOnce#"))
+    )
+
   /** Statements of an object, class or trait body. */
   def members(template: Template): List[Stat] = template.body.stats
 }

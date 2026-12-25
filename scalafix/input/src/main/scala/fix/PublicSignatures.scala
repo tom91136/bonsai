@@ -3,6 +3,8 @@ rule = PublicSignatures
  */
 package fix
 
+import cats.effect.IO
+
 object PublicSignatures {
   def store(key: String, value: Any): Unit                 = ()     // assert: PublicSignatures.any-type
   def bounds: (Int, Int)                                   = (0, 1) // assert: PublicSignatures.tuple-type
@@ -47,6 +49,22 @@ trait PublicSource {
 }
 
 object PublicWrapped {
-  def latest: Option[(String, Int)] = None
-  def all(pairs: Vector[(Long, Long)]): Int = pairs.size
+  def latest: Option[(String, Int)] = None // assert: PublicSignatures.tuple-type
+  def all(pairs: Vector[(Long, Long)]): Int = pairs.size // assert: PublicSignatures.tuple-type
+  def page(items: Seq[(String, Int)]): Int = items.size // assert: PublicSignatures.tuple-type
+  def sorted(items: IndexedSeq[(Int, Int)]): Int = items.size // assert: PublicSignatures.tuple-type
+  def batches(source: Iterator[(Int, Int)]): Int = 0 // assert: PublicSignatures.tuple-type
+  def lazily(source: LazyList[(Int, Int)]): Int = 0 // assert: PublicSignatures.tuple-type
+  def slots(source: Array[(Int, Int)]): Int = source.length // assert: PublicSignatures.tuple-type
+  def unique(source: Set[(Int, Int)]): Int = source.size // assert: PublicSignatures.tuple-type
+  def grid(source: List[(Int, Int)]): Int = source.size // assert: PublicSignatures.tuple-type
+  def nested(key: String): IO[Option[(String, Int)]] = ??? // assert: PublicSignatures.tuple-type
+  def load[F[_]](key: String): F[(String, Int)] = ??? // assert: PublicSignatures.tuple-type
+  def stream[C[_] <: IterableOnce[?]](key: String): C[(String, Int)] = ???
+  def table(key: String): Map[String, Option[(String, Int)]] = ???
+  def callback: Option[Int => (String, Int)] = None
+  def order: Ordering[(String, Int)] = ???
+  def fields: Option[(name: String, size: Int)] = None
+  opaque type Batch[A] = List[A]
+  def batch(key: String): Batch[(Int, Int)] = ???
 }
