@@ -6,16 +6,15 @@ package net.kurobako.bonsai.analysis
   */
 object TimeUnits {
 
-  /** A `Long` field of a case class, with the one time unit a construction gives it, which is `exact` when no constant
-    * rescales it.
+  /** A `Long` field of a case class, with the one time unit a construction gives it, or `None` where the construction
+    * rescales that unit's count.
     */
   case class Store(
       product: String,
       node: String,
       packageName: String,
       field: String,
-      unit: String,
-      exact: Boolean,
+      unit: Option[String],
       suppressed: Set[String]
   )
 
@@ -77,29 +76,32 @@ object TimeUnits {
   private def declared(field: String): Boolean =
     field.split("(?<=[a-z0-9])(?=[A-Z])|_").exists(word => Named(word.toLowerCase))
 
-  private def fields(stores: Vector[Store], nodes: Map[String, Node]): Vector[Finding] = {
-    val single = stores.groupBy(store => (store.product, store.field)).values.flatMap { stores =>
-      Option.when(stores.map(_.unit).distinct.sizeIs == 1)(stores.head)
+  // the fields that every construction with a unit gives the same one
+  private def known(stores: Vector[Store]): Map[(String, String), (Store, String)] =
+    stores.groupBy(store => (store.product, store.field)).flatMap { (field, stores) =>
+      stores.map(_.unit).distinct match {
+        case Vector(Some(unit)) => Some(field -> (stores.head, unit))
+        case _                  => None
+      }
     }
-    single.groupBy(_.packageName).toVector.sortBy(_._1).flatMap { (_, stored) =>
-      stored.toVector.sortBy(store => (store.product, store.field)).flatMap { store =>
-        val others = stored.filter(_.unit != store.unit).toVector.sortBy(other => (other.product, other.field))
-        val keeps  = others.groupBy(_.unit).toVector.sortBy(_._1).map { (unit, group) =>
-          s"${group.map(other => s"${Finding.simple(other.product)}.${other.field}").mkString(", ")} in $unit"
+
+  private def fields(stores: Vector[Store], nodes: Map[String, Node]): Vector[Finding] =
+    known(stores).values.groupBy((store, _) => store.packageName).toVector.sortBy(_._1).flatMap { (_, stored) =>
+      stored.toVector.sortBy((store, _) => (store.product, store.field)).flatMap { (store, unit) =>
+        val others =
+          stored.filter((_, found) => found != unit).toVector.sortBy((other, _) => (other.product, other.field))
+        val keeps = others.groupMap(_._2)(_._1).toVector.sortBy(_._1).map { (found, group) =>
+          s"${group.map(other => s"${Finding.simple(other.product)}.${other.field}").mkString(", ")} in $found"
         }
         Option.when(others.nonEmpty)(
-          s"${Finding.simple(store.product)}.${store.field} is a Long of ${store.unit}, but the same package keeps " +
+          s"${Finding.simple(store.product)}.${store.field} is a Long of $unit, but the same package keeps " +
             s"${keeps.mkString(" and ")}; $Kept"
         ).flatMap(Finding.at(nodes, store.node, Finding.Rule.MixedTimeUnits, _, suppressed = store.suppressed))
       }
     }
-  }
 
   private def parameters(model: Model, nodes: Map[String, Node]): Vector[Finding] = {
-    val held = model.stores.groupBy(store => (store.product, store.field)).flatMap { (field, stores) =>
-      val units = stores.map(_.unit).distinct
-      Option.when(units.sizeIs == 1 && stores.forall(_.exact))(field -> units.head)
-    }
+    val held   = known(model.stores).view.mapValues(_._2).toMap
     val direct = model.readings.flatMap {
       case Reading.Converts(slot, unit)                => Some(slot -> unit)
       case Reading.Stores(slot, product, field)        => held.get(product -> field).map(slot -> _)

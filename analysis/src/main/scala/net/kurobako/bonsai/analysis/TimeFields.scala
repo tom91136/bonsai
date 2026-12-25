@@ -149,8 +149,7 @@ private class TimeFields(symbols: Symbols, callSites: CallSites, lines: Lines) {
                   node,
                   cls.enclosingPackageClass.fullName.toString,
                   field,
-                  found,
-                  !rescaled(argument, Depth),
+                  Option.unless(rescaled(argument, Depth))(found),
                   suppressions(cls)
                 )
               )
@@ -284,9 +283,12 @@ private class TimeFields(symbols: Symbols, callSites: CallSites, lines: Lines) {
         case _               => false
       })
       def counted(trees: List[tpd.Tree]) = trees.exists(units(_, depth).nonEmpty)
-      name == "/" && (constant || counted(arguments)) ||
-      name == "*" && (constant || counted(operands) && counted(arguments)) ||
-      Kept(name) && (operands ++ arguments).exists(rescaled(_, depth))
+      name == "/" &&
+      (constant && counted(operands) || counted(arguments)) ||
+      name == "*" &&
+      (constant && counted(operands ++ arguments) || counted(operands) && counted(arguments)) ||
+      Kept(name) &&
+      (operands ++ arguments).exists(rescaled(_, depth))
     case other => branches(other).exists(_.exists(rescaled(_, depth)))
   }
 

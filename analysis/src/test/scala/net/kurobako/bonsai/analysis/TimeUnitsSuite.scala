@@ -212,6 +212,40 @@ class TimeUnitsSuite extends AnalysisSuite {
     )
   }
 
+  test("a field that any construction rescales holds no known unit, while a rescaled count without one changes none") {
+    val found = findings(extract(Seq(
+      "scaled/Scaled.scala" ->
+        s"""package scaled
+           |$Header
+           |case class Pace(nextAt: Long)
+           |case class Cooldown(endsAt: Long)
+           |case class Both(at: Long)
+           |case class Token(expires: Long)
+           |object Scaled {
+           |  def pace(wait: FiniteDuration): Pace         = Pace(wait.toMicros)
+           |  def cooldown(wait: FiniteDuration): Cooldown = Cooldown(wait.toMillis / 1000)
+           |  def exact(wait: FiniteDuration): Both        = Both(wait.toMillis)
+           |  def rescaled(wait: FiniteDuration): Both     = Both(wait.toMillis / 1000)
+           |  def token(seconds: Long): Token              = Token(Instant.now().toEpochMilli + seconds * 1000)
+           |  def later(wait: FiniteDuration, spent: Long) = Token(wait.toMillis + spent / 1000)
+           |  def both(at: Long): Both                     = Both(at)
+           |  def expiring(at: Long): Token                = Token(at)
+           |  def go(wait: FiniteDuration): (Both, Token)  = (both(wait.toNanos), expiring(wait.toNanos))
+           |}""".stripMargin
+    )))
+    assertEquals(
+      found.map(_.detail).sorted,
+      Vector(
+        "Pace.nextAt is a Long of microseconds, but the same package keeps Token.expires in milliseconds; keep one " +
+          "unit, or store an Instant or a FiniteDuration",
+        "Scaled.go passes nanoseconds to Scaled.expiring(at), which reads milliseconds; keep one unit, or pass an " +
+          "Instant or a FiniteDuration",
+        "Token.expires is a Long of milliseconds, but the same package keeps Pace.nextAt in microseconds; keep one " +
+          "unit, or store an Instant or a FiniteDuration"
+      )
+    )
+  }
+
   test("fields of one unit, other types, other packages, named units, and unknown units are left alone") {
     val found = findings(extract(Seq(
       "same/Same.scala" ->
