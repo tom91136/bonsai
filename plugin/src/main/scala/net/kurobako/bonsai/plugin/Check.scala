@@ -45,6 +45,7 @@ private object Check {
   val RedundantTry: Check            = check("redundant-try", fatal = true)
   val BroadCatch: Check              = check("broad-catch", fatal = true)
   val ConflatedFailure: Check        = check("conflated-failure", severity = Check.Severity.Info)
+  val SwallowedFailure: Check        = check("swallowed-failure")
   val DiscardedCause: Check          = check("discarded-cause", fatal = true)
   val DiscardedEffectError: Check    = check("discarded-effect-error")
   val EagerEffect: Check             = check("eager-effect")

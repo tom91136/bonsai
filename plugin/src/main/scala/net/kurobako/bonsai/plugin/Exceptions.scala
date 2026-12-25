@@ -24,9 +24,12 @@ private object Exceptions {
     Check.LocalThrow,
     Check.PartialInTry,
     Check.RedundantTry,
+    Check.SwallowedFailure,
     Check.ThrowInDefault,
     Check.ThrowingHelper
   )
+
+  private val FailureKeeping = Set("toOption", "toEither", "map", "flatMap", "filter")
 
   private val MatchProducers  = Set("findFirstMatchIn", "findPrefixMatchOf", "findAllMatchIn")
   private val MatchPreservers = Set("filter", "filterNot", "withFilter")
@@ -72,6 +75,9 @@ private class Exceptions(
   private val finalizing = mutable.Stack(false)
   private val reported   = mutable.Set.empty[tpd.Tree]
   private val quiet      = mutable.Set.empty[tpd.Tree]
+  private val conflating = mutable.Set.empty[tpd.Tree]
+  // reported after the traversal, once every check with a better remedy has had its say
+  private val swallows = mutable.ListBuffer.empty[(tpd.Tree, tpd.Tree)]
 
   private val helpers  = mutable.Map.empty[Symbol, (tpd.DefDef, Set[Type])]
   private val calls    = mutable.Map.empty[Symbol, mutable.ArrayBuffer[(Set[Type], List[Handler])]]
@@ -94,6 +100,14 @@ private class Exceptions(
     }
     throwingHelpers(tree)
     traverse(tree)
+    swallows.foreach((site, call) =>
+      if (!quiet(call) && !conflating(call))
+        checks(
+          Check.SwallowedFailure,
+          "the failure of this Try is replaced without being read; keep it in the result, or log it with its cause",
+          site.srcPos
+        )
+    )
     calls.foreach { (helper, sites) =>
       helpers.get(helper).filter(_ =>
         sites.nonEmpty && sites.forall((types, around) => covered(types, around)) &&
@@ -147,6 +161,7 @@ private class Exceptions(
       conflated(application)
       default(application)
       swallowed(application)
+      defaulted(application)
       bindMatchLambda(function, arguments)
       traverse(function)
       val parameters = Trees.parameters(application)
@@ -530,15 +545,63 @@ private class Exceptions(
           )(select.qualifier)
       ).flatMap(tried(_)).filter((_, argument) =>
         argument.tpe.widen.derivesFrom(defn.OptionClass)
-      ).foreach((call, argument) =>
+      ).foreach { (call, argument) =>
+        conflating += call
         checks(
           Check.ConflatedFailure,
           s"${Trees.text(call)} reports a failure of ${Trees.text(argument)} as the absence it returns itself; " +
             "match the Try to tell the two apart, or drop it if the call cannot fail",
           tree.srcPos
         )
-      )
+      }
     case _ => ()
+  }
+
+  private def carried(tree: tpd.Tree)(using Context): Option[tpd.Tree] =
+    tried(tree).map((call, _) => call).orElse(
+      Calls.selected(Calls.peelInlined(tree)).filter(select => Exceptions.FailureKeeping(select.name.toString))
+        .flatMap(select => carried(select.qualifier))
+    )
+
+  private def defaulted(application: tpd.Apply)(using Context): Unit = {
+    val selected = application.fun match {
+      case select: tpd.Select                   => Some(select)
+      case tpd.TypeApply(select: tpd.Select, _) => Some(select)
+      case _                                    => None
+    }
+    selected.filter(select =>
+      (select.name.toString, application.args) match {
+        case ("getOrElse" | "orElse", List(fallback)) => !stated(fallback)
+        case ("fold", List(absent))                   => !stated(absent)
+        case ("fold", List(handler, _))               => unread(handler)
+        case ("recover", List(handler))               => unread(handler)
+        case _                                        => false
+      }
+    ).flatMap(select => carried(select.qualifier)).foreach(call => swallows += ((application, call)))
+  }
+
+  private def stated(fallback: tpd.Tree)(using Context): Boolean = {
+    val bare = Calls.peelInlined(fallback)
+    bare.tpe.widen.isRef(defn.NothingClass) || bare.symbol == defn.NoneModule ||
+    (bare match {
+      case tpd.Apply(function, _) =>
+        val name = Calls.qualified(function.symbol)
+        name == "scala.util.Failure.apply" || name == "scala.util.Left.apply"
+      case _ => false
+    })
+  }
+
+  private def unread(handler: tpd.Tree)(using Context): Boolean = Calls.lambda(handler).exists { definition =>
+    val parameters                                      = definition.termParamss.flatten.map(_.symbol)
+    def mentions(tree: tpd.Tree, symbols: List[Symbol]) = tree.existsSubTree(part => symbols.contains(part.symbol))
+    definition.rhs match {
+      case tpd.Match(selector, cases) if parameters.contains(selector.symbol) =>
+        !cases.forall(clause => stated(clause.body)) && cases.forall { clause =>
+          val bound = parameters ++ Trees.binders(clause.pat)
+          !mentions(clause.guard, bound) && !mentions(clause.body, bound)
+        }
+      case body => !stated(body) && !mentions(body, parameters)
+    }
   }
 
   // A Try around one partial call whose failure is then discarded, where the call has an Option alternative.

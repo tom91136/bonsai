@@ -239,6 +239,44 @@ class LintSuite extends FunSuite {
     assert(fixed.contains("scala.util.Try(it.next().toInt).toOption"), fixed)
   }
 
+  test("a failure that silently becomes a default value is reported, unless it stays visible or is read") {
+    val found = positioned(
+      """import scala.util.{Failure, Try}
+        |object Lints {
+        |  def load(path: String): List[String] = List(path)
+        |  def fallback(path: String): Int       = Try(load(path).size).getOrElse(0)
+        |  def converted(path: String): Int      = Try(load(path).size).toOption.getOrElse(0)
+        |  def folded(path: String): Int         = Try(load(path)).toOption.fold(0)(_.size)
+        |  def handled(path: String): Int        = Try(load(path)).fold(_ => 0, _.size)
+        |  def either(path: String): Int         = Try(load(path)).toEither.fold(_ => 0, _.size)
+        |  def mapped(path: String): Int         = Try(load(path)).map(_.size).getOrElse(0)
+        |  def recovered(path: String): Try[Int] = Try(load(path).size).recover { case _ => 0 }
+        |  def typed(path: String): Try[Int]     = Try(load(path).size).recover { case e: RuntimeException => 0 }
+        |  def another(path: String): Try[Int]   = Try(load(path).size).orElse(Try(0))
+        |  def parsedOr(text: String): Int       = Try(text.toInt).fold(_ => 0, identity)
+        |  def noted(path: String): Int          = Try(load(path).size).fold(_ => { println("failed"); 0 }, identity)
+        |  def worded(path: String): Either[String, Int] = Try(load(path).size).fold(_ => Left("no"), Right(_))
+        |  def optional(path: String): Option[Int]       = Try(load(path).size).fold(_ => None, Some(_))
+        |  def visible(path: String): Option[Int]          = Try(load(path).size).toOption
+        |  def sided(path: String): Either[Throwable, Int] = Try(load(path).size).toEither
+        |  def read(path: String): String        = Try(load(path)).fold(_.getMessage, _.mkString)
+        |  def logged(path: String): Try[Int]    = Try(load(path).size).recover { case e => println(e); 0 }
+        |  def thrown(path: String): Int         = Try(load(path).size).getOrElse(throw new IllegalStateException(path))
+        |  def replaced(path: String): Try[Int]  =
+        |    Try(load(path).size).orElse(Failure(new IllegalStateException(path)))
+        |  def parsed(text: String): Int         = Try(text.toInt).getOrElse(0)
+        |  def parsedOption(text: String): Int   = Try(text.toInt).toOption.getOrElse(0)
+        |  def find(path: String): Option[Int]   = path.headOption.map(_.toInt)
+        |  def absent(path: String): Option[Int] = Try(find(path)).getOrElse(None)
+        |  def plain(found: Option[Int]): Int    = found.getOrElse(0)
+        |  @SuppressWarnings(Array("bonsai:swallowed-failure"))
+        |  def best(path: String): Int           = Try(load(path).size).getOrElse(0)
+        |}""".stripMargin
+    )
+    val swallowed = found.filter(_._1.endsWith("[bonsai:swallowed-failure]"))
+    assertEquals(swallowed.map(_._2 + 1).sorted, (4 to 14).toList, found.mkString("\n"))
+  }
+
   test("catch-alls turning a known throwing call into a result, and dropped causes, are reported") {
     val source =
       """import java.time.LocalDate
@@ -784,7 +822,8 @@ class LintSuite extends FunSuite {
       "partial-in-try",
       "redundant-try",
       "broad-catch",
-      "discarded-cause"
+      "discarded-cause",
+      "swallowed-failure"
     )
     assert(!found.exists(message => ids.exists(id => message.endsWith(s"[bonsai:$id]"))), found.mkString("\n"))
   }
@@ -4832,6 +4871,7 @@ class LintSuite extends FunSuite {
         """def await(future: java.util.concurrent.CompletableFuture[Int]): Int =
           |    try future.get() catch { case _: InterruptedException => Thread.currentThread.interrupt(); 0 }""".stripMargin,
       "eager-effect"           -> "def effect[F[_]](unit: Int => F[Int]): F[Int] = { println(1); unit(1) }",
+      "swallowed-failure"      -> "def size(s: String): Int = scala.util.Try(s.length).getOrElse(0)",
       "implied-condition"      -> "def pick(a: Boolean): Int = if (a) { if (a) 1 else 2 } else 3",
       "regex-in-def"           -> "def parse(s: String): Boolean = \"a+\".r.matches(s)",
       "unspecialised-function" -> "def visit(f: (Long, Long, Int) => Unit): Unit = f(1L, 2L, 3)",
