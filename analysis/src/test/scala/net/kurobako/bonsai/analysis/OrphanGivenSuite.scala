@@ -117,7 +117,7 @@ class OrphanGivenSuite extends AnalysisSuite {
       codecs: Seq[(String, String)],
       model: Seq[(String, String)],
       sources: Seq[(String, String)],
-      external: Seq[(String, String)] = Nil
+      external: Seq[(String, String)]
   ): Vector[String] =
     Scratch.using("bonsai-") { directory =>
       def module(name: String, files: Seq[(String, String)], extra: Vector[Path]) = {
