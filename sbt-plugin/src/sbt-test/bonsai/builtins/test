@@ -10,6 +10,14 @@ $ copy-file changes/locals.conf .scalafix.conf
 -> scalafixAll --check
 $ delete .scalafix.conf
 $ delete src/main/scala/demo/Local.scala
+# a build that organises its imports with scalafix keeps its rule, which scalafix does not run beside RemoveUnused.imports
+$ copy-file changes/organised.conf .scalafix.conf
+> scalafixAll --check
+> listed RemoveUnused
+$ copy-file changes/Unordered.scala src/main/scala/demo/Unordered.scala
+-> scalafixAll --check
+$ delete src/main/scala/demo/Unordered.scala
+$ delete .scalafix.conf
 # an unused import fails the check, though fatal warnings would fail the compile on it
 > set ThisBuild / scalacOptions += "-Werror"
 $ copy-file changes/Unused.scala src/main/scala/demo/Unused.scala

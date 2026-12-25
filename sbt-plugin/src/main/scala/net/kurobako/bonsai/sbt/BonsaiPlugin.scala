@@ -1,5 +1,6 @@
 package net.kurobako.bonsai.sbt
 
+import com.typesafe.config.ConfigFactory
 import java.util.regex.Pattern
 import lmcoursier.CoursierDependencyResolution
 import sbt.*
@@ -637,6 +638,18 @@ object BonsaiPlugin extends AutoPlugin {
     (on.map(_._1), off.map(_._1))
   }
 
+  // Scalafix refuses to organise the imports of a configuration that has RemoveUnused remove them, as it does unless
+  // told otherwise once any of its settings is given.
+  private def importSettings(user: File): Seq[String] = {
+    val config    = ConfigFactory.parseFile(user).resolve()
+    val organised = config.hasPath("rules") &&
+      (config.getValue("rules").unwrapped match {
+        case rules: java.util.List[?] => rules.contains("OrganizeImports")
+        case rule                     => rule == "OrganizeImports"
+      })
+    if (organised) Seq("RemoveUnused.imports = false") else Nil
+  }
+
   // The user's own file supplies rule settings and any rules of its own, which bonsai's rules extend; it can turn
   // a ban off, while a disabled ban stays off.
   private def scalafixConfiguration(
@@ -652,7 +665,7 @@ object BonsaiPlugin extends AutoPlugin {
     val (enabled, disabled) = bans
     IO.write(
       file,
-      (enabled.map(ban => s"$ban = true") ++ Settings).map(_ + "\n").mkString + include +
+      (enabled.map(ban => s"$ban = true") ++ Settings ++ importSettings(user)).map(_ + "\n").mkString + include +
         disabled.map(ban => s"$ban = false\n").mkString +
         list("rules", rules) + list("lint.warning", nonfatal)
     )
