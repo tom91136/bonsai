@@ -4,11 +4,17 @@ package net.kurobako.bonsai.plugin
 object Warnings {
 
   /** The messages of the warnings, each ending in the id of the check that reported it. */
-  def of(source: String, options: String*): List[String] =
+  def of(source: String, options: String*): List[String] = positioned(source, options*).map(_._1)
+
+  /** The lines, counting from 1, of the warnings of one check, sorted. */
+  def lines(source: String, check: String): List[Int] =
+    positioned(source).collect { case (message, line) if message.endsWith(s"[bonsai:$check]") => line }.sorted
+
+  private def positioned(source: String, options: String*): List[(String, Int)] =
     Compilations.run(Seq(Compilations.Source("Lints.scala", source)), options) { (result, _) =>
       val errors = result.allErrors.map(_.message).toList
       assertNoErrors(errors)
-      result.allWarnings.map(_.message).toList
+      result.allWarnings.map(warning => (warning.message, warning.pos.line + 1)).toList
     }
 
   private def assertNoErrors(errors: List[String]): Unit =

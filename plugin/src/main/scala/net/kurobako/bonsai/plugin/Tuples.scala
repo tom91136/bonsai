@@ -25,8 +25,11 @@ private class Tuples(checks: Checks)(using Context) {
     override def traverse(tree: tpd.Tree)(using Context): Unit = tree match {
       case definition: tpd.DefDef if Trees.synthesised(definition) => ()
       case definition: tpd.DefDef                                  =>
-        val parameters = definition.leadingTypeParams.map(_.rhs) ++ definition.termParamss.flatten.map(_.tpt)
-        member(definition.symbol, parameters :+ definition.tpt, definition.rhs)
+        val public     = publicSignature(definition.symbol)
+        val parameters = definition.termParamss.flatten.filter(parameter => !public || contextual(parameter))
+        val result     = if (public) Nil else List(definition.tpt)
+        val signature  = definition.leadingTypeParams.map(_.rhs) ++ parameters.map(_.tpt) ++ result
+        member(definition.symbol, signature, definition.rhs)
       case definition: tpd.ValDef if definition.symbol.is(Flags.ParamAccessor) => ()
       case definition: tpd.ValDef  => member(definition.symbol, List(definition.tpt), definition.rhs)
       case definition: tpd.TypeDef =>
@@ -95,6 +98,20 @@ private class Tuples(checks: Checks)(using Context) {
   private def hidden(symbol: Symbol)(using Context): Boolean =
     symbol.owner.isTerm || symbol.is(Flags.Private) && !symbol.owner.is(Flags.Package) ||
       symbol.owner.isClass && !symbol.owner.is(Flags.Package) && hidden(symbol.owner)
+
+  private def publicSignature(symbol: Symbol)(using Context): Boolean =
+    if (symbol.isConstructor) symbol.owner.is(Flags.Case) && exposed(symbol) && exposed(symbol.owner)
+    else exposed(symbol)
+
+  private def exposed(symbol: Symbol)(using Context): Boolean =
+    !symbol.isOneOf(Flags.Private | Flags.Protected) && !symbol.privateWithin.exists && reachable(symbol.owner)
+
+  private def reachable(owner: Symbol)(using Context): Boolean =
+    owner.is(Flags.Package) ||
+      owner.isClass && !owner.is(Flags.Private) && !owner.privateWithin.exists && reachable(owner.owner)
+
+  private def contextual(parameter: tpd.ValDef)(using Context): Boolean =
+    parameter.symbol.isOneOf(Flags.Given | Flags.Implicit)
 
   private def same(left: Type, right: Type)(using Context): Boolean = {
     val l = left.dealiasKeepOpaques

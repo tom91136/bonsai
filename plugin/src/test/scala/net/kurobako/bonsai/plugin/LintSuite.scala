@@ -217,9 +217,9 @@ class LintSuite extends FunSuite {
   test("a tuple of three or more elements whose types do not repeat is wide, and a pair is never reported") {
     val found = diagnostics(
       """object Lints {
-        |  def triple(parts: (Int, Long, Double)): Unit = ()
-        |  def names(parts: (String, String, String)): Unit = ()
-        |  def pair(parts: (Int, Long)): Unit = ()
+        |  private def triple(parts: (Int, Long, Double)): Unit = ()
+        |  private def names(parts: (String, String, String)): Unit = ()
+        |  private def pair(parts: (Int, Long)): Unit = ()
         |}""".stripMargin
     ).filter(_.contains("[bonsai:wide-tuple]"))
     assertEquals(found.size, 1, found.mkString("\n"))
@@ -4989,7 +4989,7 @@ class LintSuite extends FunSuite {
       "untyped-json"        -> "val payload: String = \"{\\\"id\\\":1}\"",
       "embedded-document"   -> "val page: String = \"<!DOCTYPE html>\\n<html></html>\"",
       "build-output-path"   -> "val asset: String = \"target/out/jvm/classes/app.js\"",
-      "uniform-tuple"       -> "def names(parts: (String, String, String)): Unit = ()"
+      "uniform-tuple"       -> "private def names(parts: (String, String, String)): Unit = ()"
     )
     val heated = Set("regex-in-def", "tuple-destructure-in-loop")
     bodies.filter((id, _) => id != "unused-private-param" || Compilations.minor >= 7).foreach { (id, body) =>
