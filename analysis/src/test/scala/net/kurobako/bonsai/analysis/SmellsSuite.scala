@@ -2538,4 +2538,27 @@ class SmellsSuite extends AnalysisSuite {
     )
     assertEquals(found.map(_.node.line), Vector(22), found.mkString("\n"))
   }
+
+  test("a dropped result of an effect method whose signature a library gives is not reported") {
+    val result = extract(
+      Seq(
+        "Jobs.scala" ->
+          """import cats.effect.IO
+            |import syntax.all.*
+            |trait Gate { def open: IO[Boolean] }
+            |final class Signal extends syntax.Deferred, Gate {
+            |  override def complete(value: Int): IO[Boolean] = ???
+            |  def open: IO[Boolean]                          = ???
+            |}
+            |object Jobs {
+            |  def next: IO[Unit]                    = ???
+            |  def inherited(signal: Signal): IO[Unit] = signal.complete(1) >> next
+            |  def declared(signal: Signal): IO[Unit]  = signal.open >> next
+            |}""".stripMargin
+      ),
+      dependencies = EffectStubs
+    )
+    val found = Report.findings(result).filter(_.rule.id == "ignored-effect-result")
+    assertEquals(found.map(_.node.line), Vector(11), found.mkString("\n"))
+  }
 }

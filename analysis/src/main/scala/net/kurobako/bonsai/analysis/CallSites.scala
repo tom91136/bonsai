@@ -529,7 +529,7 @@ private class CallSites(symbols: Symbols, lines: Lines) {
       node  <- from
       found <- Discards(tree) if !found.replaceable && unread(found.value)
       method = Calls.spine(Calls.peelInlined(found.effect)).function.symbol
-      if method.is(Flags.Method) && symbols.output(method).isDefined
+      if method.is(Flags.Method) && (method +: method.allOverriddenSymbols.toVector).forall(symbols.output(_).isDefined)
     } drops += Smells.Dropped(
       node,
       Finding.short(symbols.qualifiedName(method)),
