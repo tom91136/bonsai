@@ -93,8 +93,10 @@ private class Comparisons(symbols: Symbols, classes: () => Iterable[Symbol], lin
   import Comparisons.*
   import symbols.*
 
-  private val cases       = mutable.ArrayBuffer.empty[Symbol]
-  private val comparisons = mutable.LinkedHashMap.empty[(Set[Symbol], String, String), (Int, Node)]
+  private val cases = mutable.ArrayBuffer.empty[Symbol]
+  private case class ComparisonKey(types: Set[Symbol], how: String, node: String)
+
+  private val comparisons = mutable.LinkedHashMap.empty[ComparisonKey, (Int, Node)]
   // Built once every class is declared, when the phase finishes.
   private var model = Equality.Model.empty // scalafix:ok DisableSyntax.var
 
@@ -152,7 +154,7 @@ private class Comparisons(symbols: Symbols, classes: () => Iterable[Symbol], lin
           )
         }
       ),
-      comparisons.view.map { case ((types, how, _), (line, info)) =>
+      comparisons.view.map { case (ComparisonKey(types, how, _), (line, info)) =>
         val site = if (line > 0) s"${Finding.short(info.name)} (line $line)" else Finding.short(info.name)
         Equality.Comparison(types.map(qualifiedName(_)), how, site, info.test)
       }.toVector
@@ -164,7 +166,7 @@ private class Comparisons(symbols: Symbols, classes: () => Iterable[Symbol], lin
 
   private def store(types: Set[Symbol], how: String, at: tpd.Tree, from: Option[String])(using Context): Unit =
     if (types.nonEmpty) from.flatMap(nodes.get(_)).foreach(info =>
-      comparisons.getOrElseUpdate((types, how, info.name), (lines.line(at.sourcePos), info)): Unit
+      comparisons.getOrElseUpdate(ComparisonKey(types, how, info.name), (lines.line(at.sourcePos), info)): Unit
     )
 
   private def universal(method: Symbol)(using Context): Boolean = {

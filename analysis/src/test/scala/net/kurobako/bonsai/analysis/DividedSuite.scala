@@ -1448,7 +1448,7 @@ class DividedSuite extends AnalysisSuite {
   private val Traces = Seq("exception caught", "AssertionError", "contains object and package", "Extraction$")
 
   // scalafix:off ForbiddenAPIs.forbidden-api
-  private def captured[A](body: => A): (A, String, String) = {
+  private def captured[A](body: => A): (value: A, out: String, err: String) = {
     val out    = ByteArrayOutputStream()
     val err    = ByteArrayOutputStream()
     val before = (System.out, System.err)

@@ -216,7 +216,8 @@ object Smells {
       model.sites.get(method.key).filter(sites => !sites.exists(_.own) && sites.size >= MinimumCalls).toVector.flatMap {
         sites =>
           parameters(method, sites, fixedDefaults).collect {
-            case (rule, detail, parameter, level) if !(method.extern && rule == Finding.Rule.ConstantArgument) =>
+            case ParameterFinding(rule, detail, parameter, level)
+                if !(method.extern && rule == Finding.Rule.ConstantArgument) =>
               (method, sites, rule, detail, parameter, level)
           }
       }
@@ -389,12 +390,13 @@ object Smells {
       folds ++
       spare ++
       stringEnums(model, reviewed, products, nodes, fixedDefaults) ++
-      clumps(reviewed.filterNot(_.test), products, hot.getOrElse(Set.empty), model.sites).flatMap((key, detail, line) =>
-        Finding.at(nodes, key, Finding.Rule.DataClump, detail, line = line)
-      ) ++
-      entryClumps(reviewed.filterNot(_.test)).flatMap((key, detail, line) =>
-        Finding.at(nodes, key, Finding.Rule.DataClump, detail, Finding.Level.Info, line = line)
-      )
+      clumps(reviewed.filterNot(_.test), products, hot.getOrElse(Set.empty), model.sites).flatMap {
+        case Clump(key, detail, line) => Finding.at(nodes, key, Finding.Rule.DataClump, detail, line = line)
+      } ++
+      entryClumps(reviewed.filterNot(_.test)).flatMap {
+        case Clump(key, detail, line) =>
+          Finding.at(nodes, key, Finding.Rule.DataClump, detail, Finding.Level.Info, line = line)
+      }
   }
 
   private def stringEnums(
@@ -407,7 +409,7 @@ object Smells {
     val productFindings = products.view.filter(_.origin == Algebra.Origin.Written).flatMap { product =>
       model.sites.get(product.key).filterNot(Algebra.onlyTests(_)).toVector.flatMap { sites =>
         closedStringLiterals(product.key, product.fields, sites, model.comparedLiterals, _ => false).flatMap {
-          (field, values, count) =>
+          case ClosedLiterals(field, values, count) =>
             val shown  = values.map(v => s"\"$v\"").mkString(", ")
             val detail = s"${Finding.simple(product.name)}.$field is only ever built from $shown across " +
               s"$count constructions and compared with string literals; model it as an enum"
@@ -424,7 +426,7 @@ object Smells {
             sites,
             model.comparedLiterals,
             name => fixedDefaults(Pinned(method.node, method.short, name))
-          ).flatMap { (field, values, count) =>
+          ).flatMap { case ClosedLiterals(field, values, count) =>
             val shown  = values.map(v => s"\"$v\"").mkString(", ")
             val detail = s"${method.short}.$field is only ever passed $shown across $count calls and " +
               "compared with string literals; model it as an enum"
@@ -442,13 +444,15 @@ object Smells {
     productFindings ++ methodFindings
   }
 
+  private case class ClosedLiterals(field: String, values: Vector[String], count: Int)
+
   private def closedStringLiterals(
       key: String,
       fields: Vector[Algebra.Field],
       sites: Vector[Algebra.Site],
       compared: Map[(String, String), Set[String]],
       skip: String => Boolean
-  ): Vector[(String, Vector[String], Int)] = {
+  ): Vector[ClosedLiterals] = {
     val aligned = sites.filter(_.arguments.sizeIs == fields.size)
     if (aligned.isEmpty) Vector.empty
     else {
@@ -465,7 +469,7 @@ object Smells {
               unique.sizeIs >= MinimumEnumLiterals &&
               unique.sizeIs <= MaximumEnumLiterals &&
               tested
-          )((field.name, unique, aligned.size))
+          )(ClosedLiterals(field.name, unique, aligned.size))
         }
       }
     }
@@ -538,13 +542,20 @@ object Smells {
     }
   }
 
+  private case class ParameterFinding(
+      rule: Finding.Rule,
+      detail: String,
+      parameter: Option[String],
+      level: Finding.Level
+  )
+
   // Parameters every caller passes the same value for, flags every caller passes a literal for, flags that together
   // take three of their four combinations, and references most callers leave null.
   private def parameters(
       method: Method,
       sites: Vector[Algebra.Site],
       fixedDefaults: Set[Pinned]
-  ): Vector[(Finding.Rule, String, Option[String], Finding.Level)] = {
+  ): Vector[ParameterFinding] = {
     // Java calls are kept at every arity, so a varargs call with another count is not a call of these parameters.
     val calls = sites.filter(_.arguments.size == method.fields.size)
     if (calls.isEmpty) Vector.empty
@@ -562,7 +573,7 @@ object Smells {
       ).toVector
       val encoded = encoding(literal, columns)
       val states  = encoded.map { (first, second) =>
-        (
+        ParameterFinding(
           Finding.Rule.FlagArgument,
           s"${method.short}: ${method.fields(first).name} and ${method.fields(second).name} take only 3 of their " +
             s"4 combinations across ${calls.size} calls; they encode three states, which an enum names",
@@ -580,7 +591,7 @@ object Smells {
           nulls >= MinimumNulls && nulls < values.size
         )
           Some(
-            (
+            ParameterFinding(
               Finding.Rule.ConstantArgument,
               s"${method.short}.${field.name} is null at $nulls of ${values.size} calls and given a value at the others",
               Some(field.name),
@@ -591,7 +602,7 @@ object Smells {
         else if (known(values) && values.distinct.size == 1)
           // the constant of an abstract method with several implementations picks a layout they share
           Option.when(!method.shared) {
-            (
+            ParameterFinding(
               Finding.Rule.ConstantArgument,
               s"${method.short}.${field.name} is always ${values.head.shown} across ${Finding.counted(calls.size, "call")}",
               Some(field.name),
@@ -602,7 +613,7 @@ object Smells {
           val enabled = values.count(_ == Argument.True)
           val detail  = s"${method.short}.${field.name} is a literal at all ${calls.size} calls " +
             s"($enabled true, ${calls.size - enabled} false); each value selects a different method"
-          Some((Finding.Rule.FlagArgument, detail, Some(field.name), Finding.Level.Warning))
+          Some(ParameterFinding(Finding.Rule.FlagArgument, detail, Some(field.name), Finding.Level.Warning))
         } else
           productionConstant(
             method,
@@ -624,7 +635,7 @@ object Smells {
       field: Algebra.Field,
       production: Vector[Argument],
       tests: Vector[Argument]
-  ): Option[(Finding.Rule, String, Option[String], Finding.Level)] =
+  ): Option[ParameterFinding] =
     Option.when(
       !method.shared && production.sizeIs >= MinimumCalls && known(production) && production.distinct.sizeIs == 1
     ) {
@@ -634,7 +645,7 @@ object Smells {
         if (unreadable && other) "other or unreadable values"
         else if (unreadable) "values the analysis cannot read"
         else "other values"
-      (
+      ParameterFinding(
         Finding.Rule.ConstantArgument,
         s"${method.short}.${field.name} is always ${production.head.shown} across ${production.size} production " +
           s"calls; tests pass $reason",
@@ -685,13 +696,15 @@ object Smells {
       .filter((_, methods) => methods.map(_.owner).sizeIs > 1 && methods.map(operation(_)).sizeIs > 1).toMap
   }
 
+  private case class Clump(node: String, detail: String, line: Int)
+
   // Parameter groups that recur together across methods of different types, which a parameter object would name.
   private def clumps(
       methods: Vector[Method],
       products: Vector[Algebra.Product],
       hot: Set[String],
       sites: Map[String, Vector[Algebra.Site]]
-  ): Vector[(String, String, Int)] = {
+  ): Vector[Clump] = {
     // An inline method is specialised at every expansion, which a parameter object would undo, and in hot code an
     // object of primitives allocates on every call.
     val signatures = methods.view.collect {
@@ -732,7 +745,7 @@ object Smells {
       val product = shapes.collectFirst { case (product, fields) if items.subsetOf(fields) => product }
         .fold("")(product => s"; already the fields of ${Finding.simple(product.name)}")
       val first = methods.minBy(method => (method.name, method.node))
-      (
+      Clump(
         first.node,
         s"(${items.toVector.sorted.mkString(", ")}) recur in ${methods.size} methods across ${Finding.counted(owners, "type")}: " +
           Finding.listed(methods.toVector.map(_.short).sorted, Shown) + product,
@@ -761,7 +774,7 @@ object Smells {
 
   // Annotated parameters that three or more command line entry points of a type declare alike, which a case class
   // annotated as an entry point states once, as the argument parser flattens it into each.
-  private def entryClumps(methods: Vector[Method]): Vector[(String, String, Int)] =
+  private def entryClumps(methods: Vector[Method]): Vector[Clump] =
     methods.filter(_.entry.sizeIs >= MinimumEntryFields).groupBy(_.owner).toVector.sortBy(_._1).flatMap {
       (owner, siblings) =>
         val support = siblings.flatMap { method =>
@@ -772,7 +785,7 @@ object Smells {
         }
         distinctGroups(frequent).map { (items, users) =>
           val first = users.minBy(method => (method.name, method.node))
-          (
+          Clump(
             first.node,
             s"(${items.toVector.sorted.mkString(", ")}) recur in ${users.size} @main methods of " +
               s"${Finding.simple(owner)}: ${Finding.listed(users.toVector.map(_.short).sorted, Shown)}; " +

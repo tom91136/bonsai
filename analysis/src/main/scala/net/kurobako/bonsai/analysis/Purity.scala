@@ -907,14 +907,16 @@ object Purity {
     }
 
     private class Scratch {
-      val evaluating: mutable.Set[Returned]                   = mutable.Set.empty[Returned]
-      val pendingValues: mutable.Set[Evaluation]              = mutable.Set.empty[Evaluation]
-      val running: mutable.Map[Symbol, Int]                   = mutable.Map.empty[Symbol, Int]
-      val resolving: mutable.Map[Resolving, Int]              = mutable.Map.empty[Resolving, Int]
-      val resolved: mutable.Map[Resolving, Summary]           = mutable.Map.empty[Resolving, Summary]
-      val shaped: mutable.Map[Resolving, (Summary, Int, Int)] = mutable.Map.empty[Resolving, (Summary, Int, Int)]
-      val serials: mutable.ArrayBuffer[Int]                   = mutable.ArrayBuffer.empty[Int]
-      var issued: Int                                         = 0 // scalafix:ok DisableSyntax.var
+      private case class Shaped(summary: Summary, reach: Int, serial: Int)
+
+      val evaluating: mutable.Set[Returned]              = mutable.Set.empty[Returned]
+      val pendingValues: mutable.Set[Evaluation]         = mutable.Set.empty[Evaluation]
+      val running: mutable.Map[Symbol, Int]              = mutable.Map.empty[Symbol, Int]
+      val resolving: mutable.Map[Resolving, Int]         = mutable.Map.empty[Resolving, Int]
+      val resolved: mutable.Map[Resolving, Summary]      = mutable.Map.empty[Resolving, Summary]
+      private val shaped: mutable.Map[Resolving, Shaped] = mutable.Map.empty[Resolving, Shaped]
+      val serials: mutable.ArrayBuffer[Int]              = mutable.ArrayBuffer.empty[Int]
+      var issued: Int                                    = 0 // scalafix:ok DisableSyntax.var
       // the shallowest resolution a guard cut short since the last reset, which a summary must not depend on to be kept
       var reach: Int = Int.MaxValue // scalafix:ok DisableSyntax.var
 
@@ -925,10 +927,10 @@ object Purity {
 
       // a summary a guard shaped holds while the resolution that guard cut stays on the stack
       def keep(key: Resolving, found: Summary, depth: Int): Unit =
-        if (reach >= depth) resolved(key) = found else shaped(key) = (found, reach, serials(reach))
+        if (reach >= depth) resolved(key) = found else shaped(key) = Shaped(found, reach, serials(reach))
 
       def holding(key: Resolving): Option[(Summary, Int)] = shaped.get(key).collect {
-        case (found, tag, serial) if serials.lift(tag).contains(serial) => found -> tag
+        case Shaped(found, tag, serial) if serials.lift(tag).contains(serial) => found -> tag
       }
     }
 

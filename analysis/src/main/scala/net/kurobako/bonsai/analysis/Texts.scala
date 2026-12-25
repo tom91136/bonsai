@@ -39,9 +39,12 @@ object Texts {
       neutral: Option[Regex],
       message: Option[String]
   ) {
+    case class Spelling(word: String, pattern: Regex, forms: Vector[String])
+
     // The forms a word is spelt in are searched for before its pattern is matched.
-    lazy val terms: Vector[(String, Regex, Vector[String])] =
-      words.map(word => (word, term(word), Vector(word, word.capitalize, word.toUpperCase(java.util.Locale.ROOT))))
+    lazy val terms: Vector[Spelling] = words.map(word =>
+      Spelling(word, term(word), Vector(word, word.capitalize, word.toUpperCase(java.util.Locale.ROOT)))
+    )
   }
 
   // Git's own test for a binary file.
@@ -216,7 +219,7 @@ object Texts {
         case Kind.Terms =>
           lines.zipWithIndex.flatMap { (line, index) =>
             rule.terms.collect {
-              case (word, regex, forms)
+              case rule.Spelling(word, regex, forms)
                   if forms.exists(line.contains(_)) && regex.findFirstIn(line).isDefined && !noticed(index) =>
                 index -> rule.message.fold(s"$word is a forbidden term")(message => s"$word: $message")
             }

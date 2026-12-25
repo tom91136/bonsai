@@ -29,6 +29,8 @@ private object StructureObserver {
 
   case class Naming(text: String, path: String, owner: String, member: String, info: Node)
 
+  case class Footprint(siblings: Set[String], types: Set[Symbol], usesOwner: Boolean)
+
   object Evidence {
     val empty: Evidence =
       Evidence(Map.empty, Map.empty, Vector.empty, Vector.empty, Map.empty, Set.empty, Map.empty, Map.empty, Map.empty)
@@ -294,7 +296,7 @@ private class StructureObserver(
     val owner = member.owner
     if (objectGrouped(owner, member))
       nodeOf(member).foreach { info =>
-        val (siblings, types, usesOwner) = usage(member, definition)
+        val Footprint(siblings, types, usesOwner) = usage(member, definition)
         if (siblings.isEmpty && !usesOwner) detached += member
         if (
           !info.test && !owner.companionClass.exists && !implementing(owner) &&
@@ -310,8 +312,8 @@ private class StructureObserver(
       }
     else if (classGrouped(owner, member))
       nodeOf(member).foreach { info =>
-        val (siblings, types, _) = usage(member, definition)
-        val domain               = types.flatMap(used => key(used)) -- dependencies.getOrElse(owner, Set.empty)
+        val Footprint(siblings, types, _) = usage(member, definition)
+        val domain                        = types.flatMap(used => key(used)) -- dependencies.getOrElse(owner, Set.empty)
         if (!info.test && domain.nonEmpty)
           classed += Structures.Member(
             member.name.toString,
@@ -334,7 +336,7 @@ private class StructureObserver(
       !member.name.is(DefaultGetterName) && !member.allOverriddenSymbols.hasNext
 
   // The members of the owner `member` names, the types it uses, and whether it names the owner itself.
-  private def usage(member: Symbol, definition: tpd.ValOrDefDef)(using Context): (Set[String], Set[Symbol], Boolean) = {
+  private def usage(member: Symbol, definition: tpd.ValOrDefDef)(using Context): Footprint = {
     val owner      = member.owner
     val siblings   = reached(definition, owner).filter(_ != member).map(_.name.toString)
     val uses       = mutable.Set.empty[Symbol]
@@ -355,7 +357,7 @@ private class StructureObserver(
       }
       selves.traverse(tree.tpe)
     }
-    (siblings, types.toSet, uses(owner))
+    Footprint(siblings, types.toSet, uses(owner))
   }
 
   private object Thrown {

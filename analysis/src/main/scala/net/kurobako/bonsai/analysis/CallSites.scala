@@ -37,6 +37,8 @@ private object CallSites {
       helper: Option[Symbol]
   )
 
+  private case class GenericDeclaration(owner: String, node: String, parameters: Vector[String])
+
   /** The method a construction sits in and the positions of its arguments among that method's parameters. */
   case class Forward(helper: String, passed: Vector[Int])
 
@@ -64,6 +66,8 @@ private object CallSites {
     def shown: String = "Some(" * options + argument.shown + ")" * options
   }
 
+  case class ExplicitArgument(key: String, index: Int, value: Valued)
+
   object Evidence {
     val empty: Evidence = Evidence(Map.empty, Map.empty, Map.empty, Map.empty)
   }
@@ -75,7 +79,7 @@ private object CallSites {
   case class Evidence(
       calls: Map[String, Vector[Call]],
       counts: Map[String, Map[String, Count]],
-      explicit: Map[(String, Int, Valued), Vector[Algebra.Site]],
+      explicit: Map[ExplicitArgument, Vector[Algebra.Site]],
       accessors: Map[String, String]
   ) {
     def ++(other: Evidence): Evidence = Evidence(
@@ -91,7 +95,7 @@ private object CallSites {
       copy(
         calls = calls.toVector.groupMap((key, _) => target(key))(_._2).view.mapValues(_.flatten).toMap,
         counts = counts.toVector.groupMapReduce((key, _) => target(key))(_._2)(Maps.join(_, _)(_ + _)),
-        explicit = explicit.toVector.groupMap { case ((key, index, value), _) => (target(key), index, value) }(_._2)
+        explicit = explicit.toVector.groupMap { case (argument, _) => argument.copy(key = target(argument.key)) }(_._2)
           .view.mapValues(_.flatten).toMap
       )
     }
@@ -99,7 +103,7 @@ private object CallSites {
     def excluding(keys: Set[String]): Evidence = Evidence(
       calls.filterNot((key, _) => keys(key)),
       counts.filterNot((key, _) => keys(key)),
-      explicit.filterNot { case ((key, _, _), _) => keys(key) },
+      explicit.filterNot { case (ExplicitArgument(key, _, _), _) => keys(key) },
       accessors
     )
   }
@@ -136,7 +140,7 @@ private class CallSites(symbols: Symbols, lines: Lines) {
   private val bindings  = mutable.Map.empty[Symbol, tpd.Tree]
   private val locals    = mutable.Map.empty[Symbol, tpd.Tree]
   private val defaults  = mutable.Map.empty[Symbol, tpd.Tree]
-  private val generics  = mutable.Map.empty[Symbol, (String, String, Vector[String])]
+  private val generics  = mutable.Map.empty[Symbol, GenericDeclaration]
   private val arguments = mutable.Map.empty[(Symbol, Int), mutable.Map[String, Int]]
   private val testUses  = mutable.Map.empty[(Symbol, Int), Int]
   private val varied    = mutable.Set.empty[(Symbol, Int)]
@@ -285,14 +289,15 @@ private class CallSites(symbols: Symbols, lines: Lines) {
           call.arguments.zipWithIndex.map((argument, index) => ordinary(classify(argument), fields.lift(index)))
         Call(site(call, values.toVector, derived), flags, onward)
       }.toVector).toMap
-    val explicit = mutable.Map.empty[(String, Int, Valued), Vector[Algebra.Site]]
+    val explicit = mutable.Map.empty[ExplicitArgument, Vector[Algebra.Site]]
     for {
       call              <- pending if call.method.name != nme.copy && defaulted(call.method)
       key               <- keyOf(call.callee)
       (argument, index) <- call.arguments.zipWithIndex if !omitted(argument) && droppable(call.arguments, index)
       value             <- valueOf(argument)
       if !varied(argument, passed.getOrElse((call.callee, call.scope, index), Nil))
-    } explicit((key, index, value)) = explicit.getOrElse((key, index, value), Vector.empty) :+ site(call)
+      entry = ExplicitArgument(key, index, value)
+    } explicit(entry) = explicit.getOrElse(entry, Vector.empty) :+ site(call)
     val counts    = counted.view.flatMap((method, sources) => keyOf(method).map(_ -> sources)).toMap
     val accessors = accessed.view.map((accessor, method) => calleeKey(accessor) -> calleeKey(method)).toMap
     pending.clear()
@@ -377,7 +382,7 @@ private class CallSites(symbols: Symbols, lines: Lines) {
     val tests = testUses.toVector.groupMapReduce((slot, _) => forwarded(slot))(_._2)(_ + _)
     arguments.toVector.groupMap((slot, _) => forwarded(slot))(_._2).toVector.flatMap {
       case (slot @ (symbol, index), uses) =>
-        generics.get(symbol).map((owner, node, parameters) =>
+        generics.get(symbol).map { case GenericDeclaration(owner, node, parameters) =>
           Smells.Instantiation(
             owner,
             node,
@@ -386,7 +391,7 @@ private class CallSites(symbols: Symbols, lines: Lines) {
             open(slot),
             tests.getOrElse(slot, 0)
           )
-        )
+        }
     }
   }
 
@@ -398,7 +403,7 @@ private class CallSites(symbols: Symbols, lines: Lines) {
 
   private def defaulting(callees: collection.Map[Symbol, Callee])(using Context): Vector[Smells.Default] = {
     val byKey = callees.map((symbol, subject) => subject.key -> (symbol, subject)).toMap
-    concluded.explicit.toVector.flatMap { case ((key, index, value), recorded) =>
+    concluded.explicit.toVector.flatMap { case (ExplicitArgument(key, index, value), recorded) =>
       for {
         (callee, subject) <- byKey.get(key)
         default           <- defaults.get(defaultGetter(callable(callee), index))
@@ -578,7 +583,7 @@ private class CallSites(symbols: Symbols, lines: Lines) {
         if (!generic.is(Flags.Exported))
           generics.getOrElseUpdate(
             generic,
-            (qualifiedName(generic), node, clauses.flatten.map(_.name.toString).toVector)
+            GenericDeclaration(qualifiedName(generic), node, clauses.flatten.map(_.name.toString).toVector)
           ): Unit
         val test      = owner.flatMap(nodes.get(_)).isTest
         val offset    = clauses.take(clause).map(_.size).sum

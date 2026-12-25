@@ -17,7 +17,7 @@ class QuietSuite extends FunSuite {
   private val Bytes = Word.getBytes(ISO_8859_1)
 
   // scalafix:off ForbiddenAPIs.forbidden-api
-  private def latin1[A](body: => A): (A, Array[Byte], Array[Byte]) = {
+  private def latin1[A](body: => A): (value: A, out: Array[Byte], err: Array[Byte]) = {
     val out    = ByteArrayOutputStream()
     val err    = ByteArrayOutputStream()
     val before = (System.out, System.err)

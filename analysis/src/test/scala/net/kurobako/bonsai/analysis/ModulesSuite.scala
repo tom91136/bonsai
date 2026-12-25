@@ -11,7 +11,9 @@ class ModulesSuite extends munit.FunSuite {
     Node(name, module, Output.Scope.Main, source, line = 1, generated = false, exported = false, outer = None)
 
   // A build of an application module and a library module, with the requirement the application declares.
-  private def build(requires: String): (Manifest, Map[String, Node], Vector[JavaModel.Reflection]) = {
+  private def build(
+      requires: String
+  ): (manifest: Manifest, nodes: Map[String, Node], reflections: Vector[JavaModel.Reflection]) = {
     val root       = Scratch.directory("bonsai-modules")
     val libClasses = Files.createDirectories(root.resolve("lib-classes"))
     val appClasses = Files.createDirectories(root.resolve("app-classes"))

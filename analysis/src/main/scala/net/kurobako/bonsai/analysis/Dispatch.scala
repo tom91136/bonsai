@@ -44,7 +44,7 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
   private val declared   = mutable.LinkedHashSet.empty[Symbol]
   private val reachable  = mutable.Map.empty[(Symbol, Symbol), Option[Vector[Symbol]]]
   private val subclasses = mutable.Map.empty[Symbol, mutable.ArrayBuffer[Symbol]]
-  private val dispatches = mutable.Map.empty[(Symbol, Symbol), (String, Type, Boolean)]
+  private val dispatches = mutable.Map.empty[(Symbol, Symbol), Dispatched]
   private val abstracts  = mutable.Map.empty[Symbol, Abstract]
   private val implements = mutable.Map.empty[Symbol, mutable.Map[String, Smells.Implementation]]
   private val mixins     = mutable.Set.empty[Symbol]
@@ -61,6 +61,8 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
   private enum Kind { case Subclassed, Specialised, ObjectParent, AsType }
 
   private case class Abstract(name: String, node: String, module: String)
+
+  private case class Dispatched(node: String, receiver: Type, settled: Boolean)
 
   private def elsewhere(symbol: Symbol)(using Context): Option[String] =
     if (foreign.isEmpty || !output(symbol).exists(foreign)) None else key(symbol)
@@ -147,7 +149,7 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
 
   /** Resolves the calls recorded to the keys class files name them by, once every class is declared. */
   def resolve()(using Context): Unit =
-    sites ++= dispatches.toVector.flatMap { case ((caller, callee), (node, receiver, settled)) =>
+    sites ++= dispatches.toVector.flatMap { case ((caller, callee), Dispatched(node, receiver, settled)) =>
       // Test doubles never reach a call in main code at run time.
       val test    = nodes.get(node).isTest
       val classes = concreteSubclasses(callee.owner)
@@ -238,8 +240,8 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
       method <- caller
       key    <- node
     } dispatches((method, callee)) = dispatches.get((method, callee)) match {
-      case Some(previous @ (_, _, false)) if settled => previous
-      case Some((_, _, before))                      => (key, receiver, settled && before)
-      case None                                      => (key, receiver, settled)
+      case Some(previous @ Dispatched(_, _, false)) if settled => previous
+      case Some(Dispatched(_, _, before))                      => Dispatched(key, receiver, settled && before)
+      case None                                                => Dispatched(key, receiver, settled)
     }
 }

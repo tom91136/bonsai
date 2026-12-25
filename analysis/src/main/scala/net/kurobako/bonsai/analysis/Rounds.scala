@@ -22,7 +22,7 @@ private object Rounds {
         state: State,
         taken: Map[String, Int],
         causes: Map[String, Moves.Move],
-        seen: Set[(Finding.Rule, String, String)]
+        seen: Set[(rule: Finding.Rule, node: String, detail: String)]
     ): Vector[Finding] =
       if (index > Rounds) Vector.empty
       else {
@@ -60,7 +60,9 @@ private object Rounds {
             next,
             nextTaken,
             nextCauses,
-            seen ++ fresh.map(found => (found.finding.rule, found.finding.node.name, found.finding.detail))
+            seen ++ fresh.map(found =>
+              (rule = found.finding.rule, node = found.finding.node.name, detail = found.finding.detail)
+            )
           )
         }
       }

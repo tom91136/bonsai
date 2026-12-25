@@ -142,12 +142,18 @@ private class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
     } else if (symbol.is(Flags.Given) || symbol.is(Flags.Module)) Term.Instance(Calls.qualified(symbol), Vector.empty)
     else Term.Open
 
-  private def entries(using Context): Vector[(Slot, Symbol, Declared)] =
+  private case class GivenParameter(slot: Slot, method: Symbol, found: Declared)
+
+  private def entries(using Context): Vector[GivenParameter] =
     declared.toVector.flatMap { (method, parameters) =>
       val owners = method +: method.allOverriddenSymbols.toVector
       parameters.indices.filter(parameters(_).is(Flags.Given)).map { index =>
         val via = owners.map(slot(_, index))
-        (slot(method, index), method, Declared(via.flatMap(passed.get(_).fold(Vector.empty)(_.toVector)), via))
+        GivenParameter(
+          slot(method, index),
+          method,
+          Declared(via.flatMap(passed.get(_).fold(Vector.empty)(_.toVector)), via)
+        )
       }
     }
 
@@ -156,7 +162,7 @@ private class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
     if (foreign.isEmpty) Evidence.empty
     else
       Evidence(
-        entries.map((slot, _, found) => slot -> found).toMap,
+        entries.map { case GivenParameter(slot, _, found) => slot -> found }.toMap,
         Maps.frozen(apart.view)
       )
 
@@ -166,7 +172,7 @@ private class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
     */
   def parameters(others: Evidence)(using Context): Vector[Parameter] = {
     val local    = entries
-    val slots    = others.declared ++ local.map((slot, _, found) => slot -> found)
+    val slots    = others.declared ++ local.map { case GivenParameter(slot, _, found) => slot -> found }
     val supplied = Maps.join(others.apart, Maps.frozen(apart.view))(_ ++ _)
     val inputs   = slots.view.mapValues(found => found.terms ++ found.via.flatMap(supplied.getOrElse(_, Vector.empty)))
       .toMap
@@ -182,7 +188,7 @@ private class Dictionaries(symbols: Symbols, foreign: Set[Output]) {
         }
       }
     }
-    local.flatMap { (slot, method, _) =>
+    local.flatMap { case GivenParameter(slot, method, _) =>
       Keys.of(method).map { key =>
         val found = reached(slot)
         Parameter(key, slot.index, found.instances.toVector.sorted, found.open, generic(method, slot.index))

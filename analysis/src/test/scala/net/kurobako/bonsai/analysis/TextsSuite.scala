@@ -9,9 +9,9 @@ class TextsSuite extends FunSuite {
   private def rule(fields: (String, String)*): Texts.Rule =
     Texts.rules(Map(0 -> fields.groupMap(_._1)(_._2).view.mapValues(_.toVector).toMap)).fold(fail(_), _.head)
 
-  private def check(text: String, rules: Texts.Rule*): Vector[(String, Int, String)] =
+  private def check(text: String, rules: Texts.Rule*): Vector[(rule: String, line: Int, detail: String)] =
     Texts.check("src/a.cc", text.getBytes(StandardCharsets.UTF_8), rules.toVector).map(finding =>
-      (finding.rule.id, finding.node.line, finding.detail)
+      (rule = finding.rule.id, line = finding.node.line, detail = finding.detail)
     )
 
   test("a forbidden term matches as a word, a plural, and inside identifiers capitalised or upper case") {

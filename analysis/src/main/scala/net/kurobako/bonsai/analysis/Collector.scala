@@ -123,6 +123,10 @@ private object Collector {
   // A hierarchy of one case is a single implementation, which another rule reports.
   private val MinimumCases = 2
 
+  private case class Hierarchy(parent: Symbol, name: String, key: String)
+
+  private case class Deferred(context: Context, fragments: Fragments, library: Library)
+
   // A member of a build class whose references decide whether it is used, test-only or wider than needed.
   private case class Definition(
       name: String,
@@ -281,20 +285,20 @@ private class Collector(
   private val repeatedModels = mutable.ArrayBuffer.empty[Repetitions.Model]
   private val templates      = mutable.Map.empty[Symbol, tpd.Template]
   // The phase runs once, and its results are read by the extraction that follows.
-  private var purityModel  = Purity.Model.empty                          // scalafix:ok DisableSyntax.var
-  private var linked       = Option.empty[Reach.Calls]                   // scalafix:ok DisableSyntax.var
-  private var twinned      = Collector.Absorbed.empty                    // scalafix:ok DisableSyntax.var
-  private val hierarchies  = mutable.ArrayBuffer.empty[(Symbol, String, String)]
+  private var purityModel  = Purity.Model.empty             // scalafix:ok DisableSyntax.var
+  private var linked       = Option.empty[Reach.Calls]      // scalafix:ok DisableSyntax.var
+  private var twinned      = Collector.Absorbed.empty       // scalafix:ok DisableSyntax.var
+  private val hierarchies  = mutable.ArrayBuffer.empty[Hierarchy]
   private val bodied       = mutable.Set.empty[Symbol]
   private val enumerations = mutable.ArrayBuffer.empty[Algebra.Enumeration]
-  private var placements   = Option.empty[Placements]                    // scalafix:ok DisableSyntax.var
+  private var placements   = Option.empty[Placements]       // scalafix:ok DisableSyntax.var
   private val callees      = mutable.Map.empty[Symbol, CallSites.Callee]
-  private var concluded    = false                                       // scalafix:ok DisableSyntax.var
-  private var read         = Option.empty[(Context, Fragments, Library)] // scalafix:ok DisableSyntax.var
-  private var received     = Collector.Evidence.empty                    // scalafix:ok DisableSyntax.var
-  private var gathered     = CallSites.Evidence.empty                    // scalafix:ok DisableSyntax.var
-  private var pooled       = Vector.empty[Clones.Candidate]              // scalafix:ok DisableSyntax.var
-  private var outgoing     = Collector.Evidence.empty                    // scalafix:ok DisableSyntax.var
+  private var concluded    = false                          // scalafix:ok DisableSyntax.var
+  private var read         = Option.empty[Deferred]         // scalafix:ok DisableSyntax.var
+  private var received     = Collector.Evidence.empty       // scalafix:ok DisableSyntax.var
+  private var gathered     = CallSites.Evidence.empty       // scalafix:ok DisableSyntax.var
+  private var pooled       = Vector.empty[Clones.Candidate] // scalafix:ok DisableSyntax.var
+  private var outgoing     = Collector.Evidence.empty       // scalafix:ok DisableSyntax.var
   private val overriders   = mutable.Map.empty[String, mutable.Set[String]]
 
   def phaseName: String = "bonsai-collect"
@@ -364,7 +368,8 @@ private class Collector(
         dictionary.evidence,
         exposures
       )
-    if (deferred) read = Some((ctx, fragments, library)) else finish(fragments, library, Collector.Evidence.empty)
+    if (deferred) read = Some(Deferred(ctx, fragments, library))
+    else finish(fragments, library, Collector.Evidence.empty)
     units
   }
 
@@ -372,7 +377,7 @@ private class Collector(
     * definitions of this one. A collector that defers its conclusion keeps the compiler context until then.
     */
   def conclude(others: Collector.Evidence): Unit =
-    read.foreach((context, fragments, library) => finish(fragments, library, others)(using context))
+    read.foreach { case Deferred(context, fragments, library) => finish(fragments, library, others)(using context) }
 
   private def finish(fragments: Fragments, library: Library, others: Collector.Evidence)(using Context): Unit = {
     structure.receive(others.structure)
@@ -383,7 +388,7 @@ private class Collector(
     products.mapValuesInPlace((cls, product) =>
       if (derivations.derived(cls)) product.copy(origin = Algebra.Origin.Derived) else product
     )
-    enumerations ++= hierarchies.flatMap((parent, name, key) => enumeration(parent, name, key))
+    enumerations ++= hierarchies.flatMap { case Hierarchy(parent, name, key) => enumeration(parent, name, key) }
     received = others
     callSites.conclude(gathered ++ others.calls, callees)
     instants.conclude()
@@ -760,7 +765,7 @@ private class Collector(
           case member if member.is(Flags.Method) && member.is(Flags.Deferred) => member.name.toString
         }.toSet
         sums(key) = Algebra.Sum(name, key, variants.toVector, accessors, cls.is(Flags.Enum) && public(cls))
-        if (!cls.is(Flags.Enum)) hierarchies += ((cls, name, key))
+        if (!cls.is(Flags.Enum)) hierarchies += Hierarchy(cls, name, key)
       }
       nodes.get(key).foreach(dispatching.classify(cls, name, key, _))
     }

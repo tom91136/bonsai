@@ -464,10 +464,13 @@ object Clones {
   // calls of a helper come first, as the more specific advice. The body of a helper covers the plain duplicates after
   // it, though not the calls. Calls of a helper and near duplicates do not cover each other.
   private def report(confirmed: Vector[Found]): Vector[Group] = {
-    type Spans = Map[String, Vector[(CloneCost.Span, Boolean, Boolean)]]
+    type Spans = Map[String, Vector[(span: CloneCost.Span, near: Boolean, call: Boolean)]]
     def spans(seen: Spans, copies: Vector[Candidate], near: Boolean, call: Boolean) =
       copies.foldLeft(seen)((seen, copy) =>
-        seen.updated(copy.fragment.path, seen.getOrElse(copy.fragment.path, Vector.empty) :+ ((copy.span, near, call)))
+        seen.updated(
+          copy.fragment.path,
+          seen.getOrElse(copy.fragment.path, Vector.empty) :+ ((span = copy.span, near = near, call = call))
+        )
       )
     def within(seen: Spans, copy: Candidate, near: Boolean, call: Boolean) = {
       val CloneCost.Span(copyStart, copyEnd) = copy.span
