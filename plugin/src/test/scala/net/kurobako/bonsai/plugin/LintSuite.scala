@@ -227,6 +227,48 @@ class LintSuite extends FunSuite {
     assert(found.head.contains("3 elements names its parts by position only"), found.head)
   }
 
+  test("a nested wide tuple is reported at the inner tuple, and the pair around it is not") {
+    val found = diagnostics(
+      """object Lints {
+        |  private def nest(parts: (Int, (Long, Double, String))): Unit = ()
+        |}""".stripMargin
+    ).filter(_.contains("[bonsai:wide-tuple]"))
+    assertEquals(found.size, 1, found.mkString("\n"))
+    assert(found.head.contains("this tuple of 3 elements"), found.head)
+  }
+
+  test("a private wide tuple is suggested as a named tuple from Scala 3.7") {
+    assume(Compilations.minor >= 7, "named tuples need Scala 3.7")
+    val found = diagnostics(
+      """object Lints {
+        |  private def shapes(parts: (Int, Long, Double)): Unit = ()
+        |}""".stripMargin
+    ).filter(_.contains("[bonsai:wide-tuple]"))
+    assertEquals(found.size, 1, found.mkString("\n"))
+    assert(found.head.contains("use a named tuple so each part has a name"), found.head)
+  }
+
+  test("a private wide tuple is suggested as a case class before Scala 3.7") {
+    assume(Compilations.minor < 7, "checks the case class fallback")
+    val found = diagnostics(
+      """object Lints {
+        |  private def shapes(parts: (Int, Long, Double)): Unit = ()
+        |}""".stripMargin
+    ).filter(_.contains("[bonsai:wide-tuple]"))
+    assertEquals(found.size, 1, found.mkString("\n"))
+    assert(found.head.contains("use a case class so each part has a name"), found.head)
+  }
+
+  test("a public wide tuple is suggested as a case class before and from Scala 3.7") {
+    val found = diagnostics(
+      """object Lints {
+        |  val shape: (Int, Long, Double) = (1, 2L, 3.0)
+        |}""".stripMargin
+    ).filter(_.contains("[bonsai:wide-tuple]"))
+    assertEquals(found.size, 1, found.mkString("\n"))
+    assert(found.head.contains("use a case class so each part has a name"), found.head)
+  }
+
   test("partial calls inside a handler are reported, and a Try around one with a total alternative is redundant") {
     val source =
       """import scala.util.control.NonFatal
@@ -4989,16 +5031,22 @@ class LintSuite extends FunSuite {
       "untyped-json"        -> "val payload: String = \"{\\\"id\\\":1}\"",
       "embedded-document"   -> "val page: String = \"<!DOCTYPE html>\\n<html></html>\"",
       "build-output-path"   -> "val asset: String = \"target/out/jvm/classes/app.js\"",
-      "uniform-tuple"       -> "private def names(parts: (String, String, String)): Unit = ()"
+      "uniform-tuple"       -> "private def names(parts: (String, String, String)): Unit = ()",
+      "wide-tuple"          -> "private def shapes(parts: (Int, Long, Double)): Unit = ()"
     )
     val heated = Set("regex-in-def", "tuple-destructure-in-loop")
     bodies.filter((id, _) => id != "unused-private-param" || Compilations.minor >= 7).foreach { (id, body) =>
       val hot   = Option.when(heated(id))("hot=Lints").toList
-      val plain = warnings(s"object Lints {\n  $body\n}", hot*)
+      val plain = diagnostics(s"object Lints {\n  $body\n}", hot*)
+      assertEquals(plain.filter(_.startsWith("error: ")), Nil)
       assert(plain.exists(_.contains(s"bonsai:$id")), s"$id\n${plain.mkString("\n")}")
-      List(s"@scala.annotation.nowarn(\"msg=bonsai:$id\")", s"@SuppressWarnings(Array(\"bonsai:$id\"))")
+      val nowarn           = s"@scala.annotation.nowarn(\"msg=bonsai:$id\")"
+      val suppressWarnings = s"@SuppressWarnings(Array(\"bonsai:$id\"))"
+      val informative      = plain.exists(_.startsWith("info: "))
+      (if (informative) List(suppressWarnings) else List(nowarn, suppressWarnings))
         .foreach { annotation =>
-          val found = warnings(s"object Lints {\n  $annotation\n  $body\n}", hot*)
+          val found = diagnostics(s"object Lints {\n  $annotation\n  $body\n}", hot*)
+          assertEquals(found.filter(_.startsWith("error: ")), Nil)
           assert(!found.exists(_.contains(s"bonsai:$id")), s"$annotation\n${found.mkString("\n")}")
         }
     }
