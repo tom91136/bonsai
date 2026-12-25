@@ -87,7 +87,11 @@ class PublicSignatures extends SemanticRule("PublicSignatures") {
           lint("any-type", "Any in a public signature gives up type checking at every call", tpe.pos)
       }
       val tuples = types.flatMap(unnamedTuples(_)).map(tuple =>
-        lint("tuple-type", "a tuple in a public signature names its parts by position", tuple.pos)
+        lint(
+          "tuple-type",
+          "a tuple in a public signature names its parts by position; use a case class so each part has a name",
+          tuple.pos
+        )
       )
       val runs = Option.when(methods)(
         parameters.map(parameter =>
