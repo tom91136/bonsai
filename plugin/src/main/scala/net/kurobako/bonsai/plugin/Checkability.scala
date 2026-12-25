@@ -4,23 +4,16 @@ import dotty.tools.dotc.core.Contexts.Context
 import dotty.tools.dotc.core.Types.Type
 import dotty.tools.dotc.transform.TypeTestsCasts
 import dotty.tools.dotc.util.Spans.Span
+import java.lang.invoke.MethodHandles
 
 // Whether a pattern match could test a value of `from` for `to` at run time, by the compiler's own rule for unchecked
-// type tests. Its method takes a further flag in every line but 3.4 and 3.5, so the call is chosen by its type.
+// type tests. A patch release may add a flag to its method (3.3.6 and 3.6.4 do), so it is called by name, which links
+// on every patch release of the line the plugin was built for.
 private object Checkability {
-  object Arity {
-    given three: Arity[(Type, Type, Span) => String] = (test, from, to, span) => test(from, to, span)
+  private val method = TypeTestsCasts.getClass.getMethods.filter(_.getName == "whyUncheckable").head
+  private val flags  = method.getParameterTypes.toVector.filter(_ == classOf[Boolean]).map(_ => Boolean.box(false))
+  private val test   = MethodHandles.publicLookup().unreflect(method).bindTo(TypeTestsCasts)
 
-    given four: Arity[(Type, Type, Span, Boolean) => String] = (test, from, to, span) => test(from, to, span, false)
-  }
-
-  trait Arity[F] {
-    def unchecked(test: F, from: Type, to: Type, span: Span): String
-  }
-
-  private def ask[F](test: F, from: Type, to: Type, span: Span)(using arity: Arity[F]): String =
-    arity.unchecked(test, from, to, span)
-
-  def testable(from: Type, to: Type, span: Span)(using Context): Boolean =
-    ask(TypeTestsCasts.whyUncheckable, from, to, span).isEmpty
+  def testable(from: Type, to: Type, span: Span)(using context: Context): Boolean =
+    test.invokeWithArguments((Vector[Object](from, to, Long.box(span.coords)) ++ flags :+ context)*) == ""
 }

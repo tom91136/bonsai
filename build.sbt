@@ -355,6 +355,8 @@ lazy val ruleTests = linted(project.in(file("scalafix/tests")))
     }.taskValue
   )
 
+lazy val OldestCompiler = config("oldestcompiler").hide
+
 lazy val plugin = linted(project.in(file("plugin")))
   .dependsOn(lifting % "compile-internal")
   .dependsOn(effects % "compile-internal")
@@ -382,8 +384,12 @@ lazy val plugin = linted(project.in(file("plugin")))
     scalacOptions ++= Seq("-deprecation", "-Wunused:all", "-Wconf:cat=deprecation&msg=StandardPlugin:s"),
     libraryDependencies ++= Seq(
       "org.scala-lang" %% "scala3-compiler" % scalaVersion.value % Provided,
-      "org.scalameta"  %% "munit"           % munitVersion       % Test
+      "org.scalameta"  %% "munit"           % munitVersion       % Test,
+      "org.ow2.asm"     % "asm"             % "9.10.1"           % Test
     ),
+    ivyConfigurations += OldestCompiler,
+    libraryDependencies +=
+      "org.scala-lang" % "scala3-compiler_3" % oldestPatch(scalaLine(scalaVersion.value)) % OldestCompiler,
     idResource("checks", checkIds),
     idResource(
       "oldest",
@@ -395,7 +401,9 @@ lazy val plugin = linted(project.in(file("plugin")))
       Seq(
         s"-Dbonsai.plugin.jar=${converter.toPath((Compile / packageBin).value)}",
         s"-Dbonsai.chains=${(Test / resourceDirectory).value / "chains"}",
-        "-Dbonsai.plugin.classpath=" + classpathOf((Test / fullClasspath).value, converter)
+        "-Dbonsai.plugin.classpath=" + classpathOf((Test / fullClasspath).value, converter),
+        "-Dbonsai.plugin.oldest=" +
+          update.value.select(configurationFilter(OldestCompiler.name)).mkString(java.io.File.pathSeparator)
       )
     }
   )
