@@ -238,7 +238,7 @@ private class Collector(
   private val comparing   = Comparisons(symbols, () => dispatching.classes, lines)
   private val affixing    = AffixObserver(symbols, lines)
   private val enumerating = CaseArguments(symbols, callSites)
-  private val timing      = TimeFields(symbols, callSites)
+  private val timing      = TimeFields(symbols, callSites, lines)
   private val restricting = PackagePrivateObserver(symbols)
   private val orphaning   = OrphanGivenObserver(symbols)
   import symbols.*

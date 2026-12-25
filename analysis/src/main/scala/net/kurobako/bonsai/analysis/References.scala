@@ -241,6 +241,10 @@ private class References(components: Components, fragments: Fragments)(using Con
               try {
                 symbol.annotations.foreach(annotation => traverse(annotation.tree))
                 repeating(monadic, definition.span)(traverseChildren(tree))
+                definition match {
+                  case method: tpd.DefDef => timing.define(method)
+                  case _                  => ()
+                }
               } finally if (added) entered -= symbol: Unit
             }
           }
@@ -272,7 +276,6 @@ private class References(components: Components, fragments: Fragments)(using Con
           reads.bounds(application).foreach(combining += _)
           feeds.observe(application)
           cases.observe(application, owner)
-          timing.observe(application)
           affixes.strip(application, owner, innermostMethod, methods)
         case assignment: tpd.Assign                   => recorder.assign(assignment.lhs.symbol)
         case unapply: tpd.UnApply                     => recorder.matched(unapply, user)
@@ -326,6 +329,7 @@ private class References(components: Components, fragments: Fragments)(using Con
         comparisons.observe(tree, owner)
         comparisons.keyed(keys, tree, owner)
         callSites.observeComparison(tree, owner)
+        timing.observe(tree, owner, innermostMethod)
       }
       tree match {
         case select: tpd.Select => reads.rendered(select, user)

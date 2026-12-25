@@ -83,6 +83,135 @@ class TimeUnitsSuite extends AnalysisSuite {
     assertEquals(found.map(_.detail), Vector.empty)
   }
 
+  test("a call that passes a unit to a parameter whose body reads another is reported") {
+    val found = findings(extract(Seq(
+      "lease/Lease.scala" ->
+        s"""package lease
+           |$Header
+           |import java.util.concurrent.TimeUnit
+           |import scala.concurrent.duration.*
+           |case class Lease(endsAt: Long)
+           |object Clock {
+           |  def parsed(at: Long): Instant = Instant.ofEpochMilli(at)
+           |  def waited(span: Long): FiniteDuration = FiniteDuration(span, TimeUnit.MILLISECONDS)
+           |  def paused(span: Long): FiniteDuration = (span + 1L).millis
+           |  def held(end: Long): Lease = Lease(end)
+           |  def relayed(at: Long): Instant = parsed(at)
+           |}
+           |object Calls {
+           |  def lease(now: Instant): Lease = Lease(now.toEpochMilli)
+           |  def parsed(wait: FiniteDuration): Instant = Clock.parsed(wait.toMicros)
+           |  def waited(wait: FiniteDuration): FiniteDuration = Clock.waited(wait.toNanos)
+           |  def paused(wait: FiniteDuration): FiniteDuration = {
+           |    val seconds = wait.toSeconds
+           |    Clock.paused(seconds)
+           |  }
+           |  def held(now: Instant): Lease = Clock.held(now.getEpochSecond)
+           |  def relayed(wait: FiniteDuration): Instant = Clock.relayed(at = wait.toHours)
+           |  def fine(wait: FiniteDuration): Instant = Clock.parsed(wait.toMillis)
+           |}""".stripMargin
+    )))
+    val remedy = "keep one unit, or pass an Instant or a FiniteDuration"
+    assertEquals(
+      found.map(_.detail).sorted,
+      Vector(
+        s"Calls.held passes seconds to Clock.held(end), which reads milliseconds; $remedy",
+        s"Calls.parsed passes microseconds to Clock.parsed(at), which reads milliseconds; $remedy",
+        s"Calls.paused passes seconds to Clock.paused(span), which reads milliseconds; $remedy",
+        s"Calls.relayed passes hours to Clock.relayed(at), which reads milliseconds; $remedy",
+        s"Calls.waited passes nanoseconds to Clock.waited(span), which reads milliseconds; $remedy"
+      )
+    )
+    assert(found.forall(_.node.name == "lease.Calls"))
+    assertEquals(found.map(_.node.line).distinct.size, 5)
+    assert(found.forall(_.level == Finding.Level.Warning))
+  }
+
+  test("a parameter that callers give different units is reported") {
+    val found = findings(extract(Seq(
+      "log/Log.scala" ->
+        s"""package log
+           |$Header
+           |object Log {
+           |  def record(elapsed: Long): String = s"took $$elapsed"
+           |}
+           |object Calls {
+           |  def first(wait: FiniteDuration): String = Log.record(wait.toMillis)
+           |  def second(wait: FiniteDuration): String = Log.record(wait.toNanos)
+           |}""".stripMargin
+    )))
+    assertEquals(
+      found.map(finding => finding.node.name -> finding.detail),
+      Vector(
+        "log.Log" ->
+          ("Log.record(elapsed) is given milliseconds by Calls.first and nanoseconds by " +
+            "Calls.second; keep one unit, or pass an Instant or a FiniteDuration")
+      )
+    )
+  }
+
+  test("parameters that keep or choose a unit, rescaled counts, and unknown units are left alone") {
+    val found = findings(extract(Seq(
+      "free/Free.scala" ->
+        s"""package free
+           |$Header
+           |import java.util.concurrent.TimeUnit
+           |import scala.concurrent.duration.*
+           |object Free {
+           |  def positive(value: Long): Long = math.max(value, 0L)
+           |  def spanned(value: Long, unit: TimeUnit): FiniteDuration = FiniteDuration(value, unit)
+           |  def seconds(value: Long): FiniteDuration = value.seconds
+           |  def thousands(value: Long): Instant = Instant.ofEpochMilli(value * 1000L)
+           |  def parsed(value: Long): Instant = Instant.ofEpochMilli(value)
+           |  def printed(value: Long): String = value.toString
+           |}
+           |object Calls {
+           |  def a(wait: FiniteDuration): Long = Free.positive(wait.toMillis)
+           |  def b(wait: FiniteDuration): Long = Free.positive(wait.toNanos)
+           |  def c(wait: FiniteDuration): FiniteDuration = Free.spanned(wait.toMillis, TimeUnit.MILLISECONDS)
+           |  def d(wait: FiniteDuration): FiniteDuration = Free.spanned(wait.toNanos, TimeUnit.NANOSECONDS)
+           |  def e(wait: FiniteDuration): FiniteDuration = Free.seconds(wait.toMillis / 1000)
+           |  def f(wait: FiniteDuration): Instant = Free.thousands(wait.toSeconds)
+           |  def g(wait: FiniteDuration, step: FiniteDuration): Instant =
+           |    Free.parsed(wait.toNanos / step.toNanos)
+           |  def h(at: Long): Instant = Free.parsed(at)
+           |  def i(wait: FiniteDuration): String = Free.printed(wait.toMillis) + Free.printed(wait.toMillis)
+           |  def j(a: FiniteDuration, b: FiniteDuration): Instant = Free.parsed(a.toMillis + b.toMicros)
+           |}""".stripMargin
+    )))
+    assertEquals(found.map(_.detail), Vector.empty)
+  }
+
+  private def node(name: String) =
+    Node(name, "m", Output.Scope.Main, "P.scala", line = 1, generated = false, exported = false, outer = None)
+
+  test("parameters forwarded along paths that fork, rejoin, and loop are each read once") {
+    def slot(name: String) = Dictionaries.Slot(name, 0)
+    val diamonds           = (0 until 40).toVector.flatMap { step =>
+      Vector("a", "b").flatMap(side => Vector(s"f$step" -> s"$side$step", s"$side$step" -> s"f${step + 1}"))
+    }
+    val forwards = (diamonds ++ Vector("a39" -> "f0", "x" -> "y", "y" -> "x"))
+      .map((from, into) => TimeUnits.Reading.Forwards(slot(from), slot(into)))
+    val model = TimeUnits.Model(
+      Vector.empty,
+      Vector("f0", "x").map(name => TimeUnits.Parameter(slot(name), "p.Calls", s"Calls.$name(at)", returned = false)),
+      forwards :+ TimeUnits.Reading.Converts(slot("f40"), "milliseconds"),
+      Vector("f0" -> "seconds", "x" -> "seconds", "x" -> "hours")
+        .map((name, unit) =>
+          TimeUnits.Pass(into = slot(name), count = Right(unit), caller = s"Calls.$unit", node = "p.Calls", line = 1)
+        )
+    )
+    assertEquals(
+      TimeUnits.findings(model, Map("p.Calls" -> node("p.Calls"))).map(_.detail).sorted,
+      Vector(
+        "Calls.seconds passes seconds to Calls.f0(at), which reads milliseconds; keep one unit, or pass an Instant " +
+          "or a FiniteDuration",
+        "Calls.x(at) is given hours by Calls.hours and seconds by Calls.seconds; keep one unit, or pass an Instant or " +
+          "a FiniteDuration"
+      )
+    )
+  }
+
   test("fields of one unit, other types, other packages, named units, and unknown units are left alone") {
     val found = findings(extract(Seq(
       "same/Same.scala" ->
