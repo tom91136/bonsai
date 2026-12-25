@@ -6,8 +6,8 @@ package net.kurobako.bonsai.analysis
   */
 object TimeUnits {
 
-  /** A `Long` field of a case class, with the one time unit a construction gives it. A field is `named` when its name
-    * says what it holds, and a unit is `exact` when no constant rescales it.
+  /** A `Long` field of a case class, with the one time unit a construction gives it, which is `exact` when no constant
+    * rescales it.
     */
   case class Store(
       product: String,
@@ -16,7 +16,6 @@ object TimeUnits {
       field: String,
       unit: String,
       exact: Boolean,
-      named: Boolean,
       suppressed: Set[String]
   )
 
@@ -51,11 +50,32 @@ object TimeUnits {
       Model(stores ++ other.stores, parameters ++ other.parameters, readings ++ other.readings, passes ++ other.passes)
   }
 
+  // a field that names its unit, or an epoch, is meant to be read as one
+  private val Named = Set(
+    "nanos",
+    "micros",
+    "millis",
+    "ms",
+    "secs",
+    "seconds",
+    "minutes",
+    "hours",
+    "days",
+    "nano",
+    "micro",
+    "milli",
+    "second",
+    "epoch"
+  )
+
   private val Kept   = "keep one unit, or store an Instant or a FiniteDuration"
   private val Passed = "keep one unit, or pass an Instant or a FiniteDuration"
 
   def findings(model: Model, nodes: Map[String, Node]): Vector[Finding] =
-    fields(model.stores.filterNot(_.named), nodes) ++ parameters(model, nodes)
+    fields(model.stores.filterNot(store => declared(store.field)), nodes) ++ parameters(model, nodes)
+
+  private def declared(field: String): Boolean =
+    field.split("(?<=[a-z0-9])(?=[A-Z])|_").exists(word => Named(word.toLowerCase))
 
   private def fields(stores: Vector[Store], nodes: Map[String, Node]): Vector[Finding] = {
     val single = stores.groupBy(store => (store.product, store.field)).values.flatMap { stores =>
@@ -111,7 +131,7 @@ object TimeUnits {
         } else
           readings.toVector match {
             case Vector(Some(unit)) =>
-              passes.filter(_._2 != unit).flatMap { (pass, found) =>
+              passes.view.filter(_._2 != unit).flatMap { (pass, found) =>
                 Finding.at(
                   nodes,
                   pass.node,
@@ -119,7 +139,7 @@ object TimeUnits {
                   s"${pass.caller} passes $found to ${parameter.name}, which reads $unit; $Passed",
                   line = pass.line
                 )
-              }
+              }.toVector
             case _ => Vector.empty
           }
       }

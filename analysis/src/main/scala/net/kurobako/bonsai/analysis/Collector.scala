@@ -112,7 +112,8 @@ private object Collector {
       typeTests: TypeTests.Model = TypeTests.Model.empty,
       repetitions: Repetitions.Model = Repetitions.Model.empty,
       restricted: PackagePrivate.Model = PackagePrivate.Model.empty,
-      orphans: Vector[OrphanGivens.Instance] = Vector.empty
+      orphans: Vector[OrphanGivens.Instance] = Vector.empty,
+      instants: Instants.Model = Instants.Model.empty
   ) {
 
     /** The file and line the node of the given name is declared at. */
@@ -239,6 +240,7 @@ private class Collector(
   private val affixing    = AffixObserver(symbols, lines)
   private val enumerating = CaseArguments(symbols, callSites)
   private val timing      = TimeFields(symbols, callSites, lines)
+  private val instants    = InstantObserver(symbols, callSites, dispatching, lines)
   private val restricting = PackagePrivateObserver(symbols)
   private val orphaning   = OrphanGivenObserver(symbols)
   import symbols.*
@@ -317,6 +319,7 @@ private class Collector(
         affixing,
         enumerating,
         timing,
+        instants,
         this
       )
     placements = Some(placing)
@@ -383,6 +386,7 @@ private class Collector(
     enumerations ++= hierarchies.flatMap((parent, name, key) => enumeration(parent, name, key))
     received = others
     callSites.conclude(gathered ++ others.calls, callees)
+    instants.conclude()
     usage ++= users.toVector.groupMapReduce((symbol, _) => memberName(symbol))((_, nodes) => nodes.toSet)(_ ++ _)
     assignedNames ++= assigned.map(memberName(_))
     memberList ++= members.map((symbol, definition) =>
@@ -513,7 +517,8 @@ private class Collector(
     typeTestModels.foldLeft(TypeTests.Model.empty)(_.joined(_)),
     repeatedModels.foldLeft(Repetitions.Model.empty)(_.joined(_)),
     restricting.model,
-    orphaning.model
+    orphaning.model,
+    instants.model
   )
 
   /** The nodes with an edge to each node, with those of the runs this collector absorbed. */

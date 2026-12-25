@@ -62,7 +62,8 @@ object Extraction {
       typeTests: TypeTests.Model = TypeTests.Model.empty,
       repetitions: Repetitions.Model = Repetitions.Model.empty,
       restricted: PackagePrivate.Model = PackagePrivate.Model.empty,
-      orphans: Vector[OrphanGivens.Instance] = Vector.empty
+      orphans: Vector[OrphanGivens.Instance] = Vector.empty,
+      instants: Instants.Model = Instants.Model.empty
   )
 
   private[analysis] case class Settings(
@@ -506,7 +507,8 @@ object Extraction {
           joined(head.repetitions, _.repetitions, _.joined(_)),
           readers.map(_.restricted).foldLeft(PackagePrivate.Model.empty)(_.joined(_))
             .twinned(asJvm).calledFromJava(java.callers, java.edges, java.bodies, graph.nodes),
-          orphans
+          orphans,
+          joined(head.instants, _.instants, _.joined(_))
         ))
       }
     }

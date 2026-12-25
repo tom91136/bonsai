@@ -36,24 +36,6 @@ private object TimeFields {
     "DAYS"    -> "days"
   )
 
-  // a field that names its unit, or an epoch, is meant to be read as one
-  private val Named = Set(
-    "nanos",
-    "micros",
-    "millis",
-    "ms",
-    "secs",
-    "seconds",
-    "minutes",
-    "hours",
-    "days",
-    "nano",
-    "micro",
-    "milli",
-    "second",
-    "epoch"
-  )
-
   private val Depth = 3
 
   // operations whose result keeps the unit of their operands
@@ -79,16 +61,24 @@ private object TimeFields {
     "days"         -> Seq("days", "day")
   ).flatMap((unit, names) => names.map(_ -> unit)).toMap
 
-  private def branches(tree: tpd.Tree): Option[List[tpd.Tree]] = tree match {
+  def slotOf(parameter: Symbol, callSites: CallSites)(using Context): Option[Dictionaries.Slot] = {
+    val method = parameter.owner
+    Option.when(method.is(Flags.Method) && !method.isConstructor && !method.isAnonymousFunction)(method).flatMap(
+      found =>
+        Calls.termClauses(found).flatten.zipWithIndex.collectFirst {
+          case (declared, index) if declared.name == parameter.name =>
+            Dictionaries.Slot(callSites.calleeKey(found), index)
+        }
+    )
+  }
+
+  def branches(tree: tpd.Tree): Option[List[tpd.Tree]] = tree match {
     case tpd.If(_, positive, negative) => Some(List(positive, negative))
     case tpd.Match(_, cases)           => Some(cases.map(_.body))
     case tpd.Block(_, expression)      => Some(List(expression))
     case tpd.Inlined(_, _, expansion)  => Some(List(expansion))
     case _                             => None
   }
-
-  private def declared(field: String): Boolean =
-    field.split("(?<=[a-z0-9])(?=[A-Z])|_").exists(word => Named(word.toLowerCase))
 }
 
 // The time unit each argument of a construction of a case class or of a call of the build gives to a `Long` parameter,
@@ -140,15 +130,7 @@ private class TimeFields(symbols: Symbols, callSites: CallSites, lines: Lines) {
     Dictionaries.Slot(callSites.calleeKey(method), index)
 
   private def slots(argument: tpd.Tree)(using Context): Vector[Dictionaries.Slot] =
-    sources(argument, Depth).toVector.flatMap { parameter =>
-      val method = parameter.owner
-      Option.when(method.is(Flags.Method) && !method.isConstructor && !method.isAnonymousFunction)(method)
-        .flatMap(method =>
-          Calls.termClauses(method).flatten.zipWithIndex.collectFirst {
-            case (declared, index) if declared.name == parameter.name => slot(method, index)
-          }
-        )
-    }
+    sources(argument, Depth).toVector.flatMap(slotOf(_, callSites))
 
   private def constructed(application: tpd.Apply)(using Context): Unit = {
     val cls   = callSites.constructs(application.symbol)
@@ -169,7 +151,6 @@ private class TimeFields(symbols: Symbols, callSites: CallSites, lines: Lines) {
                   field,
                   found,
                   !rescaled(argument, Depth),
-                  declared(field),
                   suppressions(cls)
                 )
               )

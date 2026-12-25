@@ -100,6 +100,7 @@ object Report {
       () => CaseParameters.findings(result.caseParameters, nodes),
       () => Tuples.findings(result.tuples, nodes, result.members.calls, unread, derived),
       () => TimeUnits.findings(result.timeUnits, nodes),
+      () => Instants.findings(result.instants, nodes, result.members.calls.keySet),
       () => TypeTests.findings(result.typeTests, nodes, result.members.calls),
       () => Purity.findings(result.purity, nodes),
       () => Validators.findings(result.designs, result.purity, nodes),

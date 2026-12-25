@@ -14,5 +14,6 @@ private case class Components(
     affixes: AffixObserver,
     cases: CaseArguments,
     timing: TimeFields,
+    instants: InstantObserver,
     recorder: Recorder
 )

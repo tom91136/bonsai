@@ -242,8 +242,11 @@ private class References(components: Components, fragments: Fragments)(using Con
                 symbol.annotations.foreach(annotation => traverse(annotation.tree))
                 repeating(monadic, definition.span)(traverseChildren(tree))
                 definition match {
-                  case method: tpd.DefDef => timing.define(method)
-                  case _                  => ()
+                  case method: tpd.DefDef =>
+                    timing.define(method)
+                    instants.define(symbol, method.rhs)
+                  case value: tpd.ValDef => instants.define(symbol, value.rhs)
+                  case _                 => ()
                 }
               } finally if (added) entered -= symbol: Unit
             }
@@ -330,6 +333,7 @@ private class References(components: Components, fragments: Fragments)(using Con
         comparisons.keyed(keys, tree, owner)
         callSites.observeComparison(tree, owner)
         timing.observe(tree, owner, innermostMethod)
+        instants.observe(tree, owner, innermostMethod)
       }
       tree match {
         case select: tpd.Select => reads.rendered(select, user)
