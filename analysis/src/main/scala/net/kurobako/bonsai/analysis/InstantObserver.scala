@@ -36,9 +36,9 @@ private class InstantObserver(symbols: Symbols, callSites: CallSites, dispatchin
   import InstantObserver.*
   import symbols.*
 
-  private val fields      = mutable.ArrayBuffer.empty[((String, String), Set[Instants.Origin])]
-  private val results     = mutable.ArrayBuffer.empty[(String, Set[Instants.Origin])]
-  private val passes      = mutable.ArrayBuffer.empty[(Dictionaries.Slot, Set[Instants.Origin])]
+  private val fields      = mutable.ArrayBuffer.empty[Instants.Keyed[Instants.Origin.Field]]
+  private val results     = mutable.ArrayBuffer.empty[Instants.Keyed[String]]
+  private val passes      = mutable.ArrayBuffer.empty[Instants.Keyed[Dictionaries.Slot]]
   private val methods     = mutable.ArrayBuffer.empty[Symbol]
   private val concluded   = mutable.ArrayBuffer.empty[Instants.Method]
   private val invoked     = mutable.Set.empty[String]
@@ -70,7 +70,7 @@ private class InstantObserver(symbols: Symbols, callSites: CallSites, dispatchin
     if (
       !body.isEmpty && !symbol.is(Flags.Synthetic) && !symbol.isConstructor &&
       (symbol.is(Flags.Method) || symbol.owner.isClass) && carries(symbol.info.finalResultType)
-    ) results += callSites.calleeKey(symbol) -> origins(body, Depth)
+    ) results += Instants.Keyed(callSites.calleeKey(symbol), origins(body, Depth))
   }
 
   private def called(application: tpd.Apply)(using Context): Unit = {
@@ -83,7 +83,7 @@ private class InstantObserver(symbols: Symbols, callSites: CallSites, dispatchin
         invoked += key
         parameters.zip(arguments).zipWithIndex.foreach { case ((parameter, argument), index) =>
           if (carries(parameter.info.widenExpr))
-            passes += Dictionaries.Slot(key, index) -> origins(argument, Depth)
+            passes += Instants.Keyed(Dictionaries.Slot(key, index), origins(argument, Depth))
         }
       }
     }
@@ -118,7 +118,8 @@ private class InstantObserver(symbols: Symbols, callSites: CallSites, dispatchin
           if (
             carries(parameter.info.widenExpr) && !(callSites.omitted(argument) && application.symbol.name == nme.copy)
           )
-            fields += (qualifiedName(cls) -> parameter.name.toString) -> (
+            fields += Instants.Keyed(
+              Instants.Origin.Field(qualifiedName(cls), parameter.name.toString),
               if (callSites.omitted(argument)) Set(Instants.Origin.Unknown) else origins(argument, Depth)
             )
         }

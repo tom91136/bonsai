@@ -53,7 +53,10 @@ private object Atoms {
     Option.when(parts.forall(_.isDefined)) {
       val known         = parts.flatten
       val (sizes, logs) = known.partition(_.size)
-      Complexity.Term(sizes.map(part => part.name -> part.power).sortBy(_._1), logs.map(_.name).sorted)
+      Complexity.Term(
+        sizes.map(part => Complexity.Factor(part.name, part.power)).sortBy(_.size),
+        logs.map(_.name).sorted
+      )
     }
   }
 

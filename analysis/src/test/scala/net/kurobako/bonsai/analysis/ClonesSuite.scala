@@ -67,7 +67,11 @@ class ClonesSuite extends AnalysisSuite {
         names.map(name => s"$name.scala" -> average(name, "items", "kept", "scaled")),
         generated = GeneratedSources
       )
-      Clones.findings(result.clones, result.graph.nodes, Intended(pairs.toVector)).size
+      Clones.findings(
+        result.clones,
+        result.graph.nodes,
+        Intended(pairs.map((left, right) => Intended.Pair(left, right)).toVector)
+      ).size
     }
     val two = Seq("Execute", "Render")
     assertEquals(reported(two), 1)
@@ -90,7 +94,12 @@ class ClonesSuite extends AnalysisSuite {
     )
     val result                             = extract(sources, generated = GeneratedSources)
     def reported(pairs: (String, String)*) =
-      Clones.findings(result.clones, result.graph.nodes, Intended(pairs.toVector)).map(_.rule.id)
+      Clones.findings(
+        result.clones,
+        result.graph.nodes,
+        Intended(pairs.map((left, right) => Intended.Pair(left, right)).toVector)
+      )
+        .map(_.rule.id)
     assertEquals(reported(), Vector("near-duplicate-code"))
     assertEquals(reported("Binary16" -> "Binary32"), Vector("near-duplicate-code"))
     assertEquals(reported("Binary16" -> "Binary32", "Binary16" -> "Binary64"), Vector("near-duplicate-code"))

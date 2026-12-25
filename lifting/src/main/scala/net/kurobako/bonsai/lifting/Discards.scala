@@ -23,6 +23,8 @@ object Discards {
       replaceable: Boolean = false
   )
 
+  case class Effect(constructor: String, value: Type)
+
   private case class Effectful(constructor: String, value: Type, tree: tpd.Tree)
 
   private val Known     = Set("cats.effect.IO", "cats.effect.SyncIO", "zio.ZIO", "monix.eval.Task")
@@ -35,12 +37,12 @@ object Discards {
     case _                                                                            => None
   }
 
-  def effectType(tpe: Type)(using Context): Option[(String, Type)] = tpe.widen.dealias match {
+  def effectType(tpe: Type)(using Context): Option[Effect] = tpe.widen.dealias match {
     case AppliedType(constructor, args)
         if args.nonEmpty &&
           (constructor.typeSymbol.isAbstractOrParamType && !constructor.typeSymbol.is(Flags.Opaque) &&
             !container(constructor.typeSymbol) || Known(constructor.typeSymbol.fullName.toString)) =>
-      Some((constructor.typeSymbol.name.toString, args.last))
+      Some(Effect(constructor.typeSymbol.name.toString, args.last))
     case _ => None
   }
 
@@ -108,7 +110,7 @@ object Discards {
   private def traversed(application: tpd.Apply)(using Context): Option[Drop] =
     operation(application.fun).filter(_ == "traverse_").flatMap(name =>
       application.args.headOption.flatMap(Calls.lambda).flatMap(lambda =>
-        effectType(lambda.rhs.tpe).map((constructor, value) => Drop(name, constructor, value, lambda.rhs))
+        effectType(lambda.rhs.tpe).map(effect => Drop(name, effect.constructor, effect.value, lambda.rhs))
       )
     )
 
@@ -120,7 +122,7 @@ object Discards {
   }
 
   private def effectful(tree: tpd.Tree)(using Context): Option[Effectful] =
-    effectType(tree.tpe).map((constructor, value) => Effectful(constructor, value, tree))
+    effectType(tree.tpe).map(effect => Effectful(effect.constructor, effect.value, tree))
 
   private def unwrapEffect(tree: tpd.Tree)(using Context): Option[Effectful] = {
     val peeled = Calls.peelInlined(tree)

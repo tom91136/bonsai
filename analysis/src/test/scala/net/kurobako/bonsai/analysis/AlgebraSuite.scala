@@ -111,16 +111,17 @@ class AlgebraSuite extends AnalysisSuite {
           |case class Left(a: Int, b: String, c: Long)
           |case class Right(a: Int, b: String, c: Long)""".stripMargin
     ))
-    def shapes(intended: Intended) =
+    def intending(pairs: (String, String)*) = Intended(pairs.map((left, right) => Intended.Pair(left, right)).toVector)
+    def shapes(intended: Intended)          =
       Algebra.findings(result.algebra, result.graph.nodes, intended).collect {
         case finding if finding.rule == Finding.Rule.DuplicateShape => finding.detail.takeWhile(_ != ':')
       }
     assertEquals(shapes(Intended()).size, 2)
-    assertEquals(shapes(Intended(Vector("bits.Left" -> "bits.Right"))).size, 1)
-    assertEquals(shapes(Intended(Vector("bits.Right" -> "bits.Left"))).size, 1)
-    assertEquals(shapes(Intended(Vector("bits.Image" -> "bits.Buffer"))).size, 2)
-    assertEquals(shapes(Intended(Vector("bits.Image" -> "bits.*", "bits.Buffer" -> "bits.Sampler"))).size, 1)
-    assertEquals(shapes(Intended(Vector("bits.*" -> "bits.*"))).size, 0)
+    assertEquals(shapes(intending("bits.Left" -> "bits.Right")).size, 1)
+    assertEquals(shapes(intending("bits.Right" -> "bits.Left")).size, 1)
+    assertEquals(shapes(intending("bits.Image" -> "bits.Buffer")).size, 2)
+    assertEquals(shapes(intending("bits.Image" -> "bits.*", "bits.Buffer" -> "bits.Sampler")).size, 1)
+    assertEquals(shapes(intending("bits.*" -> "bits.*")).size, 0)
   }
 
   test("types of one shape that generic derivation builds mirror an outside format and are not duplicates") {

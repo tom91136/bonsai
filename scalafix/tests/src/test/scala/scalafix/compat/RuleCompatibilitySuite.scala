@@ -58,9 +58,11 @@ object RuleCompatibilitySuite {
 
   case class Hunk(gone: Range, made: Range)
 
-  case class Rewrite(file: java.nio.file.Path, hunks: List[(Set[Int], Set[Int])]) {
-    def removed: Set[Int] = hunks.flatMap(_._1).toSet
-    def created: Set[Int] = hunks.flatMap(_._2).toSet
+  case class Changed(removed: Set[Int], created: Set[Int])
+
+  case class Rewrite(file: java.nio.file.Path, hunks: List[Changed]) {
+    def removed: Set[Int] = hunks.flatMap(_.removed).toSet
+    def created: Set[Int] = hunks.flatMap(_.created).toSet
   }
 
   case class Finding(rule: String, id: String, line: Int, message: String, rewrites: Boolean)
@@ -388,7 +390,7 @@ class RuleCompatibilitySuite extends AnyFunSuite {
     Rewrite(
       file,
       hunks(body.map(i => normalise(original(i))), rewritten).map { case Hunk(gone, made) =>
-        (gone.map(body(_) + 1).toSet, made.map(_ + 1).toSet)
+        Changed(gone.map(body(_) + 1).toSet, made.map(_ + 1).toSet)
       }
     )
   }
@@ -400,8 +402,8 @@ class RuleCompatibilitySuite extends AnyFunSuite {
       after: List[Finding]
   ): List[Finding] = {
     val idsAt  = before.groupMap(_.line)(_.id)
-    val known  = r.hunks.toVector.map((gone, _) => gone.flatMap(idsAt.getOrElse(_, Nil)))
-    val hunkAt = r.hunks.zipWithIndex.flatMap { case ((_, made), hunk) => made.map(_ -> hunk) }.toMap
+    val known  = r.hunks.toVector.map(changed => changed.removed.flatMap(idsAt.getOrElse(_, Nil)))
+    val hunkAt = r.hunks.zipWithIndex.flatMap { case (changed, hunk) => changed.created.map(_ -> hunk) }.toMap
     after.flatMap(x => hunkAt.get(x.line).filter(hunk => header(x.rule) || !known(hunk)(x.id)).map(_ -> x))
       .sortBy(_._1).map(_._2)
   }

@@ -2,13 +2,17 @@ package net.kurobako.bonsai.analysis
 
 import net.kurobako.bonsai.lifting.*
 
+object Intended {
+  case class Pair(left: String, right: String)
+}
+
 /** Pairs of types, written `<glob>=<glob>` over qualified names as for the hot globs, whose copies or likeness are
   * meant, as the execute and render instances of one operation are. A group of copies or of types of one shape is
   * dropped when every two of its members are an intended pair, in either order.
   */
-case class Intended(pairs: Vector[(String, String)] = Vector.empty) {
+case class Intended(pairs: Vector[Intended.Pair] = Vector.empty) {
   private lazy val compiled =
-    pairs.map((left, right) => Globs.qualifiedNames(left) -> Globs.qualifiedNames(right))
+    pairs.map(pair => Globs.qualifiedNames(pair.left) -> Globs.qualifiedNames(pair.right))
 
   private def covers(left: String, right: String): Boolean = compiled.exists((first, second) =>
     Globs.matches(first, left) && Globs.matches(second, right) ||

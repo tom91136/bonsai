@@ -155,7 +155,11 @@ class ModulesSuite extends munit.FunSuite {
     assertEquals(found.map(_.name), Vector("demo.module"))
     assertEquals(
       found.head.requires,
-      Vector("lib.module" -> true, "optional.module" -> false, "java.base" -> false)
+      Vector(
+        Modules.Requirement("lib.module", transitive = true),
+        Modules.Requirement("optional.module", transitive = false),
+        Modules.Requirement("java.base", transitive = false)
+      )
     )
   }
 }

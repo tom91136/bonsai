@@ -68,7 +68,7 @@ class Fragments(lines: Lines)(using Context) {
       val shape: Long,
       val loose: Long,
       val roles: Roles,
-      val listing: Option[(String, Int, Int)],
+      val listing: Option[Clones.Listing],
       val operand: Boolean = false
   )
 
@@ -217,13 +217,15 @@ class Fragments(lines: Lines)(using Context) {
     typeOf(tree).exists(_.widen.baseClasses.exists(cls => cls.name.toString.endsWith("Map"))) ||
       subtrees.of(tree).exists(hasMap(_))
 
-  private def spanOf(tree: tpd.Tree): Option[(String, Int, Int)] =
-    Option.when(tree.span.exists && tree.source.exists)((tree.source.path, tree.span.start, tree.span.end))
+  private def listingOf(tree: tpd.Tree): Option[Clones.Listing] =
+    Option.when(tree.span.exists && tree.source.exists)(
+      Clones.Listing(tree.source.path, CloneCost.Span(tree.span.start, tree.span.end))
+    )
 
   // Elements of one argument list are rows of a table, which a shared method would not replace.
-  private def element(parent: tpd.Tree, listing: Option[(String, Int, Int)], child: tpd.Tree) = parent match {
-    case tpd.Apply(_, args) if args.exists(_ eq child)              => spanOf(parent)
-    case tpd.SeqLiteral(elems, _) if elems.exists(_ eq child)       => spanOf(parent)
+  private def element(parent: tpd.Tree, listing: Option[Clones.Listing], child: tpd.Tree) = parent match {
+    case tpd.Apply(_, args) if args.exists(_ eq child)              => listingOf(parent)
+    case tpd.SeqLiteral(elems, _) if elems.exists(_ eq child)       => listingOf(parent)
     case block: tpd.Block if (block.expr eq child) && lifted(block) => listing
     case _                                                          => None
   }
@@ -245,7 +247,7 @@ class Fragments(lines: Lines)(using Context) {
       origin: Origin,
       entire: Boolean,
       pattern: Boolean = false,
-      listing: Option[(String, Int, Int)] = None,
+      listing: Option[Clones.Listing] = None,
       operand: Boolean = false
   ): Shaped = {
     val children = subtrees.of(tree)
@@ -736,7 +738,7 @@ class Fragments(lines: Lines)(using Context) {
     case other                                                         => other
   }
 
-  private def locate(piece: Piece): Option[(Clones.Fragment, (Int, Int))] = {
+  private def locate(piece: Piece): Option[(Clones.Fragment, CloneCost.Span)] = {
     val (first, last) = (located(piece.trees.head), located(piece.trees.last))
     Option.when(first.span.exists && last.span.exists && first.source.exists) {
       val fragment = Clones.Fragment(
@@ -749,7 +751,7 @@ class Fragments(lines: Lines)(using Context) {
         piece.origin.specialised,
         piece.origin.member
       )
-      fragment -> (first.span.start, last.span.end)
+      fragment -> CloneCost.Span(first.span.start, last.span.end)
     }
   }
 

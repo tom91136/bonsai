@@ -54,7 +54,7 @@ object CLI {
       concurrent: Set[String] = Set.empty,
       reflective: Vector[String] = Vector.empty,
       hot: Vector[String] = Vector.empty,
-      intended: Vector[(String, String)] = Vector.empty,
+      intended: Vector[Intended.Pair] = Vector.empty,
       tiers: Set[String] = Set.empty,
       bounded: Vector[Complexity.Bounded] = Vector.empty,
       nesting: Nesting.Config = Nesting.Config(),
@@ -260,8 +260,8 @@ object CLI {
     text.toIntOption.filter(_ >= least).toRight(s"a $name is an integer of at least $least, not $text\n$Usage")
 
   // A pair as written, `<glob>=<glob>`.
-  private def intended(text: String): Either[String, (String, String)] = text.split("=", -1) match {
-    case Array(left, right) if left.nonEmpty && right.nonEmpty => Right(left -> right)
+  private def intended(text: String): Either[String, Intended.Pair] = text.split("=", -1) match {
+    case Array(left, right) if left.nonEmpty && right.nonEmpty => Right(Intended.Pair(left, right))
     case _ => Left(s"an intended pair is written <glob>=<glob>, not $text")
   }
 

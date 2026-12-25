@@ -37,7 +37,7 @@ object Configure {
       settings.wildcards.map(value => s"wildcards\t$value") ++ settings.library.map(value => s"library\t$value") ++
       settings.optionFold.map(value => s"option-fold\t$value") ++
       entries("excluded", configured.excludedModules) ++
-      entries("hot", analysis.hot) ++ analysis.bounded.map((member, max, _) => s"bounded\t$member:$max") ++
+      entries("hot", analysis.hot) ++ analysis.bounded.map(bound => s"bounded\t${bound.member}:${bound.max}") ++
       entries("checked", configured.checked.getOrElse(Set.empty)) ++
       entries("generated", analysis.generated) ++ entries("generated-disable", analysis.generatedDisabled) ++
       options.map(option => s"option\t$option") ++ configured.text

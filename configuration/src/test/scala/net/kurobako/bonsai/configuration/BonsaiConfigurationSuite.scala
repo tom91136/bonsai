@@ -117,8 +117,8 @@ class BonsaiConfigurationSuite extends munit.FunSuite {
     assertEquals(
       configured.bounded,
       Vector(
-        ("demo.Encoding.operands", 4, "at most four operands"),
-        ("demo.Encoding.modifiers", 2, "at most two modifiers")
+        Bound("demo.Encoding.operands", 4, "at most four operands"),
+        Bound("demo.Encoding.modifiers", 2, "at most two modifiers")
       )
     )
   }
@@ -234,7 +234,7 @@ class BonsaiConfigurationSuite extends munit.FunSuite {
       Set("demo.kernel.**"),
       Set("demo.A=demo.B"),
       Set("demo.shared"),
-      Vector(("demo.operands", 4, "four operands")),
+      Vector(Bound("demo.operands", 4, "four operands")),
       Map("size" -> 30, "depth" -> 4)
     )
     val options = analysis.options(

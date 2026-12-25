@@ -73,7 +73,8 @@ private class Effects(checks: Checks)(using Context) {
     Discarded().traverse(tree)
   }
 
-  private def effect(definition: tpd.DefDef): Option[String] = Discards.effectType(definition.tpt.tpe).map(_._1)
+  private def effect(definition: tpd.DefDef): Option[String] =
+    Discards.effectType(definition.tpt.tpe).map(_.constructor)
 
   private class Discarded extends tpd.TreeTraverser {
     override def traverse(tree: tpd.Tree)(using Context): Unit = tree match {

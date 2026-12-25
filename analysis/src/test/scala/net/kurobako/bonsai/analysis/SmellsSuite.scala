@@ -1770,8 +1770,8 @@ class SmellsSuite extends AnalysisSuite {
   test("an abstraction implemented only in another module is a port, and is not reported") {
     val found = smells(model(abstractions =
       Vector(
-        Smells.Abstraction("lib.Store", "lib.Store", "core", Vector("app.Memory" -> "app")),
-        Smells.Abstraction("lib.Codec", "lib.Codec", "core", Vector("lib.Hex" -> "core"))
+        Smells.Abstraction("lib.Store", "lib.Store", "core", Vector(Smells.Implementation("app.Memory", "app"))),
+        Smells.Abstraction("lib.Codec", "lib.Codec", "core", Vector(Smells.Implementation("lib.Hex", "core")))
       )
     ))
     assertNoFinding(found)(_.detail.contains("lib.Store"))

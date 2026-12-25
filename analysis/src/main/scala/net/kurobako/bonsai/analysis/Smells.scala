@@ -52,6 +52,8 @@ object Smells {
       unwrapped: Int = 0
   )
 
+  case class Implementation(name: String, module: String)
+
   /** A trait or abstract class with the concrete classes, objects and lambdas that implement it; `functional` when only
     * lambdas do, as for a trait standing in for a function type that would box its primitives, `specialised` when an
     * implementation fixes one of its type parameters to a primitive, whose code the generic one would box, and
@@ -61,7 +63,7 @@ object Smells {
       name: String,
       node: String,
       module: String,
-      implementations: Vector[(String, String)],
+      implementations: Vector[Implementation],
       functional: Boolean = false,
       specialised: Boolean = false,
       prioritised: Boolean = false
@@ -319,16 +321,16 @@ object Smells {
     }
     val implementations =
       model.abstractions.view.filter(abstraction =>
-        abstraction.implementations.size == 1 && abstraction.implementations.head._2 == abstraction.module &&
+        abstraction.implementations.size == 1 && abstraction.implementations.head.module == abstraction.module &&
           !abstraction.functional && !abstraction.specialised && !abstraction.prioritised &&
-          !platformSeam(abstraction, abstraction.implementations.head._1, nodes) &&
-          !closesCycle(abstraction, abstraction.implementations.head._1, nodes, referrers, files)
+          !platformSeam(abstraction, abstraction.implementations.head.name, nodes) &&
+          !closesCycle(abstraction, abstraction.implementations.head.name, nodes, referrers, files)
       ).flatMap { abstraction =>
         Finding.at(
           nodes,
           abstraction.node,
           Finding.Rule.SingleImplementation,
-          s"${abstraction.name} has a single implementation, ${abstraction.implementations.head._1}"
+          s"${abstraction.name} has a single implementation, ${abstraction.implementations.head.name}"
         )
       }.toVector
     val fixed = model.instantiations.filter(instantiation =>

@@ -16,7 +16,9 @@ import scala.util.matching.Regex
 object Modules {
 
   /** A module descriptor of the build, with the modules it requires and whether each is re-exported transitively. */
-  case class Descriptor(name: String, requires: Vector[(String, Boolean)])
+  case class Requirement(module: String, transitive: Boolean)
+
+  case class Descriptor(name: String, requires: Vector[Requirement])
 
   /** A reflective lookup of a class of another module, which the caller does not require. */
   case class Use(caller: String, source: String, line: Int, callerModule: String, targetModule: String)
@@ -73,7 +75,7 @@ object Modules {
       Name.findFirstMatchIn(source).map { matched =>
         val requires = Requires.findAllMatchIn(source).toVector.map { clause =>
           val words = Whitespace.split(clause.group(1).trim).toVector
-          words.last -> words.dropRight(1).contains("transitive")
+          Requirement(words.last, words.dropRight(1).contains("transitive"))
         }
         Descriptor(matched.group(1), requires)
       }
@@ -84,8 +86,9 @@ object Modules {
     def visit(module: String, seen: Set[String]): Boolean =
       if (seen(module)) false
       else
-        modules.get(module).exists(_.requires.exists { (dependency, transitive) =>
-          dependency == target || ((seen.isEmpty || transitive) && visit(dependency, seen + module))
+        modules.get(module).exists(_.requires.exists { requirement =>
+          requirement.module == target ||
+          ((seen.isEmpty || requirement.transitive) && visit(requirement.module, seen + module))
         })
     visit(from, Set.empty)
   }

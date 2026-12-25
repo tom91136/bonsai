@@ -1,5 +1,6 @@
 package net.kurobako.bonsai.analysis
 
+import net.kurobako.bonsai.collections.*
 import net.kurobako.bonsai.java.{Clones => JavaClones}
 import net.kurobako.bonsai.java.{Model => JavaModel}
 import scala.collection.Seq
@@ -84,6 +85,8 @@ object Clones {
     */
   case class Binding(index: Int, suffix: String)(val depth: Int = 0, val accepts: Option[Typed] = None)
 
+  case class Listing(path: String, span: CloneCost.Span)
+
   /** A fragment of code to group, as either language produces it. `fragment` says where it is and `span` the offsets
     * within its file that tell overlapping copies apart. `exact` and `loose` hash it with its locals numbered by first
     * occurrence, with the values of literals and without them; `literals` are those values in the order hashed; these,
@@ -105,7 +108,7 @@ object Clones {
     */
   case class Candidate(
       fragment: Fragment,
-      span: (Int, Int),
+      span: CloneCost.Span,
       cost: Int,
       exact: Long,
       loose: Long,
@@ -115,7 +118,7 @@ object Clones {
       crowded: Boolean = false,
       application: Boolean = false,
       callee: Deferred[Option[Vector[String]]] = Deferred(None),
-      listing: Option[(String, Int, Int)] = None,
+      listing: Option[Listing] = None,
       mapping: Boolean = false,
       broad: Long = 0L,
       references: Long = 0L,
@@ -364,7 +367,7 @@ object Clones {
   }
 
   private def outside(site: Candidate, helper: Candidate): Boolean =
-    site.fragment.path != helper.fragment.path || site.span._1 < helper.span._1 || helper.span._2 < site.span._2
+    site.fragment.path != helper.fragment.path || site.span.start < helper.span.start || helper.span.end < site.span.end
 
   // Whether `site` is the body of `helper` with its parameters given values: the references apart from those through
   // parameters are the same, and each parameter has the one value wherever it is used.
@@ -413,9 +416,9 @@ object Clones {
 
   // Copies that do not overlap each other, as sliding windows over repeated statements would.
   private def disjoint(copies: Vector[Candidate]): Vector[Candidate] =
-    copies.sortBy(copy => (copy.fragment.path, copy.span._1)).foldLeft(Vector.empty[Candidate]) { (kept, copy) =>
+    copies.sortBy(copy => (copy.fragment.path, copy.span.start)).foldLeft(Vector.empty[Candidate]) { (kept, copy) =>
       val overlaps =
-        kept.lastOption.exists(last => last.fragment.path == copy.fragment.path && copy.span._1 < last.span._2)
+        kept.lastOption.exists(last => last.fragment.path == copy.fragment.path && copy.span.start < last.span.end)
       if (overlaps) kept else kept :+ copy
     }
 
@@ -461,14 +464,14 @@ object Clones {
   // calls of a helper come first, as the more specific advice. The body of a helper covers the plain duplicates after
   // it, though not the calls. Calls of a helper and near duplicates do not cover each other.
   private def report(confirmed: Vector[Found]): Vector[Group] = {
-    type Spans = Map[String, Vector[((Int, Int), Boolean, Boolean)]]
+    type Spans = Map[String, Vector[(CloneCost.Span, Boolean, Boolean)]]
     def spans(seen: Spans, copies: Vector[Candidate], near: Boolean, call: Boolean) =
       copies.foldLeft(seen)((seen, copy) =>
         seen.updated(copy.fragment.path, seen.getOrElse(copy.fragment.path, Vector.empty) :+ ((copy.span, near, call)))
       )
     def within(seen: Spans, copy: Candidate, near: Boolean, call: Boolean) = {
-      val (copyStart, copyEnd) = copy.span
-      seen.get(copy.fragment.path).exists(_.exists { case ((start, end), reportedNear, reportedCall) =>
+      val CloneCost.Span(copyStart, copyEnd) = copy.span
+      seen.get(copy.fragment.path).exists(_.exists { case (CloneCost.Span(start, end), reportedNear, reportedCall) =>
         if (reportedCall && near || reportedNear && call) false
         else if (reportedNear && near) start < copyEnd && copyStart < end
         else start <= copyStart && copyEnd <= end
@@ -572,7 +575,7 @@ object Clones {
           test,
           member = fragment.member
         ),
-        (fragment.from, fragment.to),
+        CloneCost.Span(fragment.from, fragment.to),
         fragment.cost,
         exact = fragment.exact,
         loose = fragment.loose,

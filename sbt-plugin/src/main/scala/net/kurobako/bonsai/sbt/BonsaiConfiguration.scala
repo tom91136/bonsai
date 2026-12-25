@@ -9,10 +9,12 @@ import sbt.*
 object BonsaiConfiguration {
 
   type Analysis      = Reader.Analysis
+  type Bound         = Reader.Bound
   type Configuration = Reader.Configuration
   type Settings      = Reader.Settings
 
   val Analysis: Reader.Analysis.type           = Reader.Analysis
+  val Bound: Reader.Bound.type                 = Reader.Bound
   val Configuration: Reader.Configuration.type = Reader.Configuration
   val Settings: Reader.Settings.type           = Reader.Settings
   val FileName: String                         = ".bonsai.conf"

@@ -10,7 +10,7 @@ object Fn {
     def applied(value: String): String = call(value)
   }
 
-  case class Constant(value: Any) extends Fn {
+  case class Constant(value: Int | Boolean) extends Fn {
     def text: String                   = value.toString
     def pure: Boolean                  = true
     override def literal: Option[Any]  = Some(value)

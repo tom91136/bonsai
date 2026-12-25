@@ -29,11 +29,13 @@ object Complexity {
   }
 
   /** A product of sizes with their powers, and of logarithms of sizes. */
-  case class Term(sizes: Vector[(String, Int)], logs: Vector[String]) {
-    def degree: Int = sizes.map(_._2).sum
+  case class Factor(size: String, power: Int)
+
+  case class Term(sizes: Vector[Factor], logs: Vector[String]) {
+    def degree: Int = sizes.map(_.power).sum
 
     def show: String =
-      (sizes.map((size, power) => if (power == 1) s"|$size|" else s"|$size|^$power") ++
+      (sizes.map { case Factor(size, power) => if (power == 1) s"|$size|" else s"|$size|^$power" } ++
         logs.map(size => s"log|$size|")).mkString(" * ")
   }
 

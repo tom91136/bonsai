@@ -168,7 +168,7 @@ class CLISuite extends FunSuite {
   test("intended pairs are carried through, and a malformed pair is rejected") {
     assertEquals(
       CLI.parse(List("--intended", "a.Execute*=a.Render*", "--intended", "b.**=b.Other")).map(_.intended),
-      Right(Vector("a.Execute*" -> "a.Render*", "b.**" -> "b.Other"))
+      Right(Vector(Intended.Pair("a.Execute*", "a.Render*"), Intended.Pair("b.**", "b.Other")))
     )
     assert(CLI.parse(List("--intended", "a.Execute")).left.exists(_.startsWith("an intended pair is written")))
     assert(CLI.parse(List("--intended", "=a.Render")).left.exists(_.startsWith("an intended pair is written")))

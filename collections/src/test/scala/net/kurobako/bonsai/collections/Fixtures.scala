@@ -24,9 +24,9 @@ object Fixtures {
   def differsFrom(constant: String): Fn = Fn.Compares(s"_ != $constant", equal = false, constant)
   def member(set: String): Fn           = Fn.Member(s"$set.contains", set)
 
-  def fn(text: String): Fn     = Fn.Plain(text, pure = true)
-  def effect(text: String): Fn = Fn.Plain(text, pure = false)
-  def literal[A](value: A): Fn = Fn.Constant(value)
+  def fn(text: String): Fn              = Fn.Plain(text, pure = true)
+  def effect(text: String): Fn          = Fn.Plain(text, pure = false)
+  def literal(value: Int | Boolean): Fn = Fn.Constant(value)
 
   def valued(text: String, tpe: String): Fn = Fn.Typed(text, Some(tpe), None)
   def giving(text: String, tpe: String): Fn = Fn.Typed(text, None, Some(tpe))

@@ -24,6 +24,8 @@ object BonsaiConfiguration {
       optionFold: Option[String]
   )
 
+  case class Bound(member: String, max: Int, reason: String)
+
   case class Configuration(
       build: Settings,
       baseline: Option[String],
@@ -37,7 +39,7 @@ object BonsaiConfiguration {
       intended: Option[Set[String]],
       tiers: Option[Set[String]],
       checked: Option[Set[String]],
-      bounded: Vector[(String, Int, String)],
+      bounded: Vector[Bound],
       nesting: Map[String, Int],
       text: Vector[String],
       projects: Map[String, Settings],
@@ -98,7 +100,7 @@ object BonsaiConfiguration {
       hot: Set[String],
       intended: Set[String],
       tiers: Set[String],
-      bounded: Vector[(String, Int, String)],
+      bounded: Vector[Bound],
       nesting: Map[String, Int]
   ) {
 
@@ -115,7 +117,7 @@ object BonsaiConfiguration {
         flags("--generated-disable", generatedDisabled.filter(id => id == "*" || findings(id))) ++
         flags("--reflective", reflective) ++ flags("--hot", hot) ++ flags("--intended", intended) ++
         flags("--tier", tiers) ++
-        bounded.flatMap { case (member, max, reason) => Seq("--bounded", member, max.toString, reason) } ++
+        bounded.flatMap(bound => Seq("--bounded", bound.member, bound.max.toString, bound.reason)) ++
         (if (nesting.isEmpty) Nil
          else "--nesting" +:
            nesting.toSeq.sortBy(_._1).flatMap { case (limit, value) => Seq(s"--nesting-$limit", value.toString) })
@@ -168,8 +170,8 @@ object BonsaiConfiguration {
         stringSet(config, "intended"),
         stringSet(config, "tiers"),
         stringSet(config, "checked"),
-        present(config, "bounded")(config.getConfigList("bounded")).fold(Vector.empty[(String, Int, String)])(entries =>
-          vector(entries).map(entry => (entry.getString("member"), entry.getInt("max"), entry.getString("reason")))
+        present(config, "bounded")(config.getConfigList("bounded")).fold(Vector.empty[Bound])(entries =>
+          vector(entries).map(entry => Bound(entry.getString("member"), entry.getInt("max"), entry.getString("reason")))
         ),
         nesting(config),
         present(config, "text")(config.getConfig("text")).fold(Vector.empty[String])(texts(_)),

@@ -250,11 +250,13 @@ class InstantsSuite extends AnalysisSuite {
     Node(name, "m", Output.Scope.Main, "P.scala", line = 1, generated = false, exported = false, outer = None)
 
   test("fields and results that fork, rejoin, and loop are each followed once") {
-    def stored(name: String, origins: Instants.Origin*) = ("p.Row", name) -> origins.toSet
-    def field(name: String)                             = Instants.Origin.Field("p.Row", name)
-    def result(name: String)                            = Instants.Origin.Result(name)
-    val steps                                           = (0 until 40).toVector
-    val fields                                          = steps.flatMap(step =>
+    def field(name: String): Instants.Origin.Field = Instants.Origin.Field("p.Row", name)
+    def result(name: String)                       = Instants.Origin.Result(name)
+    def stored(name: String, origins: Instants.Origin*): Instants.Keyed[Instants.Origin.Field] =
+      Instants.Keyed(field(name), origins.toSet)
+    def returns(name: String, origins: Instants.Origin*) = Instants.Keyed(name, origins.toSet)
+    val steps                                            = (0 until 40).toVector
+    val fields                                           = steps.flatMap(step =>
       Vector(
         stored(s"f$step", result(s"a$step")),
         stored(s"f$step", result(s"b$step")),
@@ -270,13 +272,13 @@ class InstantsSuite extends AnalysisSuite {
     )
     val results = steps.flatMap(step =>
       Vector(
-        s"a$step" -> Set[Instants.Origin](field(s"g$step")),
-        s"b$step" -> Set[Instants.Origin](field(s"h$step")),
-        s"r$step" -> Set[Instants.Origin](result(s"s$step"), result(s"t$step")),
-        s"s$step" -> Set[Instants.Origin](result(s"r${step + 1}")),
-        s"t$step" -> Set[Instants.Origin](result(s"r${step + 1}"))
+        returns(s"a$step", field(s"g$step")),
+        returns(s"b$step", field(s"h$step")),
+        returns(s"r$step", result(s"s$step"), result(s"t$step")),
+        returns(s"s$step", result(s"r${step + 1}")),
+        returns(s"t$step", result(s"r${step + 1}"))
       )
-    ) ++ Vector("r40" -> Set[Instants.Origin](Instants.Origin.Truncated, result("r0")))
+    ) ++ Vector(returns("r40", Instants.Origin.Truncated, result("r0")))
     val compared = Vector("f0", "x", "y").map(name =>
       Instants.Comparison(
         left = Set(field(name)),

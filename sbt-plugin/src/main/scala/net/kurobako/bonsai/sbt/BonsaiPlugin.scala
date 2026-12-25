@@ -336,7 +336,7 @@ object BonsaiPlugin extends AutoPlugin {
     bonsaiIntended          := bonsaiConfiguration.value.intended.getOrElse(Set.empty),
     bonsaiTiers             := bonsaiConfiguration.value.tiers.getOrElse(Set.empty),
     bonsaiChecked           := bonsaiConfiguration.value.checked.getOrElse(Set.empty),
-    bonsaiBounded           := bonsaiConfiguration.value.bounded,
+    bonsaiBounded           := bonsaiConfiguration.value.bounded.map(bound => (bound.member, bound.max, bound.reason)),
     bonsaiNesting           := bonsaiConfiguration.value.nesting,
     // The JVM would otherwise take a quarter of the host's memory, which a shared machine runs out of.
     bonsaiAnalysisHeap     := "4g",
@@ -821,7 +821,7 @@ object BonsaiPlugin extends AutoPlugin {
           bonsaiHot.value,
           bonsaiIntended.value,
           bonsaiTiers.value,
-          bonsaiBounded.value,
+          bonsaiBounded.value.map { case (member, max, reason) => BonsaiConfiguration.Bound(member, max, reason) },
           bonsaiNesting.value
         ).options(Findings, baseline, purity) ++
         extra(baseline, purity)

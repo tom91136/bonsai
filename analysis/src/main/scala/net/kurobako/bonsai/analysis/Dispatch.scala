@@ -20,7 +20,7 @@ private object Dispatch {
     * type argument or is an object, and a type names them.
     */
   case class Evidence(
-      implemented: Map[String, Map[String, (String, String)]],
+      implemented: Map[String, Map[String, Smells.Implementation]],
       subclassed: Set[String],
       specialised: Set[String],
       objectParents: Set[String],
@@ -46,7 +46,7 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
   private val subclasses = mutable.Map.empty[Symbol, mutable.ArrayBuffer[Symbol]]
   private val dispatches = mutable.Map.empty[(Symbol, Symbol), (String, Type, Boolean)]
   private val abstracts  = mutable.Map.empty[Symbol, (String, String, String)]
-  private val implements = mutable.Map.empty[Symbol, mutable.Map[String, (String, String)]]
+  private val implements = mutable.Map.empty[Symbol, mutable.Map[String, Smells.Implementation]]
   private val mixins     = mutable.Set.empty[Symbol]
   private val asTypes    = mutable.Set.empty[Symbol]
   // Abstractions some class implements, beside those only lambdas implement.
@@ -55,7 +55,7 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
   private val prioritised   = mutable.Set.empty[Symbol]
   private val objectParents = mutable.Set.empty[Symbol]
   private val sites         = mutable.ArrayBuffer.empty[Megamorphic.Site]
-  private val apart         = mutable.Map.empty[String, mutable.Map[String, (String, String)]]
+  private val apart         = mutable.Map.empty[String, mutable.Map[String, Smells.Implementation]]
   private val apartKinds    = mutable.Map.empty[Kind, mutable.Set[String]]
 
   private enum Kind { case Subclassed, Specialised, ObjectParent, AsType }
@@ -101,7 +101,7 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
   def asType(symbol: Symbol)(using Context): Unit = note(Kind.AsType, symbol, asTypes)
 
   def implement(abstraction: Symbol, implementation: Symbol, name: String, module: String)(using Context): Unit = {
-    val entry = identity(implementation) -> (name -> module)
+    val entry = identity(implementation) -> Smells.Implementation(name, module)
     if (elsewhere(abstraction).isEmpty) implements.getOrElseUpdate(abstraction, mutable.Map.empty) += entry
     shared(abstraction).foreach(node => apart.getOrElseUpdate(node, mutable.Map.empty) += entry)
   }
@@ -135,7 +135,7 @@ private class Dispatch(symbols: Symbols, bodied: Symbol => Boolean, foreign: Set
           name,
           node,
           module,
-          found.sorted,
+          found.sortBy(implementation => (implementation.name, implementation.module)),
           functional = found.nonEmpty && !subclassed(symbol) && !others.subclassed(node),
           specialised = specialised(symbol) || others.specialised(node),
           prioritised = prioritised(symbol) && (objectParents(symbol) || others.objectParents(node))

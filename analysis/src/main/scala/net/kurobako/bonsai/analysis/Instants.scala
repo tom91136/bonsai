@@ -26,14 +26,16 @@ object Instants {
       line: Int
   )
 
+  case class Keyed[A](key: A, origins: Set[Origin])
+
   object Model {
     val empty: Model = Model(Vector.empty, Vector.empty, Vector.empty, Vector.empty, Set.empty, Vector.empty)
   }
 
   case class Model(
-      fields: Vector[((String, String), Set[Origin])],
-      results: Vector[(String, Set[Origin])],
-      passes: Vector[(Dictionaries.Slot, Set[Origin])],
+      fields: Vector[Keyed[Origin.Field]],
+      results: Vector[Keyed[String]],
+      passes: Vector[Keyed[Dictionaries.Slot]],
       methods: Vector[Method],
       invoked: Set[String],
       comparisons: Vector[Comparison]
@@ -49,9 +51,9 @@ object Instants {
   }
 
   def findings(model: Model, nodes: Map[String, Node], javaCalls: collection.Set[String]): Vector[Finding] = {
-    val fields  = model.fields.groupMap((field, _) => Origin.Field(field._1, field._2))(_._2)
-    val passed  = model.passes.groupMap((slot, _) => Origin.Parameter(slot))(_._2)
-    val results = model.results.groupMapReduce(_._1)(_._2)(_ ++ _)
+    val fields  = model.fields.groupMap(_.key)(_.origins)
+    val passed  = model.passes.groupMap(pass => Origin.Parameter(pass.key))(_.origins)
+    val results = model.results.groupMapReduce(_.key)(_.origins)(_ ++ _)
     val methods = model.methods.map(method => method.key -> method).toMap
 
     def external(method: Method): Boolean = method.compiled.exists(javaCalls)
