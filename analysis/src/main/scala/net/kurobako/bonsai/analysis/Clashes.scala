@@ -1,12 +1,13 @@
 package net.kurobako.bonsai.analysis
 
+import java.io.IOException
+import java.io.UncheckedIOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.jar.JarFile
 import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
-import scala.util.Try
 import scala.util.Using
 
 // Names the compiler cannot hold together: it enters every top-level class beside an object of its name, and refuses a
@@ -64,7 +65,7 @@ private object Clashes {
     Holding(classes, packages)
   }
 
-  private def held(path: Path): Holding = Try {
+  private def held(path: Path): Holding = try {
     def segments(name: String) = name.split('/').toVector
     if (Files.isDirectory(path)) {
       val (directories, files) = Using.resource(Files.walk(path))(_.toList.asScala.toVector).filter(_ != path)
@@ -76,7 +77,7 @@ private object Clashes {
         val (directories, files) = jar.entries.asScala.map(_.getName).toVector.partition(_.endsWith("/"))
         tally(files.map(segments(_)), directories.map(segments(_)))
       }
-  }.getOrElse(Holding(Set.empty, Set.empty))
+  } catch { case _: IOException | _: UncheckedIOException => Holding(Set.empty, Set.empty) }
 
   private def described(pair: Pair): String =
     if (pair.copied) s"${pair.name} is a class in ${pair.classed.shown} and in ${pair.against.shown}"

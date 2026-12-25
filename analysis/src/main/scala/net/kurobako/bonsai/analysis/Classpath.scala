@@ -1,5 +1,6 @@
 package net.kurobako.bonsai.analysis
 
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.jar.JarFile
@@ -97,7 +98,8 @@ private object Classpath {
     if (Files.isDirectory(directory)) Path.of(file).isAbsolute && Path.of(file).startsWith(directory)
     else
       Files.isRegularFile(directory) &&
-      Try(Using.resource(JarFile(directory.toFile))(jar => Option(jar.getEntry(file)).nonEmpty)).getOrElse(false)
+      (try Using.resource(JarFile(directory.toFile))(jar => Option(jar.getEntry(file)).nonEmpty)
+      catch { case _: IOException => false })
   }
 
   // The identity and numeric version of a jar, from its manifest or else its Maven-style repository layout, with the
