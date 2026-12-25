@@ -113,6 +113,25 @@ class OrphanGivenSuite extends AnalysisSuite {
     assert(found.exists(_.detail == s"Bodies.named: $Message"), found.mkString("\n"))
   }
 
+  test("a given of a type that a refinement alone declares is read") {
+    val source =
+      """package fix
+        |
+        |trait Shape
+        |
+        |case class Side(length: Int)
+        |
+        |trait Codec[A]
+        |
+        |object Instances {
+        |  given refined(using shape: Shape { type Edge }): Codec[shape.Edge] = new Codec[shape.Edge] {} // reported
+        |  given Codec[Side] = new Codec[Side] {} // reported
+        |}
+        |""".stripMargin
+
+    assertEquals(reported(extract(Seq("Shapes.scala" -> source))).map(_.node.line).sorted, marked(source))
+  }
+
   private def contract(
       codecs: Seq[(String, String)],
       model: Seq[(String, String)],

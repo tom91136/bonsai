@@ -55,7 +55,7 @@ private class OrphanGivenObserver(symbols: Symbols) {
   @tailrec
   private def named(tpe: Type)(using Context): Option[Symbol] = tpe match {
     case applied: AppliedType => named(applied.tycon)
-    case reference: TypeRef   => Some(reference.symbol)
+    case reference: TypeRef   => Option.when(reference.symbol.exists)(reference.symbol)
     case _                    => None
   }
 
