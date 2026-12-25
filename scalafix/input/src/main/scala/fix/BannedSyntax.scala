@@ -4,6 +4,7 @@ rule = BannedSyntax
 package fix
 
 import java.util.concurrent.locks.ReentrantLock
+import scala.collection.mutable
 
 final class FinalClass                   // assert: BannedSyntax.final-class
 final case class FinalRecord(value: Int) // assert: BannedSyntax.final-class
@@ -80,6 +81,8 @@ object ExplicitNew {
     def apply[A](value: A): Boxed[A] = new Boxed(List(value))
   }
   val boxed: Boxed[Int] = new Boxed(List(1))
+
+  val queue: mutable.Queue[Int] = new mutable.Queue() // assert: BannedSyntax.explicit-new
 
   class Chain[A](val value: A) {
     def again: Chain[A] = new Chain(value) // assert: BannedSyntax.explicit-new
